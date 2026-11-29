@@ -12,7 +12,7 @@ const defaultHandler={async fetch(req,env){
   let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
   try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
   try{legacyErrorRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",body:"grant_type=diagnostic"}).redirect==="error"}catch{}
-  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.3",captionCensusMaxIds:50,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
+  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.4",captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
  }
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);

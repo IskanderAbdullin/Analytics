@@ -1,7 +1,7 @@
 const ROOT = "https://www.googleapis.com/youtube/v3/";
 const tools = [
  {name:"youtube_owner_channels",description:"List YouTube channels belonging to the authenticated Google user, including uploads playlist IDs.",inputSchema:{type:"object",properties:{pageToken:{type:"string"}},additionalProperties:false}},
- {name:"youtube_owner_uploads",description:"List one page of uploads for an owned channel; includes private uploads when authorized.",inputSchema:{type:"object",properties:{channelId:{type:"string"},pageToken:{type:"string"}},required:["channelId"],additionalProperties:false}},
+ {name:"youtube_owner_uploads",description:"List one page of uploads for an owned channel; includes private uploads when authorized and owner-bound caption metadata hints for the same page.",inputSchema:{type:"object",properties:{channelId:{type:"string"},pageToken:{type:"string"}},required:["channelId"],additionalProperties:false}},
  {name:"youtube_owner_captions",description:"List caption tracks of one video owned by the authenticated channel. Does not modify the video.",inputSchema:{type:"object",properties:{videoId:{type:"string"}},required:["videoId"],additionalProperties:false}},
  {name:"youtube_owner_caption_download",description:"Download a single existing owned caption track in SRT format. No audio transcription is performed.",inputSchema:{type:"object",properties:{videoId:{type:"string"},captionId:{type:"string"}},required:["videoId","captionId"],additionalProperties:false}},
  {name:"youtube_owner_caption_census",description:"Check caption availability hints for 1–50 distinct video IDs from the authorized owned channel. A false or unknown hint is not definitive absence. Read only; no caption text or media.",inputSchema:{type:"object",properties:{videoIds:{type:"array",minItems:1,maxItems:50,uniqueItems:true,items:{type:"string",pattern:"^[A-Za-z0-9_-]{11}$"}}},required:["videoIds"],additionalProperties:false}}
@@ -32,6 +32,10 @@ async function captionCensus(token,args,allowedChannel){
  const requested=new Set(ids);
  if(requested.size!==ids.length)throw new Error("Duplicate video IDs");
  await ownedChannel(token,allowedChannel,allowedChannel);
+ return readCaptionHints(token,ids,allowedChannel);
+}
+async function readCaptionHints(token,ids,allowedChannel){
+ const requested=new Set(ids);
  const result=await api(token,"videos",{part:"snippet,contentDetails,status",id:ids.join(","),fields:"items(id,snippet(channelId),contentDetails(caption,duration),status(privacyStatus))"});
  if(!Array.isArray(result?.items))throw new Error("Invalid video metadata response");
  const found=new Map();
@@ -49,7 +53,25 @@ async function captionCensus(token,args,allowedChannel){
 async function call(name,args,token,allowedChannel){
  if(name==="youtube_owner_caption_census")return captionCensus(token,args,allowedChannel);
  if(name==="youtube_owner_channels")return allowedChannel?{items:[await ownedChannel(token,allowedChannel,allowedChannel)]}:mine(token,page(args.pageToken));
- if(name==="youtube_owner_uploads"){const ch=await ownedChannel(token,id(args.channelId,"channel"),allowedChannel);const playlist=ch.contentDetails?.relatedPlaylists?.uploads;if(!playlist)throw new Error("Uploads playlist unavailable");return api(token,"playlistItems",{part:"snippet,contentDetails,status",playlistId:playlist,maxResults:50,pageToken:page(args.pageToken)})}
+ if(name==="youtube_owner_uploads"){
+  const ch=await ownedChannel(token,id(args.channelId,"channel"),allowedChannel);
+  const playlist=ch.contentDetails?.relatedPlaylists?.uploads;
+  if(!playlist)throw new Error("Uploads playlist unavailable");
+  const result=await api(token,"playlistItems",{part:"snippet,contentDetails,status",playlistId:playlist,maxResults:50,pageToken:page(args.pageToken)});
+  if(!allowedChannel)return result;
+  if(!Array.isArray(result?.items)||result.items.length>50)throw new Error("Invalid uploads page");
+  const ids=new Set();
+  for(const item of result.items){
+   if(item?.snippet?.channelId!==allowedChannel||(item.snippet.videoOwnerChannelId&&item.snippet.videoOwnerChannelId!==allowedChannel))throw new Error("Uploads outside this grant");
+   const a=item.contentDetails?.videoId,b=item.snippet.resourceId?.videoId;
+   if(a&&b&&a!==b)throw new Error("Uploads video identity mismatch");
+   ids.add(id(a??b,"video"));
+  }
+  // Only enrich IDs already present on this verified owner's page.
+  // Never turn missing metadata into a false caption hint.
+  const census=ids.size?await readCaptionHints(token,[...ids],allowedChannel):{items:[]};
+  return {...result,captionCensus:{status:"complete",items:census.items}};
+ }
  if(name==="youtube_owner_captions"){const v=id(args.videoId,"video");await ownedVideo(token,v,allowedChannel);return tracks(token,v)}
  if(name==="youtube_owner_caption_download"){const v=id(args.videoId,"video"),c=id(args.captionId,"caption");await ownedVideo(token,v,allowedChannel);const a=await tracks(token,v);if(!a.items?.some(x=>x.id===c&&x.snippet?.videoId===v))throw new Error("Caption does not belong to the requested video");const s=await api(token,"captions/"+encodeURIComponent(c),{tfmt:"srt"},true);return {videoId:v,captionId:c,format:"srt",text:s}}
  throw new Error("Unknown tool");
@@ -63,7 +85,7 @@ export default {async fetch(req,env={}){
  if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  let msg;try{const body=await req.text();if(body.length>16384)return json({error:"body_too_large"},413);msg=JSON.parse(body)}catch{return error(null,-32700,"Parse error")}
  if(!msg||Array.isArray(msg)||msg.jsonrpc!=="2.0")return error(null,-32600,"Invalid request");
- if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.3"}});
+ if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.4"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
  if(msg.method==="tools/list")return rpc(msg.id,{tools});
