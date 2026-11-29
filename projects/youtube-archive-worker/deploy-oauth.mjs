@@ -20,8 +20,15 @@ if((bindings.bindings??[]).some(b=>!permitted.has(b.name)))throw Error("Unexpect
 const existing=await cf("GET","/storage/kv/namespaces?per_page=100");
 const matches=existing.filter(n=>n.title===TITLE);
 if(matches.length>1)throw Error("Ambiguous namespace");
-const ns=matches[0]??await cf("POST","/storage/kv/namespaces",{title:TITLE});
-if(!ns?.id)throw Error("OAuth KV unavailable");
+const ns=matches[0];
+if(!ns?.id)throw Error("Existing OAuth KV unavailable; refusing creation");
+const kv=(bindings.bindings??[]).filter(b=>b.name==="OAUTH_KV"&&b.type==="kv_namespace");
+if(kv.length!==1||kv[0].namespace_id!==ns.id)throw Error("Existing OAuth KV binding mismatch; refusing update");
+for(const n of ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID"]){
+ if(!(bindings.bindings??[]).some(b=>b.name===n&&["secret_text","plain_text"].includes(b.type)))throw Error("Required configuration binding missing; refusing update");
+}
+const before=await fetch("https://"+NAME+"."+sub.subdomain+".workers.dev/healthz",{redirect:"manual"});
+if(!before.ok||!(await before.json()).googleOAuthConfigured)throw Error("Google OAuth not configured before update; refusing update");
 const code=await fs.readFile(process.argv[2]);
 const metadata={main_module:"oauth.mjs",compatibility_date:"2026-11-25",compatibility_flags:["global_fetch_strictly_public"],observability:{enabled:false},keep_bindings:["secret_text","plain_text"],bindings:[{type:"kv_namespace",name:"OAUTH_KV",namespace_id:ns.id}]};
 const form=new FormData();form.set("metadata",new Blob([JSON.stringify(metadata)],{type:"application/json"}));form.set("oauth.mjs",new Blob([code],{type:"application/javascript+module"}),"oauth.mjs");
@@ -30,7 +37,7 @@ console.log("Dedicated OAuth Worker updated; KV bound; no Google credentials wri
 const base="https://"+NAME+"."+sub.subdomain+".workers.dev";
 for(let i=0;i<12;i++){
  try{
-  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.0")break;
+  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.1")break;
  }catch{}
  if(i===11)throw Error("New Worker health did not become ready");
  await new Promise(resolve=>setTimeout(resolve,3000));
@@ -45,5 +52,5 @@ const resource=await fetch(resourceUrl);if(!resource.ok)throw Error("Protected r
 const meta=await resource.json();if(meta.resource!==base+"/mcp")throw Error("Wrong audience");
 const issuer=await fetch(base+"/.well-known/oauth-authorization-server");if(!issuer.ok)throw Error("Authorization metadata unavailable "+issuer.status);
 const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize"||!auth.code_challenge_methods_supported?.includes("S256"))throw Error("OAuth metadata mismatch");
-if(!h.googleOAuthConfigured){const a=await fetch(base+"/authorize");if(a.status!==503)throw Error("Missing Google config should block login");}
+if(!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1")throw Error("Configuration preservation or diagnostic version not verified");
 console.log(JSON.stringify({health:200,version:h.version,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));

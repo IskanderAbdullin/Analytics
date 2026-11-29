@@ -1,13 +1,14 @@
 import {OAuthProvider,OAuthError,authorizationErrorRedirect} from "@cloudflare/workers-oauth-provider";
 import core from "./worker.mjs";
-import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,checkOwner,refresh} from "./oauth-logic.mjs";
+import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
+import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
 const redirect=(headers,location)=>{headers.set("Location",location);return new Response(null,{status:302,headers})};
 const errorPage=(text,status=400)=>new Response(text,{status,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-frame-options":"DENY"}});
 function denied(request,headers){return redirect(headers,authorizationErrorRedirect(request,"access_denied"))}
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url);
- if(url.pathname==="/healthz"&&req.method==="GET")return reply({ok:true,service:"youtube-archive",version:"0.2.0",googleOAuthConfigured:configured(env)});
+ if(url.pathname==="/healthz"&&req.method==="GET")return reply({ok:true,service:"youtube-archive",version:"0.2.1",googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1"});
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);
   const helper=env.OAUTH_PROVIDER;
@@ -29,18 +30,35 @@ const defaultHandler={async fetch(req,env){
     return redirect(upstream.headers,await googleAuthorize(env,upstream.state,verifier));
    }
    if(url.pathname==="/callback"&&req.method==="GET"){
-    const original=await helper.finishUpstream(req);
+    let original;
+    try{original=await helper.finishUpstream(req)}
+    catch{return errorPage("Authorization could not be completed. Diagnostic: callback_state_invalid. Start again from ChatGPT.",400)}
     const {request,data,headers}=original;
     if(!permitted(request))return errorPage("Client not allowed",403);
+    const diagnostic=newDiagnostic();
+    await mark(env,diagnostic,"callback_validated");
     const code=url.searchParams.get("code");
-    if(!code||url.searchParams.has("error"))return denied(request,headers);
+    if(!code||url.searchParams.has("error")){
+     await mark(env,diagnostic,"google_declined_or_missing_code");
+     return denied(request,headers);
+    }
     let props;
     try{
      props=await googleToken(env,{grant_type:"authorization_code",code,code_verifier:data.verifier,redirect_uri:CALLBACK});
-     if(!await checkOwner(env,props.accessToken))return denied(request,headers);
-    }catch{return denied(request,headers)}
-    const {redirectTo}=await helper.completeAuthorization({request,userId:props.channelId,metadata:{label:"YouTube archive owner"},scope:request.scope,props});
-    return redirect(headers,redirectTo);
+    }catch(e){await mark(env,diagnostic,safeStage(e));return denied(request,headers)}
+    await mark(env,diagnostic,"google_token_ok");
+    const owner=await ownerStatus(env,props.accessToken);
+    await mark(env,diagnostic,owner);
+    if(owner!=="owner_verified")return denied(request,headers);
+    props={...props,diagnostic};
+    try{
+     const {redirectTo}=await helper.completeAuthorization({request,userId:props.channelId,metadata:{label:"YouTube archive owner"},scope:request.scope,props});
+     await mark(env,diagnostic,"mcp_grant_completed");
+     return redirect(headers,redirectTo);
+    }catch{
+     await mark(env,diagnostic,"mcp_grant_failed");
+     return errorPage("Authorization could not be completed. Diagnostic: mcp_grant_failed. Start again from ChatGPT.",400);
+    }
    }
    return errorPage("Method not allowed",405);
   }catch{return errorPage("Authorization could not be completed. Start again from ChatGPT.",400)}
@@ -48,9 +66,11 @@ const defaultHandler={async fetch(req,env){
  return errorPage("Not found",404);
 }};
 const apiHandler={async fetch(req,env,ctx){
- if(!configured(env)||!ctx.props||ctx.props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID||!ctx.auth?.scope?.includes(READ))return reply({error:"access_denied"},403);
+ if(!configured(env)||!ctx.props||ctx.props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)return reply({error:"access_denied"},403);
+ if(!ctx.auth?.scope?.includes(READ)){await mark(env,ctx.props.diagnostic,"mcp_scope_denied");return reply({error:"access_denied"},403)}
  let props=ctx.props;
  if(props.expiresAt<Date.now()+60000){try{props=await refresh(env,props)}catch{return reply({error:"reauthorization_required"},401)}}
+ await mark(env,ctx.props.diagnostic,"mcp_authenticated");
  const headers=new Headers(req.headers);headers.set("authorization","Bearer "+props.accessToken);
  return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId});
 }};
@@ -60,6 +80,10 @@ export default new OAuthProvider({
  scopesSupported:[READ,"offline_access"],requiredScopes:[READ],clientIdMetadataDocumentEnabled:true,
  accessTokenTTL:1800,refreshTokenTTL:30*86400,refreshTokenIdleTTL:30*86400,
  async tokenExchangeCallback({grantType,props,env}){
+  if(grantType==="authorization_code"){
+   if(configured(env)&&props?.channelId===env.YOUTUBE_OWNER_CHANNEL_ID)await mark(env,props.diagnostic,"mcp_code_exchange_accepted");
+   return;
+  }
   if(grantType!=="refresh_token")return;
   try{return {newProps:await refresh(env,props)}}catch(e){
    if(e.message==="invalid_grant")throw new OAuthError("invalid_grant",{description:"Google authorization expired or was revoked"});

@@ -19,27 +19,43 @@ export async function googleAuthorize(env,state,verifier){
  for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
  return url.href;
 }
+function upstreamFailure(message,stage){const e=new Error(message);e.diagnosticStage=stage;return e}
 export async function googleToken(env,params,old){
- const res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...params})});
- let result;try{result=await res.json()}catch{throw new Error("upstream_unavailable")}
- if(!res.ok)throw new Error(result.error==="invalid_grant"?"invalid_grant":"upstream_unavailable");
- if(typeof result.access_token!=="string"||!Number.isFinite(Number(result.expires_in))||Number(result.expires_in)<60||result.scope&&!result.scope.split(/\s+/).includes(SCOPE))throw new Error("invalid_grant");
+ let res;
+ try{res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...params})})}
+ catch{throw upstreamFailure("upstream_unavailable","google_token_network")}
+ let result;try{result=await res.json()}catch{throw upstreamFailure("upstream_unavailable","google_token_invalid_response")}
+ if(!res.ok){
+  const reason=result?.error;
+  const stage=reason==="invalid_client"?"google_token_invalid_client":reason==="invalid_grant"?"google_token_invalid_grant":
+   ["access_denied","unauthorized_client","invalid_scope"].includes(reason)?"google_token_denied":"google_token_http_error";
+  throw upstreamFailure(reason==="invalid_grant"?"invalid_grant":"upstream_unavailable",stage);
+ }
+ if(!result||typeof result.access_token!=="string"||!result.access_token||!Number.isFinite(Number(result.expires_in))||Number(result.expires_in)<60)
+  throw upstreamFailure("invalid_grant","google_token_invalid_response");
+ if(result.scope&&(typeof result.scope!=="string"||!result.scope.split(/\s+/).includes(SCOPE)))
+  throw upstreamFailure("invalid_grant","google_token_scope_missing");
  const refreshToken=result.refresh_token??old?.refreshToken;
- if(typeof refreshToken!=="string"||!refreshToken)throw new Error("invalid_grant");
+ if(typeof refreshToken!=="string"||!refreshToken)throw upstreamFailure("invalid_grant","google_token_refresh_missing");
  return {accessToken:result.access_token,refreshToken,expiresAt:Date.now()+Number(result.expires_in)*1000,channelId:env.YOUTUBE_OWNER_CHANNEL_ID};
 }
-export async function checkOwner(env,accessToken){
+export async function ownerStatus(env,accessToken){
  let page;
- for(let i=0;i<20;i++){
-  const url=new URL("https://www.googleapis.com/youtube/v3/channels");
-  url.searchParams.set("part","id");url.searchParams.set("mine","true");url.searchParams.set("maxResults","50");if(page)url.searchParams.set("pageToken",page);
-  const res=await fetch(url,{method:"GET",redirect:"error",headers:{authorization:"Bearer "+accessToken}});
-  if(!res.ok)return false;
-  const data=await res.json();if(data.items?.some(x=>x.id===env.YOUTUBE_OWNER_CHANNEL_ID))return true;
-  page=data.nextPageToken;if(!page)break;
- }
- return false;
+ try{
+  for(let i=0;i<20;i++){
+   const url=new URL("https://www.googleapis.com/youtube/v3/channels");
+   url.searchParams.set("part","id");url.searchParams.set("mine","true");url.searchParams.set("maxResults","50");if(page)url.searchParams.set("pageToken",page);
+   const res=await fetch(url,{method:"GET",redirect:"error",headers:{authorization:"Bearer "+accessToken}});
+   if(!res.ok)return res.status===401?"owner_api_unauthorized":res.status===403?"owner_api_forbidden":"owner_api_error";
+   const data=await res.json();
+   if(!Array.isArray(data.items))return "owner_api_error";
+   if(data.items.some(x=>x.id===env.YOUTUBE_OWNER_CHANNEL_ID))return "owner_verified";
+   page=data.nextPageToken;if(!page)break;
+  }
+  return "owner_not_matched";
+ }catch{return "owner_api_error"}
 }
+export async function checkOwner(env,accessToken){return await ownerStatus(env,accessToken)==="owner_verified"}
 export async function refresh(env,props){
  if(!configured(env)||props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)throw new Error("invalid_grant");
  return googleToken(env,{grant_type:"refresh_token",refresh_token:props.refreshToken},props);
