@@ -37,7 +37,7 @@ console.log("Dedicated OAuth Worker updated; KV bound; no Google credentials wri
 const base="https://"+NAME+"."+sub.subdomain+".workers.dev";
 for(let i=0;i<12;i++){
  try{
-  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.2")break;
+  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.3")break;
  }catch{}
  if(i===11)throw Error("New Worker health did not become ready");
  await new Promise(resolve=>setTimeout(resolve,3000));
@@ -52,5 +52,5 @@ const resource=await fetch(resourceUrl);if(!resource.ok)throw Error("Protected r
 const meta=await resource.json();if(meta.resource!==base+"/mcp")throw Error("Wrong audience");
 const issuer=await fetch(base+"/.well-known/oauth-authorization-server");if(!issuer.ok)throw Error("Authorization metadata unavailable "+issuer.status);
 const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize"||!auth.code_challenge_methods_supported?.includes("S256"))throw Error("OAuth metadata mismatch");
-if(!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true)throw Error("Configuration preservation or diagnostic version not verified");
-console.log(JSON.stringify({health:200,version:h.version,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));
+if(!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50)throw Error("Configuration preservation or diagnostic version not verified");
+console.log(JSON.stringify({health:200,version:h.version,captionCensusMaxIds:h.captionCensusMaxIds,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));

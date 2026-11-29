@@ -3,7 +3,8 @@ const tools = [
  {name:"youtube_owner_channels",description:"List YouTube channels belonging to the authenticated Google user, including uploads playlist IDs.",inputSchema:{type:"object",properties:{pageToken:{type:"string"}},additionalProperties:false}},
  {name:"youtube_owner_uploads",description:"List one page of uploads for an owned channel; includes private uploads when authorized.",inputSchema:{type:"object",properties:{channelId:{type:"string"},pageToken:{type:"string"}},required:["channelId"],additionalProperties:false}},
  {name:"youtube_owner_captions",description:"List caption tracks of one video owned by the authenticated channel. Does not modify the video.",inputSchema:{type:"object",properties:{videoId:{type:"string"}},required:["videoId"],additionalProperties:false}},
- {name:"youtube_owner_caption_download",description:"Download a single existing owned caption track in SRT format. No audio transcription is performed.",inputSchema:{type:"object",properties:{videoId:{type:"string"},captionId:{type:"string"}},required:["videoId","captionId"],additionalProperties:false}}
+ {name:"youtube_owner_caption_download",description:"Download a single existing owned caption track in SRT format. No audio transcription is performed.",inputSchema:{type:"object",properties:{videoId:{type:"string"},captionId:{type:"string"}},required:["videoId","captionId"],additionalProperties:false}},
+ {name:"youtube_owner_caption_census",description:"Check caption availability hints for 1–50 distinct video IDs from the authorized owned channel. A false or unknown hint is not definitive absence. Read only; no caption text or media.",inputSchema:{type:"object",properties:{videoIds:{type:"array",minItems:1,maxItems:50,uniqueItems:true,items:{type:"string",pattern:"^[A-Za-z0-9_-]{11}$"}}},required:["videoIds"],additionalProperties:false}}
 ].map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}}));
 const headers = {"cache-control":"no-store","content-type":"application/json; charset=utf-8","x-content-type-options":"nosniff"};
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers});
@@ -24,7 +25,29 @@ async function ownedChannel(token,channel,allowedChannel){
 }
 async function ownedVideo(token,video,allowedChannel){const a=await api(token,"videos",{part:"snippet,status",id:video});const v=a.items?.find(v=>v.id===video);if(!v)throw new Error("Video unavailable to this authorization");await ownedChannel(token,v.snippet.channelId,allowedChannel);return v}
 const tracks=(token,video)=>api(token,"captions",{part:"snippet",videoId:video});
+async function captionCensus(token,args,allowedChannel){
+ if(!allowedChannel)throw new Error("Owner-bound OAuth grant required");
+ if(Object.keys(args).some(k=>k!=="videoIds")||!Array.isArray(args.videoIds)||args.videoIds.length<1||args.videoIds.length>50)throw new Error("Supply 1–50 distinct video IDs");
+ const ids=args.videoIds.map(v=>id(v,"video"));
+ const requested=new Set(ids);
+ if(requested.size!==ids.length)throw new Error("Duplicate video IDs");
+ await ownedChannel(token,allowedChannel,allowedChannel);
+ const result=await api(token,"videos",{part:"snippet,contentDetails,status",id:ids.join(","),fields:"items(id,snippet(channelId),contentDetails(caption,duration),status(privacyStatus))"});
+ if(!Array.isArray(result?.items))throw new Error("Invalid video metadata response");
+ const found=new Map();
+ for(const item of result.items){
+  if(!requested.has(item?.id)||found.has(item.id)||item.snippet?.channelId!==allowedChannel)throw new Error("Video metadata outside this grant");
+  found.set(item.id,item);
+ }
+ return {items:ids.map(videoId=>{
+  const item=found.get(videoId);
+  if(!item)return {videoId,metadataStatus:"metadata_unavailable",captionHint:"unknown"};
+  const hint=item.contentDetails?.caption, duration=item.contentDetails?.duration, privacy=item.status?.privacyStatus;
+  return {videoId,metadataStatus:"metadata_seen",captionHint:hint==="true"||hint==="false"?hint:"unknown",duration:typeof duration==="string"?duration:null,privacyStatus:["public","unlisted","private"].includes(privacy)?privacy:null};
+ })};
+}
 async function call(name,args,token,allowedChannel){
+ if(name==="youtube_owner_caption_census")return captionCensus(token,args,allowedChannel);
  if(name==="youtube_owner_channels")return allowedChannel?{items:[await ownedChannel(token,allowedChannel,allowedChannel)]}:mine(token,page(args.pageToken));
  if(name==="youtube_owner_uploads"){const ch=await ownedChannel(token,id(args.channelId,"channel"),allowedChannel);const playlist=ch.contentDetails?.relatedPlaylists?.uploads;if(!playlist)throw new Error("Uploads playlist unavailable");return api(token,"playlistItems",{part:"snippet,contentDetails,status",playlistId:playlist,maxResults:50,pageToken:page(args.pageToken)})}
  if(name==="youtube_owner_captions"){const v=id(args.videoId,"video");await ownedVideo(token,v,allowedChannel);return tracks(token,v)}
@@ -40,7 +63,7 @@ export default {async fetch(req,env={}){
  if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  let msg;try{const body=await req.text();if(body.length>16384)return json({error:"body_too_large"},413);msg=JSON.parse(body)}catch{return error(null,-32700,"Parse error")}
  if(!msg||Array.isArray(msg)||msg.jsonrpc!=="2.0")return error(null,-32600,"Invalid request");
- if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.1.0"}});
+ if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.3"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
  if(msg.method==="tools/list")return rpc(msg.id,{tools});
