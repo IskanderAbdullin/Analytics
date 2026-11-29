@@ -8,7 +8,12 @@ const errorPage=(text,status=400)=>new Response(text,{status,headers:{"content-t
 function denied(request,headers){return redirect(headers,authorizationErrorRedirect(request,"access_denied"))}
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url);
- if(url.pathname==="/healthz"&&req.method==="GET")return reply({ok:true,service:"youtube-archive",version:"0.2.1",googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1"});
+ if(url.pathname==="/healthz"&&req.method==="GET"){
+  let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
+  try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
+  try{legacyErrorRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",body:"grant_type=diagnostic"}).redirect==="error"}catch{}
+  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.2",googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
+ }
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);
   const helper=env.OAUTH_PROVIDER;

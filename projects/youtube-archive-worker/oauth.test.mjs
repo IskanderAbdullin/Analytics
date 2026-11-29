@@ -62,3 +62,20 @@ test("diagnostic KV writes only fixed stages, expire, and fail safely",async()=>
  }
  assert.equal(safeStage({diagnosticStage:"untrusted-value"}),"unknown_callback_error");
 });
+
+test("Workers-compatible Google requests reject redirects without reading the response",async()=>{
+ const original=globalThis.fetch;
+ const seen=[];
+ try{
+  globalThis.fetch=async(url,opts)=>{
+   seen.push(String(url));
+   assert.equal(opts.redirect,"manual");
+   return new Response(null,{status:302,headers:{location:"https://untrusted.invalid/"}});
+  };
+  await assert.rejects(()=>googleToken(env,{grant_type:"authorization_code",code:"synthetic-code"}),e=>safeStage(e)==="google_token_http_error");
+  assert.equal(await ownerStatus(env,"synthetic-token"),"owner_api_error");
+  assert.equal(seen.length,2);
+  assert.equal(seen[0],"https://oauth2.googleapis.com/token");
+  assert.equal(new URL(seen[1]).hostname,"www.googleapis.com");
+ }finally{globalThis.fetch=original}
+});

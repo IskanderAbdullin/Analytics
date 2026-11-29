@@ -11,7 +11,8 @@ const id=(v,kind)=>{if(typeof v!=="string"||!((kind==="video"?/^[A-Za-z0-9_-]{11
 const page=v=>{if(v===undefined)return undefined;if(typeof v!=="string"||v.length>2048)throw new Error("Invalid page token");return v};
 async function api(token,path,params,text=false){
  const u=new URL(path,ROOT);for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));
- const res=await fetch(u,{method:"GET",headers:{authorization:token,accept:text?"*/*":"application/json"},redirect:"error"});
+ const res=await fetch(u,{method:"GET",headers:{authorization:token,accept:text?"*/*":"application/json"},redirect:"manual"});
+ if(res.status>=300&&res.status<400)throw new Error("Unexpected upstream redirect");
  if(!res.ok){let reason="";try{const e=await res.json();reason=e?.error?.errors?.[0]?.reason??""}catch{};throw new Error("YouTube HTTP "+res.status+(reason?" ("+String(reason).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80)+")":""))}
  if(text){const n=Number(res.headers.get("content-length"));if(n>4000000)throw new Error("Caption exceeds 4 MB output limit");const reader=res.body.getReader();let len=0,parts=[];for(;;){const {done,value}=await reader.read();if(done)break;len+=value.length;if(len>4000000){await reader.cancel();throw new Error("Caption exceeds 4 MB output limit")}parts.push(value)}const all=new Uint8Array(len);let offset=0;for(const v of parts){all.set(v,offset);offset+=v.length}return new TextDecoder().decode(all)}
  return res.json();

@@ -22,8 +22,9 @@ export async function googleAuthorize(env,state,verifier){
 function upstreamFailure(message,stage){const e=new Error(message);e.diagnosticStage=stage;return e}
 export async function googleToken(env,params,old){
  let res;
- try{res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...params})})}
+ try{res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...params})})}
  catch{throw upstreamFailure("upstream_unavailable","google_token_network")}
+ if(res.status>=300&&res.status<400)throw upstreamFailure("upstream_unavailable","google_token_http_error");
  let result;try{result=await res.json()}catch{throw upstreamFailure("upstream_unavailable","google_token_invalid_response")}
  if(!res.ok){
   const reason=result?.error;
@@ -45,7 +46,8 @@ export async function ownerStatus(env,accessToken){
   for(let i=0;i<20;i++){
    const url=new URL("https://www.googleapis.com/youtube/v3/channels");
    url.searchParams.set("part","id");url.searchParams.set("mine","true");url.searchParams.set("maxResults","50");if(page)url.searchParams.set("pageToken",page);
-   const res=await fetch(url,{method:"GET",redirect:"error",headers:{authorization:"Bearer "+accessToken}});
+   const res=await fetch(url,{method:"GET",redirect:"manual",headers:{authorization:"Bearer "+accessToken}});
+   if(res.status>=300&&res.status<400)return "owner_api_error";
    if(!res.ok)return res.status===401?"owner_api_unauthorized":res.status===403?"owner_api_forbidden":"owner_api_error";
    const data=await res.json();
    if(!Array.isArray(data.items))return "owner_api_error";
