@@ -76,6 +76,7 @@ test("owner verification, snapshot freshness, and quota day fail closed", () => 
     usedUnits: 0,
   }), /owner_verification_required/);
   assert.throws(() => f.observe({ observedUtc: "2026-11-30T17:00:00Z" }), /quota_observation_stale/);
+  assert.throws(() => f.observe({ source: "cloud_monitoring" }), /unsupported_quota_source/);
   const nextDay = fixture(Date.parse("2026-12-01T08:01:00Z"));
   assert.throws(() => nextDay.observe({ observedUtc: "2026-12-01T07:59:00Z" }), /quota_day_mismatch/);
   assert.equal(f.coordinator.status().snapshot, null);
@@ -110,13 +111,18 @@ test("unregistered clients cannot reserve quota", () => {
   assert.equal(f.coordinator.status().operations.length, 0);
 });
 
-test("same operation replay is idempotent but mismatched replay is rejected", () => {
+test("same operation replay is idempotent and returns its durable state", () => {
   const f = fixture();
   f.observe();
   const id = "p3-download-cccccccccccccccccccccccccccccccc";
   const first = f.reserve(id);
   const replay = f.reserve(id);
   assert.deepEqual(replay, first);
+  const started = f.coordinator.transition({ operationId: id }, "started");
+  assert.deepEqual(f.reserve(id), { ...first, status: "started" });
+  assert.deepEqual(f.coordinator.transition({ operationId: id }, "started"), started);
+  const success = f.coordinator.transition({ operationId: id }, "success");
+  assert.deepEqual(f.coordinator.transition({ operationId: id }, "success"), success);
   assert.throws(() => f.reserve(id, { units: 292 }), /operation_replay_mismatch/);
   assert.equal(f.coordinator.status().operations.length, 1);
 });
@@ -127,7 +133,8 @@ test("unknown outcome retains quota and blocks all clients", () => {
   const id = "p3-download-dddddddddddddddddddddddddddddddd";
   f.reserve(id);
   f.coordinator.transition({ operationId: id }, "started");
-  f.coordinator.transition({ operationId: id }, "unknown");
+  const unknown = f.coordinator.transition({ operationId: id }, "unknown");
+  assert.deepEqual(f.coordinator.transition({ operationId: id }, "unknown"), unknown);
   assert.equal(f.coordinator.status().chargedUnits, 291);
   assert.equal(f.coordinator.status().activeLease.operationId, id);
   assert.throws(() => f.reserve("p3-download-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), /shared_executor_lease_busy/);
@@ -193,7 +200,8 @@ test("unused reservation can close only before source start with explicit proof"
   const f2 = fixture();
   f2.observe();
   f2.reserve(id2);
-  f2.coordinator.transition({ operationId: id2, proof: "source_not_started" }, "closed_unused");
+  const closed = f2.coordinator.transition({ operationId: id2, proof: "source_not_started" }, "closed_unused");
+  assert.deepEqual(f2.coordinator.transition({ operationId: id2 }, "closed_unused"), closed);
   assert.equal(f2.coordinator.status().chargedUnits, 0);
   assert.equal(f2.coordinator.status().activeLease, null);
 });
@@ -208,7 +216,7 @@ test("snapshot refresh never rebases usage downward and reconciles ledger delta"
   const snapshot = next.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
-    source: "cloud_monitoring",
+    source: "google_cloud_console",
     observedUtc: new Date(when - 30000).toISOString(),
     limitUnits: 10000,
     usedUnits: 100,
@@ -216,6 +224,20 @@ test("snapshot refresh never rebases usage downward and reconciles ledger delta"
   assert.equal(snapshot.effectiveUsedUnits, 391);
   assert.equal(next.status().chargedUnits, 291);
   assert.equal(next.status().snapshot.effectiveUsedUnits, 391);
+});
+
+test("coordinator reconstruction reads durable lease and idempotent reservation state", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-66666666666666666666666666666666";
+  const ticket = f.reserve(id);
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z") });
+  assert.deepEqual(restarted.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 }), ticket);
+  assert.equal(restarted.status().activeLease.operationId, id);
+  restarted.transition({ operationId: id }, "started");
+  const reconstructedAgain = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:02:00Z") });
+  assert.equal(reconstructedAgain.status().activeLease.operationId, id);
+  assert.equal(reconstructedAgain.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 }).status, "started");
 });
 
 test("quota cap blocks fabricated low usage from exceeding the daily reserve", () => {

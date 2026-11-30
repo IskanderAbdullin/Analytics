@@ -13,10 +13,10 @@ This is a candidate Durable Object implementation for Info task [#65](https://gi
 
 - One Durable Object instance is intended to coordinate every client using the same Google Cloud project.
 - SQLite transactions protect the quota snapshot, idempotent operation records and a single global executor lease.
-- The lease is global across Pacific quota-day boundaries. An unknown operation remains charged and retains the lease until explicitly reconciled; midnight does not release it.
+- The lease is global across Pacific quota-day boundaries. An unknown operation remains charged and retains the lease indefinitely in this prototype; midnight does not release it. There is deliberately no unknown-resolution endpoint until positive, independently verifiable recovery evidence is designed.
 - A successful operation releases the executor lease but keeps the full reserved amount charged for the quota day.
-- A reservation can be closed unused only while still unstarted and with an explicit internal proof from the Worker.
-- Quota snapshots are day-scoped, time-bounded, owner-principal-bound and reconciled with the durable operation ledger. The Worker must authenticate the owner and must never expose `ownerVerification`, `clientId`, or snapshot fields as ordinary MCP arguments.
+- A reservation can be closed unused only while still unstarted and with an internal Worker proof. This is a trust-boundary assertion, not cryptographic evidence; only the private Worker binding may call this operation.
+- Quota snapshots are day-scoped, time-bounded, owner-principal-bound and reconciled with the durable operation ledger. Only `google_cloud_console` snapshots are accepted; Cloud Monitoring is rejected until the exact project metric and provenance are verified. Snapshot ingestion/UI is not implemented. The Worker must authenticate the owner and must never expose `ownerVerification`, `clientId`, or snapshot fields as ordinary MCP arguments.
 - Allowed client IDs are currently limited to the configured Web Worker and the not-yet-authorized Desktop client. The Desktop client must remain inactive until it is integrated with this same coordinator.
 
 ## Validation
@@ -27,7 +27,7 @@ Run:
 node --test projects/youtube-archive-worker/quota-coordinator.test.mjs
 ```
 
-The tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, namespace binding, deployment metadata, Google Console snapshot provenance, or that every external caller has been routed through the coordinator.
+The tests use Node's built-in SQLite engine as a local transactional test double. They cover idempotent transition replay and reconstruction of durable state after coordinator recreation. They do not prove Cloudflare production runtime behavior, namespace binding, deployment metadata, Google Console snapshot provenance, or that every external caller has been routed through the coordinator.
 
 ## Required integration before use
 

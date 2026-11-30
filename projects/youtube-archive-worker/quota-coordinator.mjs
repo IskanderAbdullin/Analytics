@@ -103,7 +103,7 @@ export class QuotaCoordinator {
     const source = body.source;
     need(body.ownerVerification === "owner_grant_verified", "owner_verification_required");
     need(typeof owner === "string" && /^UC[A-Za-z0-9_-]{22}$/.test(owner), "owner_principal_required");
-    need(source === "google_cloud_console" || source === "cloud_monitoring", "unsupported_quota_source");
+    need(source === "google_cloud_console", "unsupported_quota_source");
     need(Number.isSafeInteger(limit) && limit > 0, "invalid_quota_limit");
     need(Number.isSafeInteger(used) && used >= 0 && used <= limit, "invalid_quota_usage");
     need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
@@ -166,8 +166,10 @@ export class QuotaCoordinator {
       const existing = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", operationId).toArray()[0];
       if (existing) {
         need(existing.request_hash === requestHash, "operation_replay_mismatch");
-        need(existing.status === "reserved", "operation_already_terminal_or_unknown");
-        need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+        if (existing.status === "reserved") {
+          need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+        }
+        // Replays return the durable state; the caller must only dispatch when status is reserved.
         return this.ticket(existing);
       }
 
@@ -224,6 +226,10 @@ export class QuotaCoordinator {
     return this.ctx.storage.transactionSync(() => {
       const row = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", body.operationId).toArray()[0];
       need(row, "operation_not_found");
+      // A repeated identical transition is a read of the committed result, not a second mutation.
+      if (row.status === target) {
+        return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units) };
+      }
       if (target === "started") {
         need(row.status === "reserved", "operation_not_reservable");
         need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
