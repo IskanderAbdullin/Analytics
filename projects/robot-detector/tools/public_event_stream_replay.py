@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stdout, redirect_stderr
 from datetime import datetime, timezone
-import fcntl
+from tools.file_lock import acquire_exclusive_nonblocking
 from hashlib import sha256
 import io
 import json
@@ -127,7 +127,7 @@ def run_replays(engine_root, original_report, output_root):
     root.parent.mkdir(parents=True, exist_ok=True)
     lock_path = root.parent / ("coverage-replay-" + sha256(str(root).encode()).hexdigest()[:24] + ".lock")
     with lock_path.open("a+b") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        acquire_exclusive_nonblocking(lock)
         binding = {"code_commit": code, "coverage_protocol_sha256": PLAN_SHA256,
                    "original_report_sha256": original_sha, "engine": engine}
         if root.exists():

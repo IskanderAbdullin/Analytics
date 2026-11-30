@@ -6,7 +6,7 @@ records. A calibration artifact must exist before evaluation workers launch.
 from __future__ import annotations
 
 import argparse
-import fcntl
+from tools.file_lock import acquire_exclusive_nonblocking
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import redirect_stdout, redirect_stderr
 from datetime import datetime, timezone
@@ -467,7 +467,7 @@ def run_study(engine_root, output_root):
     lock_path = raw_root / ("study-" + sha256(str(output_root).encode()).hexdigest()[:24] + ".lock")
     with lock_path.open("a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquire_exclusive_nonblocking(lock)
         except BlockingIOError as exc:
             raise ValueError("This exact study already has an active parent process") from exc
         return _run_study_locked(engine_root, output_root)
