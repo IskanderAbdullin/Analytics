@@ -2,6 +2,15 @@
 
 Это **индекс**, а не копия исходных результатов. Канонические численные факты и неизменяемые протоколы — в [MASTER_RESEARCH_PLAN.md](docs/MASTER_RESEARCH_PLAN.md), `research/` и оригинальных GitHub Actions.
 
+
+## 2026-11-30 — public-input integrity review on current source baseline
+
+- Live source baseline `7ef91012c9137d2b4bac3ac53eaebdcd8133f414` still rejects complete zero-execution windows and does not bind downstream likelihood exposure to the exact captured interval. The two independent findings were reconciled against the current source and recorded under parent issue [#97](https://github.com/IskanderAbdullin/Analytics/issues/97).
+- Separate actionable tickets: [#103 exact capture-window binding](https://github.com/IskanderAbdullin/Analytics/issues/103) and [#104 fail-closed zero-execution support](https://github.com/IskanderAbdullin/Analytics/issues/104).
+- These are source-free implementation defects, not evidence of missing market data. No code/test changes or new source runs were made during this review. The current source-free CI status is not verified on the reviewed baseline; do not reuse historical test counts as current-head evidence.
+- Canonical next action: [autonomy_state.json](research/autonomy_state.json), stage `RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17`.
+
+
 ## 2026-11-30 — actual full public capture and explicit-state development
 
 - [Actual capture report](docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md): four pinned-engine attempts on spent seed 3301, all public captures round-trip, identical Poisson repetition bytes, **zero new independent worlds**. All four legacy spread-only fixed windows abstain on observed one-sided book states. Full public-content hashes and all outcomes are in the [original aggregate](fixtures/abides_public_capture_replay_20261130.json), SHA-256 `aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510`.
