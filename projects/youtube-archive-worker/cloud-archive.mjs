@@ -1,6 +1,7 @@
 // Owner-authorized one-shot cloud pilot: no PC, no transcript in RPC or Git history.
 const TAG="archive-cloud-pilot-v1", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
 const QUOTA_COORDINATOR_NAME="youtube-data-api-project-v1", QUOTA_CLIENT="youtube-archive-owner", QUOTA_UNITS=291;
+const QUOTA_SNAPSHOT_MAX_AGE_MS=10*60*1000;
 const encoder=new TextEncoder();
 const need=(ok,code)=>{if(!ok)throw new Error(code)};
 const validId=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{11}$/.test(v);
@@ -131,15 +132,18 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    return {configured:true,maintenanceHealthy,phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",dispatch:false,quotaCoordinatorConfigured:false,quotaCoordinatorError:/^[a-z0-9_]+$/.test(e?.message??"")?e.message:"quota_coordinator_unavailable"};
   }
   const snapshot=quota.snapshot;
+  const observed=Date.parse(snapshot?.observedUtc??"");
+  const snapshotFresh=!!snapshot&&Number.isFinite(observed)&&observed<=now&&now-observed<=QUOTA_SNAPSHOT_MAX_AGE_MS&&quota.pacificDay===pacificDay(now);
   return {
    configured:true,
    maintenanceHealthy,
    phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
-   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshot?"quota_observation_required":"ready",
+   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
     observedUtc:snapshot?.observedUtc??null,
+    snapshotFresh,
     limitUnits:snapshot?.limitUnits??null,
     consoleUsedUnits:snapshot?.consoleUsedUnits??null,
     effectiveUsedUnits:snapshot?.effectiveUsedUnits??null,

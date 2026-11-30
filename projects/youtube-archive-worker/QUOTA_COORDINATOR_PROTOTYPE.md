@@ -20,7 +20,7 @@ This is a non-deploying candidate for Info task [#65](https://github.com/Iskande
 - `cloud-archive.mjs` uses one fixed namespace instance name for the YouTube Data API project.
 - `youtube_cloud_archive_one` no longer accepts quota snapshot fields or an `exclusive` flag.
 - The one-shot sequence reserves 291 units, claims the archive operation, records `started` before the first YouTube request, records `success` after source retrieval, and records `unknown` on ambiguous source failures. Pre-source failures may close unused.
-- Status reports the coordinator snapshot and active lease. Missing binding fails closed.
+- Status reports the coordinator snapshot and active lease; stale Console observations are shown as not dispatch-ready. Missing binding fails closed.
 - A server-side `QUOTA_DISPATCH_ENABLED` gate is checked by both status and the one-shot route. It must remain false until every authorized client is demonstrably routed through the same coordinator and independent review is complete. Caller arguments cannot set this gate.
 - Added Worker-level tests for tool discovery, explicit observation, missing confirmation, missing owner-bound channel, and the all-client dispatch gate.
 
@@ -38,6 +38,6 @@ The Desktop OAuth client remains unconsented and inactive until it is integrated
 
 On Node.js v24.21.0:
 - `node --check` for `cloud-archive.mjs`, `oauth.mjs`, `quota-coordinator-do.mjs`, and `deploy-oauth.mjs` and `quota-deployment-config.mjs`.
-- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 39/39 passed.
+- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 40/40 passed.
 
 Tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, actual namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. No YouTube API calls or real subtitle uploads were made.
