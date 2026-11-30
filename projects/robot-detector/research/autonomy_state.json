@@ -7,8 +7,14 @@
   "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
   "research_contract": "docs/AUTONOMOUS_RESEARCH_TZ.md",
   "status": "ACTIVE_RESEARCH_NOT_RELEASED",
-  "last_verified_base_commit": "3caad055bc8d433642c019a79be6bf679fd601e7",
+  "last_verified_base_commit": "72717a29c09dc946e5d39376691bd656158f1272",
   "last_known_verified_results": [
+    {
+      "stage_id": "RD-PUBLIC-PHASE-16D",
+      "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_phase_development_20261130.json",
+      "result": "All 70 phase/width results retained. 45s concentration fixed20 negative 208.306432701 > TWAP 16.906642533; negative selected pulse only 3 occupied cycles. Replay excluded; 437 tests and exact public/provenance CI successful. No new engines or independent worlds.",
+      "status": "VERIFIED_DEPENDENT_DESCRIPTIVE_PHASE_NOT_TARGET_CLASSIFIER"
+    },
     {
       "stage_id": "RD-PUBLIC-STATE-16C",
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_state_development_20261130.json",
@@ -157,7 +163,9 @@
       "docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md",
       "research/abides_state_intensity_development_precommit_20261130.json",
       "docs/ABIDES_PUBLIC_STATE_RESULT_20261130.md",
-      "research/public_phase_concentration_development_precommit_20261130.json"
+      "research/public_phase_concentration_development_precommit_20261130.json",
+      "docs/ABIDES_PUBLIC_PHASE_RESULT_20261130.md",
+      "research/public_marked_recurrence_development_precommit_20261130.json"
     ],
     "deliverables": [
       "Source-free domain gap negative cases (timestamp resolution, split fills, missing prior L2, periodic/momentum nulls, non-identifiability)",
@@ -217,14 +225,14 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue owner-authorized active work. The actual public state-intensity contrast completed at 3caad055bc8d433642c019a79be6bf679fd601e7: hard negative gains more LL than TWAP, so do not classify by predictive gain. Implement research/public_phase_concentration_development_precommit_20261130.json with exact all-event circular phase/width optimization and full folded conditional exposure. Verify exhaustive tiny-clock agreement before scoring the same declared dependent contrasts. No new source simulations are allocated by this engineering protocol. Then design a separately frozen world-disjoint empirical calibration/evaluation study; preserve existing negative outcomes and independent release gate.",
-  "last_session_result": "Actual full-time state model completed, all outcomes retained; original replay overlap rejected, two dependent contrasts scored, 421 source-free tests and corrected exact provenance/public CI passed. Active development continues into registered phase-concentration candidate statistic.",
+  "resume_instruction": "Continue owner-authorized active work. Implement the frozen public_marked_recurrence_development_precommit_20261130.json, fit public mark cutoffs only on case-01, verify exact phase optimization with the multi-cycle constraint, then evaluate only declared dependent saved captures. Preserve all previous negative outcomes. Do not allocate new source worlds until a separate frozen disjoint calibration/evaluation protocol; do not claim owner identities or real FDR.",
+  "last_session_result": "Actual exact phase scan completed at 72717a29; fixed20 hard-negative remains stronger than TWAP. Developing precommitted public marked multi-cycle recurrence without new engine executions.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "start_time_utc": "2026-11-30T16:21:49Z",
-    "latest_clock_utc": "2026-11-30T16:54:35Z",
-    "stage": "STATE_INTENSITY_COMPLETE_PHASE_CONCENTRATION_NEXT",
-    "elapsed_wall_seconds": 1966,
+    "latest_clock_utc": "2026-11-30T17:12:07Z",
+    "stage": "PHASE_RESULT_RETAINED_MARKED_RECURRENCE_NEXT",
+    "elapsed_wall_seconds": 3018,
     "active_duration_note": "Continuous active session; exact per-tool CPU/idle split not measured.",
     "new_simulator_seeds_allocated": 0,
     "subagents_started": 0,
@@ -236,9 +244,9 @@
   "next_action_canonical": "resume_instruction",
   "history_gap": "Full ChatGPT transcript is not preserved in GitHub; audit via existing research plan, issues, commits and evidence, not imagined verbatim history.",
   "last_confirmed_source_free_ci": {
-    "sha": "46ced41f8b93d5938788b5ac1484604adb44ce0d",
-    "workflow_run": "https://github.com/IskanderAbdullin/Analytics/actions/runs/45062443266",
-    "result": "366/366 exact source-free Python tests, aggregate-only CLIs, public ABIDES mark projection hard negatives, no original source"
+    "sha": "72717a29c09dc946e5d39376691bd656158f1272",
+    "workflow_run": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46469448097",
+    "result": "437 exact public Python tests, success"
   },
   "last_confirmed_ci_at_base": {
     "sha": "8bd5a83b7198bf148b96ff97f6836ec36a76bf0e",
@@ -260,8 +268,8 @@
     "notes": "No duplicate Info project, no raw vendor data, no private Actions/Computer Use."
   },
   "last_confirmed_provenance_ci": {
-    "sha": "32caf2c191571cbc07ffb0e359e72a32a547cf9d",
-    "run_url": "https://github.com/IskanderAbdullin/Analytics/actions/runs/45025008831",
+    "sha": "72717a29c09dc946e5d39376691bd656158f1272",
+    "run_url": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46469460720",
     "status": "success"
   },
   "last_session_clock": {

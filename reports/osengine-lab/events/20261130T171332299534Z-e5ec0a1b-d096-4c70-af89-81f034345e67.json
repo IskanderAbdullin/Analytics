@@ -1,0 +1,59 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "e5ec0a1b-d096-4c70-af89-81f034345e67",
+    "occurred_at": "2026-11-30T17:13:32.268722+00:00",
+    "type": "research",
+    "title": "Actual phase concentration failure and next marked recurrence preregistration",
+    "summary": "All registered phase outcomes retained; fixed20 hard negative exceeds TWAP, with zero new engines. Freeze train-only public marks and multi-cycle support before further scoring.",
+    "basis": "observed_by_agent",
+    "source_commit": "72717a29c09dc946e5d39376691bd656158f1272"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/fixtures/abides_public_phase_development_20261130.json",
+      "action": "added",
+      "summary": "Unmodified actual phase report with every registered source/period/width outcome."
+    },
+    {
+      "path": "projects/robot-detector/research/public_marked_recurrence_development_precommit_20261130.json",
+      "action": "added",
+      "summary": "Prospective development protocol after retaining the negative phase result."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-actual-phase-source",
+      "title": "Registered exact phase scan on checked saved captures",
+      "kind": "integration",
+      "status": "passed",
+      "command": "python3 -m tools.public_phase_development --capture-root data/raw/capture-replay-20261130 --output-root data/raw/phase-concentration-development-20261130",
+      "exit_code": 0,
+      "tested_commit": "72717a29c09dc946e5d39376691bd656158f1272",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/abides_public_phase_development_20261130.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-marked-recurrence",
+      "title": "Implement and verify frozen train-only marked recurrence candidate before saved-source scoring",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "Dependent spent seed 3301 only; zero new engines or independent evaluation worlds.",
+    "The hard negative exceeds TWAP; phase concentration is not a calibrated alarm or owner inference."
+  ]
+}
