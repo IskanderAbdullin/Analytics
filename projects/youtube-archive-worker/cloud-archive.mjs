@@ -69,7 +69,7 @@ function github(env,fetcher){
    need(eq(r?.full_name,name)&&r.private===true&&eq(r.owner?.login,owner)&&r.permissions?.push===true,"private_owner_repository_required");
    if(env.archiveDestinationVerified===true)need(Number.isSafeInteger(r.id)&&await hash(encoder.encode(String(r.id)))===env.archiveRepositoryIdDigest,"archive_repository_identity_mismatch");
    const c=await probe("collaborators",path+"/collaborators?per_page=100&affiliation=all");
-   need(Array.isArray(c)&&c.length===1&&eq(c[0].login,owner),"private_owner_repository_required");
+   need(Array.isArray(c)&&c.length>=1&&c.length<100&&c.some(x=>eq(x.login,owner))&&c.every(x=>eq(x.login,owner)||eq(x.login,"donshoute-lang")),"private_owner_repository_required");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
  async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>r.tag_name===TAG)},
  async claim(branch){const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+TAG,sha:r.object.sha});need(made?.ref==="refs/tags/"+TAG&&made.object?.sha===r.object.sha,"claim_unverified")},
