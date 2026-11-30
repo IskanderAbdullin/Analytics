@@ -1,0 +1,73 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "03c12f2e-e6e1-4da2-afd8-09709a7ee89c",
+    "occurred_at": "2026-11-30T17:05:01.871653+00:00",
+    "type": "development",
+    "title": "Exact all-event phase concentration implementation before source scoring",
+    "summary": "437 source-free tests passed, including exhaustive small-clock phase optimization and one-burst limitation. Full conditional exposure and every registered period/width result are retained.",
+    "basis": "observed_by_agent",
+    "source_commit": "43001ac98ff43a5b0984b3efe470106526f6de3f"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_phase_concentration.py",
+      "action": "added",
+      "summary": "Exact finite-breakpoint circular phase search with all-event clusters and exact folded conditional exposure."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_phase_development.py",
+      "action": "added",
+      "summary": "Execute only the registered saved-capture contrast and preserve every period/width outcome."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-phase-source-tests",
+      "title": "437 source-free Python tests including exact phase optimization controls",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:130ea041f76a43afdb06689a1ace4189537b9c505d2235da8b831a1a607ca7c0",
+      "counts": {
+        "passed": 437,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-phase-concentration/python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-phase-concentration/implementation-verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-phase-source-contrast",
+      "title": "Run the published phase/width scan on the registered dependent captures",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No actual-capture phase score has been computed at this implementation checkpoint.",
+    "A single burst can also have a large phase-concentration score; cycle concentration is exposed, no recurrence decision rule claimed.",
+    "No significance or calibrated alarm mapping exists yet."
+  ],
+  "notes": [
+    "Seventy deterministic tiny-clock scenarios agree with exhaustive phase enumeration; separate direct time-domain sums verify folded exposure.",
+    "Exact integer ratios of frozen floating-point rates prevent catastrophic prefix-mass subtraction; log scores use a fixed absolute tie tolerance of 1e-12.",
+    "Registered width family and all seven historical project periods are retained, not selected after source results."
+  ]
+}
