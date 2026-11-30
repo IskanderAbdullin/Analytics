@@ -28,6 +28,9 @@ jobs:
             return j.result;
           }
           try{
+            const schedules=await get("/workers/scripts/youtube-archive-owner/schedules");
+            let cronConfigured=false;
+            if(schedules.ok){const j=await schedules.json();cronConfigured=Array.isArray(j.result?.schedules)&&j.result.schedules.some(s=>s.cron==="*/5 * * * *");}
             const secrets=await list("/workers/scripts/youtube-archive-owner/secrets");
             const bindingPresent=secrets.some(x=>x.name==="ARCHIVE_GITHUB_TOKEN");
             const n=(await list("/storage/kv/namespaces?per_page=100")).filter(x=>x.title==="youtube-archive-owner-oauth");
@@ -38,6 +41,6 @@ jobs:
               const value=await r.text();
               if(/^\d{13}$/.test(value)){const ts=Number(value);indicatorPresent=true;maintenanceHealthy=ts>Date.now()-1200000&&ts<=Date.now();}
             } else if(r.status!==404)throw Error("indicator_http_"+r.status);
-            console.log(JSON.stringify({bindingPresent,indicatorPresent,maintenanceHealthy,indicatorHttp:r.status}));
+            console.log(JSON.stringify({bindingPresent,indicatorPresent,maintenanceHealthy,indicatorHttp:r.status,cronConfigured,schedulesHttp:schedules.status}));
           }catch(e){console.log("archive_readiness_check_failed");process.exitCode=1}
           JS
