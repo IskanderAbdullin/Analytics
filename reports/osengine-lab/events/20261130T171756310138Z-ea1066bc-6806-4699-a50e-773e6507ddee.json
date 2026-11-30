@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "ea1066bc-6806-4699-a50e-773e6507ddee",
+    "occurred_at": "2026-11-30T17:17:56.271441+00:00",
+    "type": "development",
+    "title": "Exact public marked recurrence before dependent source scoring",
+    "summary": "451 tests pass, including train-only marks, split-print invariance, 90 exhaustive constrained phase comparisons and replay rejection. Initial incorrect global-zero assertion retained.",
+    "basis": "observed_by_agent",
+    "source_commit": "443d8c1a6646eff6aa3dc8839e7d47ac3a7da9fa"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_marked_recurrence.py",
+      "action": "added",
+      "summary": "Precommitted marked recurrence implementation or source-free negative verification."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_marked_recurrence_development.py",
+      "action": "added",
+      "summary": "Precommitted marked recurrence implementation or source-free negative verification."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_marked_recurrence.py",
+      "action": "added",
+      "summary": "Precommitted marked recurrence implementation or source-free negative verification."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_marked_recurrence_development.py",
+      "action": "added",
+      "summary": "Precommitted marked recurrence implementation or source-free negative verification."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-marked-source-tests",
+      "title": "451 source-free tests including constrained exact search and mark invariance",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:288ef64ffa370f11126cb974977cd18a50f204f4ad868db0bf874e68f713856f",
+      "counts": {
+        "passed": 451,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-marked-recurrence/python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-marked-recurrence/implementation-verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-marked-source-contrast",
+      "title": "Run only the registered saved-capture contrast at published exact code",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No actual capture marked scoring at this implementation checkpoint.",
+    "Four-cycle/share constraints do not eliminate chance alignments or a burst clipped into a weaker recurrent subset.",
+    "No calibrated p-value, new engine execution, owner identity or real-market FDR."
+  ]
+}

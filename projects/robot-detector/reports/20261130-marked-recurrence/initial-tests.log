@@ -1,0 +1,28 @@
+test_every_named_stratum_width_and_period_remains_in_report (test_public_marked_recurrence.PublicMarkTests.test_every_named_stratum_width_and_period_remains_in_report) ... ok
+test_mark_only_replay_changes_still_rejected (test_public_marked_recurrence.PublicMarkTests.test_mark_only_replay_changes_still_rejected) ... ok
+test_mixed_aggressor_cluster_cannot_enter_buy_or_sell (test_public_marked_recurrence.PublicMarkTests.test_mixed_aggressor_cluster_cannot_enter_buy_or_sell) ... ok
+test_model_roundtrip_unknown_fields_and_changed_state_rejected (test_public_marked_recurrence.PublicMarkTests.test_model_roundtrip_unknown_fields_and_changed_state_rejected) ... ok
+test_split_prints_preserve_volume_side_feature_and_recurrence (test_public_marked_recurrence.PublicMarkTests.test_split_prints_preserve_volume_side_feature_and_recurrence) ... ok
+test_train_only_nearest_rank_quantiles_and_state_binding (test_public_marked_recurrence.PublicMarkTests.test_train_only_nearest_rank_quantiles_and_state_binding) ... ok
+test_complete_integer_enumeration_including_constraint_and_exposure (test_public_marked_recurrence.RecurrentPhaseTests.test_complete_integer_enumeration_including_constraint_and_exposure) ... ok
+test_fixed_cycle_share_limit_prevents_one_dominant_burst (test_public_marked_recurrence.RecurrentPhaseTests.test_fixed_cycle_share_limit_prevents_one_dominant_burst) ... FAIL
+test_no_duplicate_unsorted_boundary_or_boolean_events (test_public_marked_recurrence.RecurrentPhaseTests.test_no_duplicate_unsorted_boundary_or_boolean_events) ... ok
+test_single_burst_and_three_events_never_satisfy_cycle_support (test_public_marked_recurrence.RecurrentPhaseTests.test_single_burst_and_three_events_never_satisfy_cycle_support) ... ok
+test_strongest_burst_does_not_hide_weaker_eligible_recurrence (test_public_marked_recurrence.RecurrentPhaseTests.test_strongest_burst_does_not_hide_weaker_eligible_recurrence) ... ok
+test_changed_constraints_rejected_before_capture_scoring (test_public_marked_recurrence_development.MarkedDevelopmentTests.test_changed_constraints_rejected_before_capture_scoring) ... ok
+test_registered_family_has_train_only_marks_and_no_new_sources (test_public_marked_recurrence_development.MarkedDevelopmentTests.test_registered_family_has_train_only_marks_and_no_new_sources) ... ok
+test_report_retains_every_source_role_and_fits_only_training_case (test_public_marked_recurrence_development.MarkedDevelopmentTests.test_report_retains_every_source_role_and_fits_only_training_case) ... ok
+
+======================================================================
+FAIL: test_fixed_cycle_share_limit_prevents_one_dominant_burst (test_public_marked_recurrence.RecurrentPhaseTests.test_fixed_cycle_share_limit_prevents_one_dominant_burst)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/34acbaa4f9dc/Analytics/projects/robot-detector/tests/test_public_marked_recurrence.py", line 76, in test_fixed_cycle_share_limit_prevents_one_dominant_burst
+    self.assertEqual(result["working_recurrence_score"], 0)
+AssertionError: 3.4521848694213704 != 0
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.037s
+
+FAILED (failures=1)
+
