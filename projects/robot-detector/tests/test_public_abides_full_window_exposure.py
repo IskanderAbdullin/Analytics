@@ -128,5 +128,30 @@ class ABIDESFullWindowExposureTests(unittest.TestCase):
             self.assertNotIn(key,a)
 
 
+
+    def test_capture_window_binding_rejects_start_and_end_extension(self):
+        t=source()
+        with self.assertRaisesRegex(Abstain,"OUTSIDE_ORIGINAL_ABIDES_CAPTURE_WINDOW"):
+            full(tape=t,start_ns=34221*NS)
+        with self.assertRaisesRegex(Abstain,"OUTSIDE_ORIGINAL_ABIDES_CAPTURE_WINDOW"):
+            full(tape=t,end_ns=34227*NS)
+
+    def test_contained_capture_window_narrowing_is_allowed_when_all_events_remain(self):
+        t=source()
+        x=full(tape=t,start_ns=34222*NS+1,end_ns=34225*NS)
+        self.assertEqual(x.safe_aggregate["public_exposure_duration_ns"],3*NS-1)
+        self.assertTrue(x.safe_aggregate["exact_nanosecond_window_tiling_valid"])
+
+    def test_forged_capture_window_fields_or_aggregate_mismatch_abstain(self):
+        t=source()
+        forged=replace(t,capture_end_ns=t.capture_end_ns+NS)
+        with self.assertRaises(Abstain):
+            full(tape=forged)
+        forged_meta=replace(t,safe_aggregate={
+            **t.safe_aggregate,"declared_capture_window_end_ns":t.capture_end_ns+NS})
+        with self.assertRaises(Abstain):
+            full(tape=forged_meta)
+
+
 if __name__=="__main__":
     unittest.main()

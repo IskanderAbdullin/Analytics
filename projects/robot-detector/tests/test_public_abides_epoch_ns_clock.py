@@ -116,5 +116,19 @@ class ABIDESUnixNsClockNegativeTests(unittest.TestCase):
         self.assertFalse(r["real_market_fdr_known"])
 
 
+
+    def test_empty_clock_tape_requires_explicit_opt_in_and_retains_unknown_source_status(self):
+        with self.assertRaises(Abstain):
+            tape(())
+        x=tape((),allow_empty=True)
+        self.assertEqual(x.ticks,())
+        self.assertEqual(x.safe_aggregate["source_rows"],0)
+        self.assertTrue(x.safe_aggregate["empty_tape_opt_in_explicit"])
+        self.assertFalse(x.safe_aggregate["full_public_execution_and_L2_coverage_proven"])
+        self.assertFalse(x.safe_aggregate["source_publisher_authenticated"])
+        with self.assertRaises(Abstain):
+            tape((),allow_empty=1)
+
+
 if __name__=="__main__":
     unittest.main()

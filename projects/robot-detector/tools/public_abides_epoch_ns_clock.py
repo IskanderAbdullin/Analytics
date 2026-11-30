@@ -63,12 +63,38 @@ def abides_epoch_ns_to_utc_simulated_ns(
 
 def qualify_abides_utc_ns_tape(
     raw_epoch_times, *, simulation_date, source_unit=SOURCE_UNIT,
-    pinned_revision=PINNED_REVISION,
+    pinned_revision=PINNED_REVISION, allow_empty=False,
 ):
-    """Toy full-ns time checker, explicitly NOT real ABIDES feed attestation."""
+    """Toy full-ns time checker; empty mode is explicit and not source attestation."""
     origin_ns=_normalization_config(simulation_date,source_unit,pinned_revision)
-    if type(raw_epoch_times) not in (list,tuple) or not 1 <= len(raw_epoch_times) <= MAX_TOY:
+    if type(allow_empty) is not bool:
+        raise Abstain("INVALID_EMPTY_ABIDES_TAPE_OPT_IN")
+    if (type(raw_epoch_times) not in (list,tuple) or len(raw_epoch_times)>MAX_TOY or
+        (not raw_epoch_times and not allow_empty)):
         raise Abstain("EMPTY_OR_UNBOUNDED_SOURCE_FREE_ABIDES_TAPE")
+    if not raw_epoch_times:
+        return ABIDESSimulatedUTCClockTape(
+            UNIT,(),
+            {
+                "status":"SOURCE_FREE_ABIDES_EXPLICIT_EMPTY_CLOCK_TAPE_NOT_SOURCE_VALIDATION",
+                "source_unit":SOURCE_UNIT,
+                "converted_unit":UNIT,
+                "source_rows":0,
+                "distinct_original_nanosecond_timestamps":0,
+                "exact_original_nanosecond_ties":0,
+                "rows_with_submicrosecond_component":0,
+                "distinct_ns_groups_merged_by_microsecond_floor":0,
+                "normalization_arithmetic_lossless":True,
+                "empty_tape_opt_in_explicit":True,
+                "source_runtime_date_attested_externally":False,
+                "source_publisher_authenticated":False,
+                "full_public_execution_and_L2_coverage_proven":False,
+                "actual_ABIDES_csv_microsecond_collisions_measured":False,
+                "real_market_fdr_known":False,
+                "physical_owner_identity_known":False,
+                "raw_source_event_times_exported":False,
+            },
+        )
     normalized=[]
     tied=distinct=micro_collision=submicro=0
     previous=previous_micro=None

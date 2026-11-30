@@ -134,5 +134,28 @@ class ABIDESPublicSparseL2SourceFreeTests(unittest.TestCase):
         self.assertFalse(a["real_market_fdr_known"])
 
 
+
+    def test_zero_execution_window_requires_explicit_opt_in_and_both_capture_assertions(self):
+        with self.assertRaises(Abstain):
+            qualify(t=())
+        with self.assertRaisesRegex(Abstain,"ZERO_EXECUTION_WINDOW_REQUIRES_EXPLICIT"):
+            qualify(t=(),zero_execution_window_asserted=True)
+        with self.assertRaises(Abstain):
+            qualify(t=(),zero_execution_window_asserted=True,
+                    trade_capture_complete=True,book_capture_complete=False)
+        r=qualify(t=(),zero_execution_window_asserted=True,
+                  trade_capture_complete=True,book_capture_complete=True)
+        self.assertEqual(r.public_trade_times_ns,())
+        self.assertEqual(r.selected_lagged_public_ask_cents,())
+        self.assertTrue(r.safe_aggregate["zero_execution_window_explicitly_asserted"])
+        self.assertTrue(r.safe_aggregate["whole_trade_window_eligible_under_assertions_only"])
+        self.assertFalse(r.safe_aggregate["public_source_trade_capture_independently_proven"])
+
+    def test_zero_execution_opt_in_cannot_be_applied_to_nonempty_tape(self):
+        with self.assertRaisesRegex(Abstain,"ZERO_EXECUTION_OPT_IN_WITH_NONEMPTY"):
+            qualify(zero_execution_window_asserted=True,
+                    trade_capture_complete=True,book_capture_complete=True)
+
+
 if __name__=="__main__":
     unittest.main()

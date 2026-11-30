@@ -47,13 +47,22 @@ def qualify_abides_full_window_l2_exposure(
     if (type(start_ns) is not int or type(end_ns) is not int or
         not 34200*LAG_NS <= start_ns < end_ns <= 57600*LAG_NS):
         raise Abstain("INVALID_SIMULATED_UTC_OBSERVATION_INTERVAL")
+    capture_start_ns=getattr(eligibility,"capture_start_ns",None)
+    capture_end_ns=getattr(eligibility,"capture_end_ns",None)
+    if (type(capture_start_ns) is not int or type(capture_end_ns) is not int or
+        not 34200*LAG_NS <= capture_start_ns < capture_end_ns <= 57600*LAG_NS):
+        raise Abstain("MISSING_OR_INVALID_ORIGINAL_ABIDES_CAPTURE_WINDOW")
+    if not capture_start_ns <= start_ns < end_ns <= capture_end_ns:
+        raise Abstain("OBSERVATION_INTERVAL_OUTSIDE_ORIGINAL_ABIDES_CAPTURE_WINDOW")
     meta=eligibility.safe_aggregate
     if (type(meta) is not dict or meta.get("source_family")!="ABIDES_SIMULATOR" or
         meta.get("whole_trade_window_eligible_under_assertions_only") is not True or
         meta.get("full_window_L2_exposure_coverage_independently_proven") is not False or
         meta.get("public_source_trade_capture_independently_proven") is not False or
         meta.get("public_sparse_l2_distinct_exact_ns_quote_times")!=len(eligibility.public_post_event_l2_quotes) or
-        meta.get("trade_rows_with_strict_prior_lagged_BBO")!=len(eligibility.public_trade_times_ns)):
+        meta.get("trade_rows_with_strict_prior_lagged_BBO")!=len(eligibility.public_trade_times_ns) or
+        meta.get("declared_capture_window_start_ns")!=capture_start_ns or
+        meta.get("declared_capture_window_end_ns")!=capture_end_ns):
         raise Abstain("UNVERIFIED_OR_UNRECONCILED_ABIDES_SOURCE_QUALIFICATION")
     if any(type(t) is not int or not start_ns<t<end_ns for t in eligibility.public_trade_times_ns):
         raise Abstain("ABIDES_PUBLIC_EXECUTIONS_OUTSIDE_OBSERVATION_WINDOW")

@@ -23,10 +23,15 @@ _ALLOWED_QUOTE=frozenset(("epoch_ns","bid_cents","ask_cents","depth_complete"))
 @dataclass(frozen=True)
 class PublicABIDESSparseL2Eligibility:
     unit: str
+    capture_start_ns: int
+    capture_end_ns: int
     public_trade_times_ns: tuple
     selected_lagged_public_ask_cents: tuple
     public_post_event_l2_quotes: tuple
     safe_aggregate: dict
+
+
+_UNSET = object()
 
 
 def _price(x):
@@ -60,8 +65,9 @@ def screen_abides_public_execution_sparse_l2(
     source_clock_unit=SOURCE_UNIT,
     window_unit=UNIT,
     pinned_revision=PINNED_REVISION,
-    trade_capture_complete=True,
-    book_capture_complete=True,
+    trade_capture_complete=_UNSET,
+    book_capture_complete=_UNSET,
+    zero_execution_window_asserted=False,
 ):
     """Qualify source-free toy exec-to-prior-quote, not real L2/data rights."""
     if type(source_family) is not str or source_family!="ABIDES_SIMULATOR":
@@ -70,14 +76,29 @@ def screen_abides_public_execution_sparse_l2(
         raise Abstain("UNTYPED_OR_MISMATCHED_ABIDES_SIMULATION_CLOCK")
     if type(source_run_id) is not str or re.fullmatch(r"[A-Za-z0-9_.-]{1,128}",source_run_id) is None:
         raise Abstain("INVALID_OR_PRIVATE_ORIGINAL_SOURCE_RUN_LABEL")
-    if (type(trade_capture_complete) is not bool or not trade_capture_complete or
-        type(book_capture_complete) is not bool or not book_capture_complete):
-        raise Abstain("SOURCE_EVENT_OR_L2_COVERAGE_NOT_ASSERTED_COMPLETE")
+    if type(trades) not in (tuple,list) or type(sparse_books) not in (tuple,list):
+        raise Abstain("MISSING_OR_EXCESSIVE_PUBLIC_EXECUTIONS_OR_SPARSE_L2")
+    if type(zero_execution_window_asserted) is not bool:
+        raise Abstain("INVALID_ZERO_EXECUTION_WINDOW_OPT_IN")
+    zero_events = len(trades) == 0
+    if zero_events:
+        if (zero_execution_window_asserted is not True or
+            trade_capture_complete is not True or book_capture_complete is not True):
+            raise Abstain("ZERO_EXECUTION_WINDOW_REQUIRES_EXPLICIT_COMPLETE_CAPTURE_ASSERTIONS")
+    else:
+        if zero_execution_window_asserted:
+            raise Abstain("ZERO_EXECUTION_OPT_IN_WITH_NONEMPTY_TRADE_TAPE")
+        if trade_capture_complete is _UNSET:
+            trade_capture_complete = True
+        if book_capture_complete is _UNSET:
+            book_capture_complete = True
+        if (type(trade_capture_complete) is not bool or not trade_capture_complete or
+            type(book_capture_complete) is not bool or not book_capture_complete):
+            raise Abstain("SOURCE_EVENT_OR_L2_COVERAGE_NOT_ASSERTED_COMPLETE")
     if (type(window_start_ns) is not int or type(window_end_ns) is not int or
         not 34200*LAG_NS<=window_start_ns<window_end_ns<=57600*LAG_NS):
         raise Abstain("INVALID_ABIDES_SIMULATED_SOURCE_WINDOW")
-    if (type(trades) not in (tuple,list) or type(sparse_books) not in (tuple,list) or
-        not 1<=len(trades)<=MAX_TOY_ROWS or not 1<=len(sparse_books)<=MAX_TOY_ROWS):
+    if (len(trades)>MAX_TOY_ROWS or not 1<=len(sparse_books)<=MAX_TOY_ROWS):
         raise Abstain("MISSING_OR_EXCESSIVE_PUBLIC_EXECUTIONS_OR_SPARSE_L2")
     for row in trades:
         _trade_row(row)
@@ -86,6 +107,7 @@ def screen_abides_public_execution_sparse_l2(
     t=qualify_abides_utc_ns_tape(
         [r["epoch_ns"] for r in trades],simulation_date=simulation_date,
         source_unit=source_clock_unit,pinned_revision=pinned_revision,
+        allow_empty=zero_events,
     )
     q=qualify_abides_utc_ns_tape(
         [r["epoch_ns"] for r in sparse_books],simulation_date=simulation_date,
@@ -126,7 +148,7 @@ def screen_abides_public_execution_sparse_l2(
         raise Abstain("UNRECONCILED_ABIDES_PUBLIC_EXECUTION_ELIGIBILITY")
     distinct=len(set(trade_times))
     return PublicABIDESSparseL2Eligibility(
-        UNIT,trade_times,tuple(selected),tuple(grouped),
+        UNIT,window_start_ns,window_end_ns,trade_times,tuple(selected),tuple(grouped),
         {
             "status":"SOURCE_FREE_ABIDES_PUBLIC_ONLY_CAUSAL_SCREEN_NOT_MARKET_VALIDATION",
             "source_family":"ABIDES_SIMULATOR",
@@ -139,7 +161,13 @@ def screen_abides_public_execution_sparse_l2(
             "trade_rows_with_strict_prior_lagged_BBO":eligible,
             "trade_rows_abstain_no_prior_lagged_BBO":missing,
             "trade_rows_abstain_stale_prior_BBO":stale,
-            "whole_trade_window_eligible_under_assertions_only":eligible==len(trade_times),
+            "whole_trade_window_eligible_under_assertions_only":(
+                eligible==len(trade_times) and (bool(trade_times) or zero_events)),
+            "zero_execution_window_explicitly_asserted":zero_events,
+            "trade_capture_complete_asserted":trade_capture_complete is True,
+            "book_capture_complete_asserted":book_capture_complete is True,
+            "declared_capture_window_start_ns":window_start_ns,
+            "declared_capture_window_end_ns":window_end_ns,
             "full_window_L2_exposure_coverage_independently_proven":False,
             "public_source_trade_capture_independently_proven":False,
             "public_source_simulator_run_date_externally_verified":False,

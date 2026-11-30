@@ -68,8 +68,14 @@ def _case_segments_and_events(case):
     if regenerated!=exposure:
         raise Abstain("ABIDES_SOURCE_QUOTE_EXPOSURE_MISMATCH")
     times=screen.public_trade_times_ns
-    if type(times) is not tuple or not times or len(times)>100000:
+    if type(times) is not tuple or len(times)>100000:
         raise Abstain("INVALID_PUBLIC_ABIDES_TRADE_SOURCE_TIMES")
+    if not times and (
+        screen.safe_aggregate.get("zero_execution_window_explicitly_asserted") is not True or
+        screen.safe_aggregate.get("trade_capture_complete_asserted") is not True or
+        screen.safe_aggregate.get("book_capture_complete_asserted") is not True
+    ):
+        raise Abstain("UNASSERTED_OR_INCOMPLETE_ZERO_EXECUTION_SOURCE_WINDOW")
     if any(type(t) is not int or not case.start_ns<t<case.end_ns for t in times):
         raise Abstain("OUT_OF_WINDOW_OR_INVALID_ABIDES_PUBLIC_TRADE")
     return exposure.segments, tuple(dict.fromkeys(times))

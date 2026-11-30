@@ -29,6 +29,17 @@ def build(label,start,end,trades,books):
     y=expose(x,start_ns=int(start*NS),end_ns=int(end*NS))
     return ABIDESPublicOriginalCase(label,int(start*NS),int(end*NS),x,y)
 
+
+def zero(label,start,end,books):
+    x=screen(
+        (),books,source_run_id=label,simulation_date="20210205",
+        window_start_ns=int(start*NS),window_end_ns=int(end*NS),
+        zero_execution_window_asserted=True,
+        trade_capture_complete=True,book_capture_complete=True,
+    )
+    y=expose(x,start_ns=int(start*NS),end_ns=int(end*NS))
+    return ABIDESPublicOriginalCase(label,int(start*NS),int(end*NS),x,y)
+
 def low():
     return build("toy-abides-low",34202,34206,
                  (trade(34202.5),trade(34203.5),trade(34204.25)),
@@ -131,6 +142,47 @@ class ABIDESM0M1V4NegativeSourceFreeTests(unittest.TestCase):
         self.assertFalse(a["independent_original_source_worlds_verified"])
         self.assertFalse(a["source_event_and_book_completeness_verified"])
         self.assertFalse(a["real_trades_or_order_placement_enabled"])
+
+
+
+    def test_complete_zero_execution_heldout_window_has_exact_zero_count_likelihood(self):
+        z=zero("toy-abides-zero-eval",34222,34226,
+               (book(34220),book(34222.5,104),book(34223)))
+        r=evaluate(fit((low(),high())),z)
+        self.assertEqual(r["heldout_unique_exact_ns_exec_clusters"],0)
+        self.assertEqual(r["m0_full_window_integral"],2.5)
+        self.assertEqual(r["m1_full_window_integral"],2.875)
+        self.assertEqual(r["m0_full_window_LL"],-2.5)
+        self.assertEqual(r["m1_full_window_LL"],-2.875)
+        self.assertEqual(r["m1_minus_m0_LL"],-0.375)
+        self.assertFalse(r["source_event_and_book_completeness_verified"])
+        self.assertFalse(r["physical_owner_identity_known"])
+
+    def test_complete_zero_execution_training_window_contributes_exposure_not_events(self):
+        z=zero("toy-abides-zero-train",34222,34226,
+               (book(34220),book(34222.5,104),book(34223)))
+        m=fit((low(),high(),z))
+        self.assertEqual((m.train_low_unique_clusters,m.train_high_unique_clusters),(3,2))
+        self.assertEqual((m.train_low_exposure_ns,m.train_high_exposure_ns),
+                         (int(7.5*NS),int(4.5*NS)))
+        self.assertEqual(m.m0_rate_per_second,5/12)
+        self.assertEqual(m.m1_low_rate_per_second,2/5)
+        self.assertEqual(m.m1_high_rate_per_second,4/9)
+
+    def test_all_zero_execution_training_abstains_and_zero_replay_is_rejected(self):
+        z=zero("toy-abides-zero-only",34222,34226,
+               (book(34220),book(34222.5,104),book(34223)))
+        with self.assertRaises(Abstain):
+            fit((z,))
+        alias=replace(z,source_run_label="toy-abides-zero-alias")
+        with self.assertRaises(Abstain):
+            fit((z,alias))
+
+    def test_zero_execution_requires_complete_fresh_book_coverage(self):
+        with self.assertRaises(Abstain):
+            zero("zero-missing-book",34222,34226,())
+        with self.assertRaises(Abstain):
+            zero("zero-stale-book",34222,34226,(book(34210),))
 
 
 if __name__=="__main__":
