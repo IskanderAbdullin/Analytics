@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateSrt,validateRequest,cloudCall,maintainCloud,MARK,HEART,TAG,CRON} from "./cloud-archive.mjs";
+const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
+const now=Date.parse("2026-11-30T18:00:00Z"),clock=()=>now,videoId="a1234567890",channel="UC"+"a".repeat(22),track="fixture_track";
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",typeof s==="string"?new TextEncoder().encode(s):s)),x=>x.toString(16).padStart(2,"0")).join("");
+const args=async()=>({videoId,trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString(),quotaObservedUtc:new Date(now-1000).toISOString(),quotaLimit:10000,quotaUsed:0,exclusive:true,consent:MARK});
+function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
+ const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
+  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
+  assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
+  if(m==="GET"&&p==="/user")return Response.json({login:"owner"});
+  if(m==="GET"&&p==="/repos/owner/fixture")return Response.json({full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
+  if(p.endsWith("/collaborators"))return Response.json([{login:"owner"}]);
+  if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
+  if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
+  if(p.endsWith("/releases")&&m==="GET")return Response.json(release?[release]:[]);
+  if(p.endsWith("/releases")&&m==="POST"){writes++;release={...JSON.parse(o.body),id:11};return Response.json(release)}
+  if(p.endsWith("/releases/11")&&m==="PATCH"){release={...release,...JSON.parse(o.body)};return Response.json(release)}
+  if(p.endsWith("/releases/11/assets")&&m==="POST"){writes++;asset={id:22,name:"caption.srt",size:o.body.length,state:"uploaded"};if(opts.ambiguous)return new Response(null,{status:503});return Response.json(asset)}
+  if(p.endsWith("/releases/11/assets"))return Response.json(asset?[asset]:[]);
+  if(p.endsWith("/releases/assets/22")&&m==="GET")return asset?new Response(opts.badRead?new Uint8Array([1]):raw):new Response(null,{status:404});
+  if(p.endsWith("/releases/assets/22")&&m==="DELETE"){asset=null;return new Response(null,{status:204})}
+  if(p.endsWith("/releases/11")&&m==="DELETE"){release=null;return new Response(null,{status:204})}
+  if(p.endsWith("/releases/11")&&m==="GET")return release?Response.json(release):new Response(null,{status:404});
+  throw Error("unexpected GitHub path "+p);
+ };
+ return {env,fetcher,stats:()=>({writes,yt,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
+}
+const run=(f,a)=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+test("SRT and timing",()=>{assert.equal(validateSrt(raw),1);assert.throws(()=>validateSrt(raw,500));assert.throws(()=>validateSrt(new TextEncoder().encode("<html>error</html>")))});
+test("stale quota, no consent, or cap deny before network",async()=>{for(const patch of [{quotaObservedUtc:new Date(now-600000).toISOString()},{consent:""},{quotaUsed:8999},{exclusive:false}]){const f=fixture();await assert.rejects(async()=>run(f,{...await args(),...patch}));assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
+test("private owner repo and live maintenance required",async()=>{const f=fixture({publicRepo:true});await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,0);const g=fixture();g.setHeartbeat(now-3600000);await assert.rejects(async()=>run(g,await args()));assert.equal(g.stats().writes,0)});
+test("direct byte transfer and no duplicate; no text in receipt",async()=>{const f=fixture(),a=await args(),r=await run(f,a);assert.equal(r.verified,true);assert.equal(r.bytes,raw.length);assert.equal(r.unitsAttempted,252);assert.equal(r.sha256,await hash(raw));assert.ok(!("text" in r));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4)});
+test("unknown upload and wrong readback never retry",async()=>{for(const opts of [{ambiguous:true},{badRead:true}]){const f=fixture(opts),a=await args();await assert.rejects(()=>run(f,a));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(JSON.parse(f.stats().release.body).phase,"intent")}});
+test("no private source access in one-shot pilot",async()=>{const f=fixture({private:true});await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,2);assert.equal(f.stats().asset,null)});
+test("maintenance and explicit scoped purge",async()=>{const f=fixture();await run(f,await args());await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.ok(f.stats().asset);const r=await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);assert.equal(r.purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().claimed,true);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,4)});
+test("unconfigured status performs no network",async()=>{const r=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,{},()=>{throw Error("no network")},clock);assert.equal(r.configured,false)});
