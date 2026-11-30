@@ -16,6 +16,11 @@
 - Exact Linux Python 3.11/3.13 workflow is [run 46497682962](https://github.com/IskanderAbdullin/Analytics/actions/runs/46497682962); verify final conclusion before closing portability tickets.
 - The original source-study result remains unchanged; the next scientific work is #103/#104. No new source seeds or private/live-market data used.
 
+- Public-input integrity implementation [b4332dc](https://github.com/IskanderAbdullin/Analytics/commit/b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11) addresses #103/#104: exact original capture-window bounds are retained and enforced; complete zero-execution intervals are opt-in and require explicit trade/book coverage assertions plus full fresh causal L2 tiling; default empty/missing/stale inputs still ABSTAIN.
+- New adversarial tests cover capture start/end extension, contained narrowing, forged metadata, explicit empty-clock opt-in, zero-count heldout likelihood, exposure-only zero-event training, all-zero training abstention, stale/missing L2 and replay aliases.
+- Exact Windows 11/Python 3.13 results on the implementation: focused ABIDES suite **60/60 PASS**, full source-free suite **508/508 PASS**. GitHub Actions Python 3.11 and 3.13 both pass on the implementation SHA: [run 46500055771](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055771), [run 46500055796](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055796).
+- .NET Release builds pass and SelfTests are **134/134 PASS**; synthetic CLI detect/fusion/rolling/diagnostic smoke checks pass. #103/#104 remain open only pending genuine Lab Control record/validate evidence; no event is fabricated.
+
 ## 2026-11-30 — actual full public capture and explicit-state development
 
 - [Actual capture report](docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md): four pinned-engine attempts on spent seed 3301, all public captures round-trip, identical Poisson repetition bytes, **zero new independent worlds**. All four legacy spread-only fixed windows abstain on observed one-sided book states. Full public-content hashes and all outcomes are in the [original aggregate](fixtures/abides_public_capture_replay_20261130.json), SHA-256 `aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510`.
