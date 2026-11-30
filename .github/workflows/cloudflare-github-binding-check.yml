@@ -1,0 +1,50 @@
+name: Cloudflare GitHub binding metadata check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cloudflare-github-binding-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read only secret-binding names; report only safe metadata
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const known=new Set(["babit-vps-bridge","t-invest-mcp-proxy","youtube-archive-owner"]);
+          const match=n=>typeof n==="string"&&/^(?:[A-Z0-9]+_)*(?:GITHUB|GH)_(?:[A-Z0-9]+_)*(?:TOKEN|PAT|PRIVATE_KEY|APP_KEY|ACCESS_KEY)(?:_[A-Z0-9]+)*$/i.test(n);
+          if(!match("ARCHIVE_GITHUB_TOKEN")||!match("GITHUB_PAT")||match("GOOGLE_CLIENT_SECRET"))throw Error("matcher_self_test");
+          const a=process.env.CF_ACCOUNT,t=process.env.CF_TOKEN;
+          if(!/^[a-f0-9]{32}$/i.test(a??"")||!t){console.log("metadata_check_not_configured");process.exit(1)}
+          async function get(path){
+            const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+a+path,{headers:{Authorization:"Bearer "+t},redirect:"error",signal:AbortSignal.timeout(12000)});
+            if(!r.ok)throw Error("http_"+r.status);
+            const j=await r.json();
+            if(!j.success||!Array.isArray(j.result))throw Error("unexpected_response");
+            return j.result;
+          }
+          try{
+            const workers=await get("/workers/scripts");
+            if(workers.length>100)throw Error("inventory_limit");
+            let checked=0,errors=0,otherMatches=0;const publicResults=[];
+            for(const w of workers){
+              const name=w.id;
+              if(typeof name!=="string"||!/^[a-zA-Z0-9_-]{1,128}$/.test(name)){errors++;continue}
+              try{
+                const rows=await get("/workers/scripts/"+encodeURIComponent(name)+"/secrets");
+                const present=rows.some(b=>match(b?.name));
+                checked++;
+                if(known.has(name))publicResults.push({worker:name,githubBindingPresent:present});
+                else if(present)otherMatches++;
+              }catch{errors++}
+            }
+            console.log(JSON.stringify({checked,errors,knownWorkers:publicResults,otherWorkersWithMatchingBinding:otherMatches}));
+            if(errors)process.exitCode=2;
+          }catch(e){console.log("metadata_check_failed");process.exitCode=1}
+          JS
