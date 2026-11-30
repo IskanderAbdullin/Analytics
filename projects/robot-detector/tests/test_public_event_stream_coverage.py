@@ -139,9 +139,18 @@ class PublicEventStreamCoverageTests(unittest.TestCase):
                 audit_runtime_public_stream(r,e,s,h,**k)
 
     def test_exhausted_queue_is_valid_even_when_no_event_occurs_at_session_end(self):
-        c,r,e,s,h,k = runtime();e.kernel.current_time=ORIGIN+START;e.kernel.messages=[]
+        c,r,e,s,h,k = runtime();e.kernel.current_time=max(c.books[-1].epoch_ns,c.executions[-1].epoch_ns);e.kernel.messages=[]
         a=audit_runtime_public_stream(r,e,s,h,**k)
         verify_public_stream_audit(c,a,expected_audit_sha256=digest(a))
+
+    def test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue(self):
+        c,r,e,s,h,k=runtime();e.kernel.current_time=ORIGIN+START;e.kernel.messages=[]
+        with self.assertRaisesRegex(CaptureError,"AFTER_KERNEL_TIME"):
+            audit_runtime_public_stream(r,e,s,h,**k)
+        c,r,e,s,h,k=runtime();a=audit_runtime_public_stream(r,e,s,h,**k)
+        a.update(kernel_current_time_ns=ORIGIN+START,pending_message_count=0,earliest_pending_message_ns=None)
+        with self.assertRaisesRegex(CaptureError,"AFTER_KERNEL_TIME"):
+            verify_public_stream_audit(c,a,expected_audit_sha256=digest(a))
 
     def test_source_mode_lifecycle_missing_and_duplicate_sinks_rejected(self):
         for change in ("mode","depth","lifecycle","hook","missing","duplicate","history_filter"):

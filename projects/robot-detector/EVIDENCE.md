@@ -14,6 +14,8 @@
 
 - [Separate source-coverage audit](docs/PUBLIC_EVENT_STREAM_COVERAGE.md): exact age accounting and failure-aware telemetry reconciliation, 492 public tests; no relaxation of the running frozen method. [Verification](reports/20261130-source-study/coverage-implementation-verification.json).
 
+- [Complete 660-attempt registered source result](docs/PUBLIC_RECURRENCE_SOURCE_RESULT_20261130.md): preserved negative usefulness gate, 144 abstentions, infinity threshold, all outcomes and exact aggregate reconstruction in the [public bundle](fixtures/public_recurrence_source_study_20261130/index.json). Independent scientific review remains pending.
+
 ## Earlier immutable research evidence
 
 - **160 genuine ABIDES source cases, seeds 3301–3340:** [source run #44944144915](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944144915), [один и тот же source replay #44944168231](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944168231), [аудит](docs/ABIDES_160_ORIGINAL_SOURCE_AUDIT_20261121.md). Poisson/momentum false positives сохраняются; сгруппированные timestamp ухудшили чувствительность. ДВА workflow на одном источнике — не два независимых эксперимента.

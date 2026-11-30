@@ -7,8 +7,14 @@
   "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
   "research_contract": "docs/AUTONOMOUS_RESEARCH_TZ.md",
   "status": "ACTIVE_RESEARCH_NOT_RELEASED",
-  "last_verified_base_commit": "eb4107b422f1286779ce0c1b60038f866bb45d53",
+  "last_verified_base_commit": "5fbf48d37295e855893fa77e94f5552ba97a1d74",
   "last_known_verified_results": [
+    {
+      "stage_id": "RD-PUBLIC-SOURCE-STUDY-16F",
+      "status": "VERIFIED_COMPLETE_NEGATIVE_STUDY_INDEPENDENT_REVIEW_PENDING",
+      "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/public_recurrence_source_study_20261130/index.json",
+      "result": "660 actual attempts, 516 scored / 144 stale-book abstentions / 0 failures; infinity calibration; zero flags in all cohorts; full usefulness gate fails. All case/score/calibration/bound bindings reproduced; all four repeat captures identical, one strict scored-repeat gate fails. Source SHA 66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643"
+    },
     {
       "stage_id": "RD-PUBLIC-MARKED-16E",
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_marked_development_20261130.json",
@@ -175,7 +181,9 @@
       "docs/ABIDES_PUBLIC_MARKED_RESULT_20261130.md",
       "research/public_recurrence_source_study_precommit_20261130.json",
       "docs/PUBLIC_RECURRENCE_SOURCE_STUDY.md",
-      "research/public_event_stream_coverage_audit_precommit_20261130.json"
+      "research/public_event_stream_coverage_audit_precommit_20261130.json",
+      "docs/PUBLIC_RECURRENCE_SOURCE_RESULT_20261130.md",
+      "research/public_gated_recurrence_development_precommit_20261130.json"
     ],
     "deliverables": [
       "Source-free domain gap negative cases (timestamp resolution, split fills, missing prior L2, periodic/momentum nulls, non-identifiability)",
@@ -235,18 +243,18 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue the active fixed source study in the clean detached robot-detector-source-study checkout at eb4107. Inspect the study intent, existing process and all retained outcomes before any launch; never duplicate a running study or retry an incomplete source attempt. Finish all 660 original attempts and publish every outcome, including infinity calibration and coverage failures if present. In the main checkout implement the separate coverage audit protocol; its four dependent first-calibration-seed engineering replays may run only after the original study finishes. Preserve source-only inference ordering, update ledger execution phases after actual evidence, and prepare mandatory independent review without closing #72.",
-  "last_session_result": "The fixed 660-attempt study is running from clean committed code eb4107; exact public and both provenance CI workflows succeeded. Early calibration abstentions are retained. A separate post-observation coverage audit is preregistered without changing the active source experiment.",
+  "resume_instruction": "Continue from the complete 660-attempt source result and exact public bundle in fixtures/public_recurrence_source_study_20261130. Do not rerun or revise that study. Publish/verify this result and the repaired coverage executable, then update the clean coverage-replay checkout to that exact commit and execute only the four separately registered dependent replays against the original local aggregate. Preserve every replay outcome, including any audit failure. Implement the separate gated-target-strength development on all already spent public outcomes, retain old abstentions, and assess power before allocating any new source holdout. Maintain the existing independent scientific release gate; coordinator schedules remain paused and must not be changed. Logical project ID is not verified in the available map card, so record unresolved identity rather than inventing review-routing metadata.",
+  "last_session_result": "Complete registered source study is negative and preserved with all 660 outcomes. 496 tests pass after separate audit kernel-time consistency repair. Full public aggregate reconstructs exactly from 32 public shards. Source-integrity replays and a separately frozen gated-strength development follow without claiming fresh validation.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "start_time_utc": "2026-11-30T16:21:49Z",
-    "latest_clock_utc": "2026-11-30T17:48:25.322543+00:00",
-    "stage": "FROZEN_SOURCE_STUDY_RUNNING_WITH_SEPARATE_COVERAGE_AUDIT",
-    "elapsed_wall_seconds": 4468,
+    "latest_clock_utc": "2026-11-30T18:07:47.242231+00:00",
+    "stage": "COMPLETE_SOURCE_STUDY_VALIDATED_NEGATIVE_RESULT_AND_NEXT_DEVELOPMENT",
+    "elapsed_wall_seconds": 6358.242231,
     "active_duration_note": "Continuous active session; exact per-tool CPU/idle split not measured.",
     "new_simulator_seeds_allocated": 119,
     "subagents_started": 0,
-    "engine_execution_attempts": 250
+    "engine_execution_attempts": 664
   },
   "project_goal": "GOAL.md",
   "project_map": "PROJECT_MAP.md",
@@ -371,10 +379,12 @@
       }
     ],
     "intent_records": 246,
-    "engine_start_records": 246,
+    "engine_start_records": 660,
     "calibration_written": true,
-    "complete_report_present": false,
-    "frozen_method_changed": false
+    "complete_report_present": true,
+    "frozen_method_changed": false,
+    "status": "COMPLETED_NEGATIVE_USEFULNESS_GATE",
+    "completed_utc": "2026-11-30T18:02:32.808427+00:00"
   },
   "coverage_audit_implementation": {
     "status": "SOURCE_FREE_VERIFIED_ACTUAL_REPLAY_PENDING",
@@ -383,5 +393,12 @@
     "source_fingerprint": "sha256:6b565fbaf85c9942c3f7b4724f41f394fb7b88818296a0abca5c90389ecf442d",
     "tests_passed": 492,
     "dependent_replays_executed": 0
+  },
+  "source_result_time_measurement": {
+    "source_start_utc": "2026-11-30T17:39:53.879222+00:00",
+    "source_finish_utc": "2026-11-30T18:02:32.808427+00:00",
+    "source_wall_seconds": 1358.929205,
+    "separately_measured_agent_active_seconds": null,
+    "reason_active_time_unavailable": "Tool waiting and active analysis were not tracked separately; elapsed is not relabelled as active work."
   }
 }

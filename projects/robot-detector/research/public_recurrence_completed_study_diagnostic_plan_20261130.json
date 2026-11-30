@@ -1,0 +1,12 @@
+{
+  "schema_version": "robot-detector-retrospective-completed-score-diagnostic-plan-v1",
+  "at_utc": "2026-11-30T18:03:46.534524+00:00",
+  "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643",
+  "classification": "EXPLORATORY_AFTER_FROZEN_STUDY_COMPLETED",
+  "known_before_plan": "All source outcomes are complete; infinity calibration and cohort score coverage are known. Numeric candidate-score distributions have not been inspected for this diagnostic.",
+  "summaries": [
+    "Per phase and cohort: total/scored/abstained/failed, linear quantiles min/q25/median/q75/max of available scores.",
+    "Post-public controlled execution counts and selected public pulse overlaps for positive cases."
+  ],
+  "interpretation": "Descriptive conditional on original eligibility. No new threshold, fresh holdout claim, confidence bound or scientific release. All abstentions remain in denominators."
+}

@@ -1,0 +1,308 @@
+{
+  "schema_version": "robot-detector-retrospective-completed-score-diagnostic-v1",
+  "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643",
+  "plan_sha256": "3aebf852be79d3f8ab9ddc79c1c43d78c6a68be8b06f3d0bc4d7c02c22f8d4cb",
+  "computed_utc": "2026-11-30T18:03:46.538396+00:00",
+  "results": [
+    {
+      "phase": "calibration",
+      "cohort": "poisson_noise_null",
+      "total": 59,
+      "scored": 59,
+      "abstained": 0,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 1.909182312501306,
+        "1": 8.27591419311881
+      },
+      "positive_score_cases": 27,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "phase": "calibration",
+      "cohort": "fixed_20s_noise_hard_negative",
+      "total": 59,
+      "scored": 6,
+      "abstained": 53,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 0.0,
+        "1": 0.0
+      },
+      "positive_score_cases": 0,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "phase": "calibration",
+      "cohort": "momentum_noise_hard_negative",
+      "total": 59,
+      "scored": 58,
+      "abstained": 1,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 1.7877373239378551,
+        "1": 13.649113702366446
+      },
+      "positive_score_cases": 21,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "phase": "calibration",
+      "cohort": "single_large_slice_hard_negative",
+      "total": 59,
+      "scored": 55,
+      "abstained": 4,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 2.053344710400385,
+        "1": 6.712016490390681
+      },
+      "positive_score_cases": 25,
+      "cases_with_controlled_clusters": 44,
+      "controlled_clusters_min_median_max": [
+        0,
+        1,
+        1
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "poisson_noise_null",
+      "total": 60,
+      "scored": 59,
+      "abstained": 1,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 1.5597513091722242,
+        "1": 8.83970642301816
+      },
+      "positive_score_cases": 25,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0.0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "fixed_20s_noise_hard_negative",
+      "total": 60,
+      "scored": 7,
+      "abstained": 53,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.0,
+        "0.75": 0.0,
+        "1": 0.0
+      },
+      "positive_score_cases": 0,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0.0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "momentum_noise_hard_negative",
+      "total": 60,
+      "scored": 59,
+      "abstained": 1,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.08759905513651312,
+        "0.75": 2.9222227609675553,
+        "1": 9.655549288658374
+      },
+      "positive_score_cases": 30,
+      "cases_with_controlled_clusters": 0,
+      "controlled_clusters_min_median_max": [
+        0,
+        0.0,
+        0
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "single_large_slice_hard_negative",
+      "total": 60,
+      "scored": 54,
+      "abstained": 6,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 0.0,
+        "0.5": 0.20349687394924043,
+        "0.75": 2.893450150608451,
+        "1": 10.192127623634045
+      },
+      "positive_score_cases": 29,
+      "cases_with_controlled_clusters": 41,
+      "controlled_clusters_min_median_max": [
+        0,
+        1.0,
+        1
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        0.0,
+        1
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "twap_45s_buy_1200",
+      "total": 60,
+      "scored": 52,
+      "abstained": 8,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 8.709981220015392,
+        "0.5": 11.12958227493097,
+        "0.75": 15.207433267557986,
+        "1": 19.208416241120588
+      },
+      "positive_score_cases": 51,
+      "cases_with_controlled_clusters": 60,
+      "controlled_clusters_min_median_max": [
+        5,
+        7.0,
+        8
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        6.0,
+        8
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "twap_45s_sell_1200",
+      "total": 60,
+      "scored": 47,
+      "abstained": 13,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 9.953310601248557,
+        "0.5": 12.632982545459587,
+        "0.75": 15.364094305053033,
+        "1": 20.90776982281084
+      },
+      "positive_score_cases": 46,
+      "cases_with_controlled_clusters": 60,
+      "controlled_clusters_min_median_max": [
+        2,
+        7.0,
+        8
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        6,
+        8
+      ]
+    },
+    {
+      "phase": "evaluation",
+      "cohort": "twap_45s_buy_400",
+      "total": 60,
+      "scored": 57,
+      "abstained": 3,
+      "failed": 0,
+      "scores_conditional_on_original_eligibility": {
+        "0": 0.0,
+        "0.25": 2.65914753033303,
+        "0.5": 5.368018152564847,
+        "0.75": 8.599932274280548,
+        "1": 17.26969732155166
+      },
+      "positive_score_cases": 51,
+      "cases_with_controlled_clusters": 60,
+      "controlled_clusters_min_median_max": [
+        4,
+        7.0,
+        8
+      ],
+      "selected_public_pulse_controlled_overlap_min_median_max": [
+        0,
+        7,
+        8
+      ]
+    }
+  ],
+  "frozen_source_decisions_changed": false,
+  "independent_confirmatory_result": false,
+  "real_market_fdr_known": false
+}

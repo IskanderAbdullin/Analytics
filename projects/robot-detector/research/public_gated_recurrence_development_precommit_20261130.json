@@ -1,0 +1,44 @@
+{
+  "schema_version": "robot-detector-gated-target-strength-development-plan-v1",
+  "created_utc": "2026-11-30T18:05:33.651596+00:00",
+  "classification": "NEW_DEVELOPMENT_ON_ALL_ALREADY_SPENT_SOURCE_WORLDS",
+  "original_source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643",
+  "development_base": "Frozen study failed with infinity calibration. Retrospective eligible-score summaries show primary target contrast median 11.1296 below an observed calibration-control contrast maximum 13.6491. Coverage repair alone does not establish useful power.",
+  "candidate_definition": {
+    "periods_ns": [
+      5000000000,
+      10000000000,
+      15000000000,
+      20000000000,
+      30000000000,
+      45000000000,
+      60000000000
+    ],
+    "widths_ns": [
+      1000000,
+      10000000,
+      100000000,
+      250000000,
+      500000000
+    ],
+    "target_period_ns": 45000000000,
+    "strata": "The same twelve frozen public size/side strata; same four-cycle and one-half cycle-share constraints.",
+    "formula": "For every stratum, retain its absolute S45 only if S45 exceeds every competing-period maximum by more than 1e-12; otherwise return zero. Take the maximum retained S45 over all twelve strata.",
+    "tie_policy": "Lowest stratum index within 1e-12 of the maximal eligible target strength.",
+    "reason": "Subtracting the entire 15s harmonic score compresses the evidence for a genuine 45s pattern because a 15s phase can include those same events. A dominance gate retains specificity against stronger competing rhythms while keeping absolute concentration evidence; this is an unvalidated development hypothesis."
+  },
+  "fixed_elements": [
+    "No changes to public capture, training state rates, mark cutoffs, period/width family, phase maximization or recurrence constraints.",
+    "Original eligibility and all original abstentions remain unchanged for the first retrospective comparison.",
+    "Report every source case and both scores; missing scores remain missing, not reclassified negatives.",
+    "Any computed source calibration under a new rule is exploratory on spent worlds and cannot replace the original infinity-calibrated outcome."
+  ],
+  "tests_before_application": [
+    "A perfect target train must retain its target strength, not the target-minus-harmonic contrast.",
+    "A stronger competing period or exact dominance tie yields zero.",
+    "All registered strata and width/period results must remain present; original summary corruption is rejected."
+  ],
+  "future_confirmation": "Do not allocate new holdout data until source integrity and this development are assessed. Future repeated validation must account for adaptive version selection and preserve all earlier negative studies.",
+  "new_engine_attempts": 0,
+  "new_independent_seeds": 0
+}

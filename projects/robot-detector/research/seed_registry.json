@@ -346,14 +346,15 @@
       "source_constant": "CALIBRATION_SEEDS",
       "protocol": "research/public_recurrence_source_study_precommit_20261130.json",
       "allocation_is_not_execution_evidence": true,
-      "execution_status": "all_236_calibration_cases_completed",
-      "execution_evidence": "reports/20261130-source-study/in-progress-checkpoint.json",
-      "execution_observed_utc": "2026-11-30T17:48:25.322543+00:00"
+      "execution_status": "all_registered_cases_completed",
+      "execution_evidence": "fixtures/public_recurrence_source_study_20261130/index.json",
+      "execution_observed_utc": "2026-11-30T18:02:32.808427+00:00",
+      "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643"
     },
     {
       "id": "public_competing_recurrence_evaluation_20261130",
       "kind": "genuine_abides",
-      "phase": "reserved",
+      "phase": "evaluated",
       "role": "evaluation",
       "seeds": [
         1699615957,
@@ -421,9 +422,10 @@
       "source_constant": "EVALUATION_SEEDS",
       "protocol": "research/public_recurrence_source_study_precommit_20261130.json",
       "allocation_is_not_execution_evidence": true,
-      "execution_status": "in_progress_partly_executed_reservation_not_novelty_claim",
-      "execution_evidence": "reports/20261130-source-study/in-progress-checkpoint.json",
-      "execution_observed_utc": "2026-11-30T17:48:25.322543+00:00"
+      "execution_status": "all_registered_cases_completed",
+      "execution_evidence": "fixtures/public_recurrence_source_study_20261130/index.json",
+      "execution_observed_utc": "2026-11-30T18:02:32.808427+00:00",
+      "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643"
     }
   ],
   "replays": [
@@ -456,7 +458,9 @@
         1072253816
       ],
       "planned_cohort_repetitions": 4,
-      "execution_status": "reserved_not_executed"
+      "execution_status": "completed",
+      "attempted_engine_executions": 4,
+      "result": "fixtures/public_recurrence_source_study_20261130/summary.json"
     },
     {
       "study_id": "public_event_stream_coverage_replay_20261130",

@@ -1,0 +1,108 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "6593b175-7c23-43e4-8558-d0155ac6ed3d",
+    "occurred_at": "2026-11-30T18:11:30.253985+00:00",
+    "type": "research",
+    "title": "Preserve complete negative source study and validate all 660 outcomes",
+    "summary": "497 tests pass and all original outcomes reconstruct exactly. The frozen scientific usefulness gate fails; a separate coverage audit fix and spent-data development hypothesis are recorded.",
+    "basis": "observed_by_agent",
+    "source_commit": "5fbf48d37295e855893fa77e94f5552ba97a1d74"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_source_study_validation.py",
+      "action": "added",
+      "summary": "Validate all original source outcomes and reject public records after declared kernel completion."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_source_study_validation.py",
+      "action": "added",
+      "summary": "Validate all original source outcomes and reject public records after declared kernel completion."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_event_stream_coverage.py",
+      "action": "modified",
+      "summary": "Validate all original source outcomes and reject public records after declared kernel completion."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_event_stream_coverage.py",
+      "action": "modified",
+      "summary": "Validate all original source outcomes and reject public records after declared kernel completion."
+    },
+    {
+      "path": "projects/robot-detector/fixtures/public_recurrence_source_study_20261130",
+      "action": "added",
+      "summary": "All 660 frozen outcomes retained as compact public aggregate shards; raw captures and private actor IDs excluded."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-complete-source-result-tests",
+      "title": "497 public tests with actual public bundle reconstruction",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:ddbacf9f385c48e4a0a863aebe2fe7af43fbf002fc837e8f3214a5f53c2d6bb8",
+      "counts": {
+        "passed": 497,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-source-study/source-validation-python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-source-study/result-verification.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-frozen-complete-source-reconciliation",
+      "title": "All 660 source attempts and exact original report reconcile",
+      "kind": "integration",
+      "status": "passed",
+      "command": "python3 -m tools.public_source_study_validation --verify-bundle fixtures/public_recurrence_source_study_20261130",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:ddbacf9f385c48e4a0a863aebe2fe7af43fbf002fc837e8f3214a5f53c2d6bb8",
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-source-study/public-bundle-readback.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/public_recurrence_source_study_20261130/validation.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-covered-dependent-replay",
+      "title": "Run only the four preregistered dependent source-integrity replays with the corrected audit",
+      "state": "todo",
+      "priority": "high"
+    },
+    {
+      "id": "rd-gated-strength-development",
+      "title": "After publication of the new development plan, assess gated absolute target strength on already spent worlds",
+      "state": "todo",
+      "priority": "medium"
+    }
+  ],
+  "limitations": [
+    "The scientific usefulness gate FAILS: infinity calibration causes zero flags. Successful execution and reconciliation do not mean useful detection.",
+    "All 119 original seed blocks are spent; original strict repeat gate is false for the fixed-period abstention.",
+    "Independent scientific review is pending; no telemetry completeness is retroactively attested for original source runs."
+  ]
+}

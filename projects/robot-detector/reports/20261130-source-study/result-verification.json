@@ -1,0 +1,25 @@
+{
+  "schema_version": "robot-detector-complete-source-result-verification-v1",
+  "verified_utc": "2026-11-30T18:11:15.931336+00:00",
+  "base_commit": "5fbf48d37295e855893fa77e94f5552ba97a1d74",
+  "original_source_code_commit": "eb4107b422f1286779ce0c1b60038f866bb45d53",
+  "source_fingerprint": "sha256:ddbacf9f385c48e4a0a863aebe2fe7af43fbf002fc837e8f3214a5f53c2d6bb8",
+  "source_sha256": {
+    "tools/public_source_study_validation.py": "c8d171baa28ebf8317cbe74857d5ab506e022ea9e2ba137350c575a765ef24cd",
+    "tests/test_public_source_study_validation.py": "41d39ef630f95abeff5334061055eeb74951778de852c9adcefede295a2e7c7d",
+    "tools/public_event_stream_coverage.py": "a1d7bdd5cf83540aede5c6697fba824a66fa0a18b17d6b990649e2508322b18d",
+    "tests/test_public_event_stream_coverage.py": "a966c5befe020206173880e714201e28b427b5b2564cc23c2e7c3b748a254873"
+  },
+  "command": "python3 -m unittest discover -s tests -v",
+  "exit_code": 0,
+  "python_tests_passed": 497,
+  "full_original_cases_validated": 660,
+  "public_bundle_members": 32,
+  "original_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643",
+  "public_bundle_index_sha256": "0aeeaca791d52bf6146d3df6d370ea52a5d3fa14718df5ff1466492efc61613d",
+  "original_usefulness_gate_passed": false,
+  "independent_scientific_review_completed": false,
+  "additional_engine_attempts_for_validation": 0,
+  "coverage_kernel_time_initial_failure_preserved": true,
+  "coverage_kernel_time_fix_applied_before_new_engine_replays": true
+}

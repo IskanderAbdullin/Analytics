@@ -171,6 +171,8 @@ def audit_runtime_public_stream(result, exchange, snapshot_sinks, history_sinks,
                                asks=[q["asks"].tolist() if hasattr(q["asks"], "tolist") else q["asks"] for q in book_rows])
     capture = capture_from_engine(public_trades, public_l2, simulation_date=simulation_date,
                                   requested_depth=depth)
+    if current < max(q.epoch_ns for q in (*capture.books, *capture.executions)):
+        raise CaptureError("SOURCE_PUBLIC_RECORD_AFTER_KERNEL_TIME")
     book = exchange.order_books["ABM"]
     final_bids = tuple(tuple(map(int, x)) for x in book.get_l2_bid_data(depth=depth))
     final_asks = tuple(tuple(map(int, x)) for x in book.get_l2_ask_data(depth=depth))
@@ -249,4 +251,6 @@ def verify_public_stream_audit(capture, audit, *, expected_audit_sha256):
             (count == 0 and pending is not None) or
             (count > 0 and (type(pending) is not int or pending < end or current < end))):
         raise CaptureError("PUBLIC_STREAM_AUDIT_INVALID_COMPLETION")
+    if current < max(q.epoch_ns for q in (*capture.books, *capture.executions)):
+        raise CaptureError("SOURCE_PUBLIC_RECORD_AFTER_KERNEL_TIME")
     return audit
