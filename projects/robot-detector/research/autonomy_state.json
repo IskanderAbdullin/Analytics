@@ -158,27 +158,6 @@
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/actions/runs/44945044597",
       "result": "Preregistered source-free 4 toy tapes x 4 precision x3 previous-only L2 plus 4 unknown precision controls: 52 dependent views, 0 new source runs. 8 adversarial tests green. Split-fill no-target print false positive/group no, sparse 45s cadence missed by both; 36 quality abstentions. Hypothetical precision 1ms ceiling not independently validated on real feeds.",
       "status": "VERIFIED_SOURCE_FREE_TECHNICAL_NEGATIVE_ONLY"
-    },
-    {
-      "stage_id": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17-REVIEW",
-      "status": "VERIFIED_SOURCE_REVIEW_AND_TICKETS_NOT_IMPLEMENTED",
-      "evidence_url": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7289216833",
-      "result": "Live HEAD 7ef91012c9137d2b4bac3ac53eaebdcd8133f414 still rejects complete zero-execution windows and drops declared capture-window bounds. Created child issues #103 and #104. No code changes/tests/source runs; exact source-free CI absent at HEAD."
-    },
-    {
-      "stage_id": "RD-WINDOWS-PORTABILITY",
-      "status": "IMPLEMENTED_WINDOWS_VERIFIED_LINUX_CI_PENDING",
-      "commits": [
-        "98e6881",
-        "a75b506",
-        "993986fe8da9fb444a3e120b749cfd0b8fd05ad7"
-      ],
-      "evidence": [
-        "https://github.com/IskanderAbdullin/Analytics/issues/105#issuecomment-7289755979",
-        "https://github.com/IskanderAbdullin/Analytics/issues/106#issuecomment-7289756751",
-        "https://github.com/IskanderAbdullin/Analytics/actions/runs/46497682962"
-      ],
-      "result": "Windows 11 / Python 3.13: 498/498 source-free tests passed; .NET CLI build 0 warnings/errors; .NET SelfTests 134/134 passed. Python 3.11/3.13 Actions run pending."
     }
   ],
   "current_stage": {
@@ -202,8 +181,6 @@
       "tests/test_public_abides_m0_m1v4_ll.py",
       "https://github.com/IskanderAbdullin/Analytics/issues/103",
       "https://github.com/IskanderAbdullin/Analytics/issues/104",
-      "https://github.com/IskanderAbdullin/Analytics/issues/105",
-      "https://github.com/IskanderAbdullin/Analytics/issues/106",
       ".github/workflows/robot-detector-python-ci.yml",
       "tools/file_lock.py",
       "tests/test_file_lock.py"
@@ -276,8 +253,8 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue stage RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17. The cross-platform validation infrastructure is now repaired: commit 98e6881 adds LF checkout attributes; commit a75b506 adds portable POSIX/Windows nonblocking locks and a cross-process test; Windows 11 / Python 3.13 source-free suite passes 498/498; .NET CLI build and 134 self-tests pass. GitHub Actions run 46497682962 is the new exact-head Python 3.11/3.13 source-free CI and must be checked to completion. Then implement #103 (carry and enforce exact capture-window bounds) and #104 (explicit complete zero-execution windows with independently represented interval/coverage) as separate, preregistered contracts. Preserve default ABSTAIN, do not treat caller assertions as source authentication, do not rerun or revise the frozen 660-attempt negative study, and do not allocate simulator seeds. After implementation, run focused adversarial tests and full source-free suite on exact SHA, verify CI and Lab Control record/validate, preserve failures, then choose next stage.",
-  "last_session_result": "Initial Windows full suite exposed POSIX-only fcntl imports and CRLF checkout of hash-bound source inputs. Fixed with project .gitattributes commit 98e6881 and portable file_lock helper + cross-process test in a75b506. Fresh Windows clone with core.autocrlf=true confirmed i/lf w/lf. Focused lock test PASS; full Python suite 498/498 PASS on Windows 11/Python 3.13. .NET CLI build passed with zero warnings/errors; SelfTests 134/134 PASS. Added Python 3.11/3.13 GitHub Actions workflow via GitHub contents API (run 46497682962 in progress). Open PR #48 remains unmerged. Scientific defects #103 and #104 remain open. No source rerun, no new seeds, no private truth or live trading.",
+  "resume_instruction": "Resume RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17. Infra fixes: LF checkout attributes (98e6881), portable POSIX/Windows locks (a75b506); Windows 11/Python 3.13: 498/498 tests PASS; .NET CLI build clean, SelfTests 134/134 PASS; GitHub Python 3.11/3.13 CI 46497973287 PASS. Next implement #103 exact capture-window binding and #104 complete zero-execution windows, keeping default ABSTAIN and independent coverage requirements. No seed runs or changes to the frozen negative study. Verify Lab Control and exact CI after implementation.",
+  "last_session_result": "Fixed Windows hash-stability and runner-lock portability (#105/#106): commits 98e6881/a75b506. Windows 11/Python 3.13: 498/498 PASS; .NET CLI build clean; SelfTests 134/134 PASS. Python 3.11/3.13 GitHub CI 46497973287 PASS. Next: #103/#104; no new source runs or seeds.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "started_utc": "2026-11-30T19:26:15.6544818Z",
