@@ -285,6 +285,19 @@
         1501
       ],
       "classification": "non_independent_development_replay"
+    },
+    {
+      "study_id": "lossless_public_capture_replay_20261130",
+      "canonical_study_id": "genuine_abides_public_grid_replicate_40seeds",
+      "seeds": [
+        3301
+      ],
+      "classification": "non_independent_development_replay",
+      "attempted_engine_executions": 4,
+      "distinct_seed_cohort_pairs": 3,
+      "source_protocol": "research/abides_capture_replay_precommit_20261130.json",
+      "result": "fixtures/abides_public_capture_replay_20261130.json",
+      "result_sha256": "aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510"
     }
   ],
   "prohibited_claims": [

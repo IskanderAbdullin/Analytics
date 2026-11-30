@@ -7,8 +7,14 @@
   "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
   "research_contract": "docs/AUTONOMOUS_RESEARCH_TZ.md",
   "status": "ACTIVE_RESEARCH_NOT_RELEASED",
-  "last_verified_base_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6",
+  "last_verified_base_commit": "8717b1393737aa86ff6c2099dff10eca13c0ae9b",
   "last_known_verified_results": [
+    {
+      "stage_id": "RD-PUBLIC-CAPTURE-16B",
+      "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_capture_replay_20261130.json",
+      "result": "Four actual pinned-engine engineering attempts, spent seed 3301: all captures round-trip, repeated Poisson bytes identical; all four legacy full-window spread-only inputs abstain on observed one-sided book exposure (1.029 to 4.455 seconds). Full marks/ns/L2 preserved. Zero new independent worlds. Code 8717b1393737aa86ff6c2099dff10eca13c0ae9b; aggregate SHA aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510.",
+      "status": "VERIFIED_DEPENDENT_ENGINEERING_CAPTURE_WITH_LEGACY_MODEL_ABSTAINS"
+    },
     {
       "stage_id": "RD-ABIDES-POWER-15",
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/actions/runs/44944144915",
@@ -141,7 +147,9 @@
       "tools/abides_160_original_audit.py",
       "docs/MASTER_RESEARCH_PLAN.md",
       "docs/PUBLIC_CONDITIONAL_NULL_IDENTIFIABILITY_20261121.md",
-      "docs/BURST_PRESERVING_TIMING_NULL_PREREG_20261122.md"
+      "docs/BURST_PRESERVING_TIMING_NULL_PREREG_20261122.md",
+      "docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md",
+      "research/abides_state_intensity_development_precommit_20261130.json"
     ],
     "deliverables": [
       "Source-free domain gap negative cases (timestamp resolution, split fills, missing prior L2, periodic/momentum nulls, non-identifiability)",
@@ -153,7 +161,8 @@
       "Prospective M2 predictable-history exponential intensity candidate preregistration (2026-11-22; design-only)",
       "Train-only M2 predictable-history model (exact GitHub CI pending), no independent sources",
       "M2 finite/overflow fail-closed fix with two new adversarial tests, exact CI pending",
-      "Source-free prospective original-run split integrity gate, fake fixtures, no seeds reserved, exact CI pending"
+      "Source-free prospective original-run split integrity gate, fake fixtures, no seeds reserved, exact CI pending",
+      "Actual full marked capture now verified on four dependent attempts; develop explicit known book-state intensity without deleting one-sided exposure."
     ],
     "acceptance": [
       "All original 160 cases, two same-seed replay provenance and negative outcomes preserved",
@@ -200,17 +209,18 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue RD-PUBLIC-CONDITIONAL-NULL-16 using docs/RESEARCH_SYNTHESIS_20261130.md and the frozen abides_capture_replay_precommit_20261130.json. Implement and test lossless public marked-tape capture, then execute at most the four predeclared dependent engineering replays of already-spent seed 3301 with pinned ABIDES. Preserve all capture/quality failures, do not claim a new independent holdout or change earlier model thresholds. Once capture is observed, choose the next useful model/evaluation step. Master #72 remains open.",
-  "last_session_result": "Current run in progress. Recovered entire existing research branch, verified 366 Python tests and 134 C# SelfTests locally; preserved prior evidence. Canonical Lab module blobs checked exactly and baseline validation passed. Pinned simulator source license/result/book semantics checked; no simulations executed yet.",
+  "resume_instruction": "Continue the current owner-authorized active development. Exact public capture and four dependent source replays are complete. Implement research/abides_state_intensity_development_precommit_20261130.json: train-only categorical intensity on full fixed elapsed time, explicit fresh one-sided book states, unchanged lag/age, no window selection. Fit case-01; reject identical case-02; report case-03/04 as dependent descriptive contrasts only. No new source simulations allocated in this protocol. Preserve all older model abstentions and independent scientific release gate.",
+  "last_session_result": "Pinned actual-engine public capture completed; all 4 legacy spread-only inputs abstain. Source CI 46464293480 and provenance CI 46464305609 passed at 8717b1393737aa86ff6c2099dff10eca13c0ae9b. Active work continues into explicitly registered state-intensity development.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "start_time_utc": "2026-11-30T16:21:49Z",
-    "latest_clock_utc": "2026-11-30T16:27:30Z",
-    "stage": "RECOVERY_VERIFIED_CAPTURE_IMPLEMENTATION_NEXT",
-    "elapsed_wall_seconds": 341,
+    "latest_clock_utc": "2026-11-30T16:41:17Z",
+    "stage": "CAPTURE_REPLAY_COMPLETE_STATE_INTENSITY_DEVELOPMENT_NEXT",
+    "elapsed_wall_seconds": 1168,
     "active_duration_note": "Continuous active session; exact per-tool CPU/idle split not measured.",
     "new_simulator_seeds_allocated": 0,
-    "subagents_started": 0
+    "subagents_started": 0,
+    "engine_execution_attempts": 4
   },
   "project_goal": "GOAL.md",
   "project_map": "PROJECT_MAP.md",

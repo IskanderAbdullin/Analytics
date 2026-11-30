@@ -1,0 +1,98 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "487fd112-edad-456f-afd0-7fa71d545ce6",
+    "occurred_at": "2026-11-30T16:43:06.465433+00:00",
+    "type": "research",
+    "title": "Actual public capture retained; known-state model development registered",
+    "summary": "Four frozen dependent source attempts completed with full capture identity and repeated bytes; all legacy inputs abstain on observed one-sided book intervals. Register the next explicit-state model without new source runs.",
+    "basis": "observed_by_agent",
+    "source_commit": "8717b1393737aa86ff6c2099dff10eca13c0ae9b"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/fixtures/abides_public_capture_replay_20261130.json",
+      "action": "added",
+      "summary": "Retained all four actual pinned-engine outcomes; exact marked capture round-trips, deterministic repeated bytes, all legacy spread-only inputs abstain."
+    },
+    {
+      "path": "projects/robot-detector/research/abides_state_intensity_development_precommit_20261130.json",
+      "action": "added",
+      "summary": "Registered known one-sided-state intensity extension before fitting; dependent descriptive development only, no further engine executions."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-actual-public-capture-replay",
+      "title": "Four frozen actual-engine capture attempts",
+      "kind": "integration",
+      "status": "passed",
+      "command": "python -m tools.abides_capture_replay --engine-root <pinned-clean-abides-checkout> --output-root data/raw/capture-replay-20261130",
+      "exit_code": 0,
+      "tested_commit": "8717b1393737aa86ff6c2099dff10eca13c0ae9b",
+      "counts": {
+        "passed": 4,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/abides_public_capture_replay_20261130.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-spent-subset-provenance-tests",
+      "title": "Spent replay subset accepted without independent relabelling",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_public_seed_registry.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:83a54e991f0f8b502ab81f9dabf791df54bdc88211f3df72bd9ea257ab567a3b",
+      "counts": {
+        "passed": 5,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "projects/robot-detector/tests/test_public_seed_registry.py"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-known-state-intensity",
+      "title": "Implement registered full-window categorical state intensity and dependent contrast",
+      "state": "in_progress",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "All four legacy spread-only model inputs abstained; no successful model inference claimed.",
+    "Four attempts represent zero new independent worlds; two Poisson captures are identical, all share spent seed 3301.",
+    "No real-market FDR, owner identity, external source attestation or scientific release."
+  ],
+  "notes": [
+    "Actual engine run 2026-11-30T16:39:18.871238Z through 16:39:22.926764Z.",
+    "Observed one-sided states are a covariate-domain issue for spread-only input; the next model will not delete those elapsed intervals or events.",
+    "The seed validator now allows nonempty spent subsets, while rejecting seeds outside the named parent and independent relabelling."
+  ],
+  "evidence": [
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/reports/20261130-public-capture/legacy-model-input-audit.json"
+    },
+    {
+      "kind": "documentation",
+      "ref": "projects/robot-detector/docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md"
+    }
+  ]
+}

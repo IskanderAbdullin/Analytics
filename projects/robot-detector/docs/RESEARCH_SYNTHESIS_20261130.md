@@ -29,7 +29,7 @@ The full earlier literature, including TWAP implementations, clustered/null mode
 - Python 3.12.14: `python3 -m unittest discover -s tests -p 'test_*.py'` — **366 tests, 0 failures**, 2.577 s, exact baseline source above.
 - Isolated .NET SDK 10.0.404: `dotnet run --project tests/RobotDetector.SelfTests/RobotDetector.SelfTests.csproj --configuration Release` — **134 passed, 0 failed**. [Captured output](../reports/20261130-baseline/csharp-selftests.log).
 - Canonical Lab Control CLI and schemas from `Robots@41479a1114a3a55670017dad33ff5bc6e72f2434` match their four published Git blob hashes. Official `validate --repo-root` passed on the baseline (2 historical events).
-- Broader source-free research suite reproduction is recorded separately when its process finishes. The two counts above are not a market-quality claim.
+- Broader source-free research reproduction completed: 27 suites / 204 tests and 16 pinned aggregate fixtures, [report](../reports/20261130-baseline/offline-reproducer.json). None of these counts is a market-quality claim.
 
 ## Route, in order of current value
 
@@ -49,3 +49,7 @@ Another constructed counterexample would add little to the already extensive non
 - [Book capture](https://github.com/GabrieleDiCorato/abides-ng/blob/ac7a2a7bf6e406cd2bbed887e22c5a5a790bb242/abides-markets/abides_markets/order_book.py): L2 snapshots are published through the event bus at book changes. A local content checksum establishes reproducible bytes, not an external signature or certification of exchange completeness.
 
 Detailed private repository navigation stays in the authorized private work archive. No private source text, raw vendor records, account data or private simulation actor IDs are added to this public project.
+
+## Actual source checkpoint — 2026-11-30
+
+The [four-attempt capture result](ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md) resolves exact public persistence for the bounded spent-world replay. All legacy spread-only inputs abstain on observed one-sided states. The next [registered development](../research/abides_state_intensity_development_precommit_20261130.json) models those fresh observed states explicitly, with no new engine runs or confirmatory accuracy claim.

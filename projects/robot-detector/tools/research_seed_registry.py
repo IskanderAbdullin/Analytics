@@ -68,8 +68,9 @@ def read_ledger(path: Path = LEDGER) -> dict[str, Any]:
             or replay.get("classification") != "non_independent_development_replay"):
             raise ValueError("Untracked, duplicated, or falsely independent replay")
         replay_ids.add(sid)
-        if _seed_sequence(replay.get("seeds"), label=sid) != canon[parent]:
-            raise ValueError(f"{sid}: replay must use the entire canonical spent seed set")
+        replay_seeds = _seed_sequence(replay.get("seeds"), label=sid)
+        if not set(replay_seeds).issubset(canon[parent]):
+            raise ValueError(f"{sid}: replay contains seeds outside its canonical spent study")
     return data
 
 

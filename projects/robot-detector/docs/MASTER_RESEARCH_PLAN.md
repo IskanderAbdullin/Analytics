@@ -2,7 +2,7 @@
 
 ## Active route — 2026-11-30
 
-Owner-directed continuation uses the existing GOAL and branch. [Consolidated research and implementation route](RESEARCH_SYNTHESIS_20261130.md) supersedes the old next-action ordering, without changing frozen studies or the independent release gate. First resolve full marked public capture with the bounded, precommitted replay of spent seed worlds in `research/abides_capture_replay_precommit_20261130.json`; then qualify real simulator input for the existing models. No fresh holdout, raw public-source upload, broker access or fabricated external attestation. Baseline locally reproduced: 366 Python tests and 134 C# SelfTests; canonical Lab validation succeeded.
+Owner-directed continuation retains GOAL, existing branch and independent release gate. [Consolidated route](RESEARCH_SYNTHESIS_20261130.md) now has an actual source result: [four frozen public-capture attempts](ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md) completed at code `8717b1393737aa86ff6c2099dff10eca13c0ae9b`. Capture round-trips and same-world bytes agree; every legacy spread-only input abstains on observed one-sided book exposure. Next implement the [registered categorical-state intensity development](../research/abides_state_intensity_development_precommit_20261130.json), retaining the fixed interval, past-only lag, age gate, all failed legacy outcomes and dependent-source labels. No new engine execution is allocated by that development protocol. Baseline 366 Python / 134 C#; capture implementation 396 Python tests and both exact-head public CI jobs passed.
 
 
 **Версия:** 1.0 · **Состояние на 21.11.2026** · **Статус:** ACTIVE_RESEARCH_NOT_RELEASED  
