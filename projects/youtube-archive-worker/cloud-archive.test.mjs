@@ -11,7 +11,7 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
-  if(m==="GET"&&p==="/user")return Response.json({login:"owner"});
+  if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
   if(m==="GET"&&p==="/repos/owner/fixture")return Response.json({full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
   if(p.endsWith("/collaborators"))return Response.json([{login:"owner"}]);
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
@@ -46,3 +46,5 @@ test("read-only status reports fixed diagnostic stage without leaking URLs or cr
 
 test("destination normalization permits only the exact approved identity and its canonical case",async()=>{const exact=await hash("Owner/Fixture-"),lower=await hash("owner/fixture-");for(const value of ["Owner/Fixture-","Owner/Fixture","owner/fixture"," Owner/Fixture-.git ","Owner/Fixture-/"]){const normalized=await normalizeArchiveDestination(value,exact,lower);assert.equal(normalized.toLowerCase(),"owner/fixture-")}for(const value of ["Owner/Other","Other/Fixture-","https://github.com/Owner/Fixture-","Owner/Fixture--","",null])assert.equal(await normalizeArchiveDestination(value,exact,lower),null)});
 test("explicitly mismatched destination stops before any network operation",async()=>{const f=fixture();f.env.archiveDestinationVerified=false;await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,()=>{throw Error("network must not be reached")},clock),{message:"archive_repository_configuration_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
+
+test("token owner must match before requesting private repository",async()=>{const f=fixture({otherOwner:true,failPath:"/repos/owner/fixture"});await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),{message:"github_token_owner_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
