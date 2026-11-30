@@ -1,0 +1,44 @@
+{
+  "schema_version": "robot-detector-public-event-stream-coverage-audit-plan-v1",
+  "created_utc": "2026-11-30T17:48:25.322543+00:00",
+  "stage_id": "RD-PUBLIC-COVERAGE-16G",
+  "classification": "post-observation-development-and-source-integrity-audit",
+  "base_code_commit": "eb4107b422f1286779ce0c1b60038f866bb45d53",
+  "motivation": "Early registered calibration cases abstain with STALE_BOOK_EXPOSURE. The pinned simulator publishes event-driven post-mutation states; silence alone cannot distinguish a stable book from telemetry loss. This separate audit does not alter the running source study.",
+  "observations_before_this_plan": {
+    "partial_calibration_status_and_reason_counts_inspected": true,
+    "new_source_evaluation_scores_inspected": false,
+    "known_failure_reason": "STALE_BOOK_EXPOSURE"
+  },
+  "frozen_study_preservation": {
+    "source_plan_sha256": "85b8a6f035efe1f1d5484c320ef74b7708574a7e6cd2a26d95b5bc63bc2bcee1",
+    "all_660_attempts_retained": true,
+    "old_freshness_limit_ns": 10000000000,
+    "old_abstention_and_infinity_calibration_unchanged": true
+  },
+  "planned_work": [
+    "Audit every retained completed source capture after the original 660-attempt run, preserving the full fixed analysis window and all execution clusters.",
+    "Separate observed state from quote age, and measure exact stale duration and affected events without changing eligibility.",
+    "Inspect pinned publisher, sink, extraction and kernel completion semantics; distinguish all returned rows from all source events.",
+    "Implement a separate source-integrity extractor using the documented result-extractor extension, with no actor identifiers and no changes to simulator scheduling.",
+    "Reject failed telemetry sinks, undrained buffers, incomplete horizon, missing or duplicate required sinks, final public-book mismatch and export-content mismatch.",
+    "Verify constructed drop, reorder, truncation, failure and private-attribute guards before any engineering source replay."
+  ],
+  "engineering_replay": {
+    "run_only_after_original_study_completes": true,
+    "seed": 1072253816,
+    "canonical_study_id": "public_competing_recurrence_calibration_20261130",
+    "cohorts": [
+      "poisson_noise_null",
+      "fixed_20s_noise_hard_negative",
+      "momentum_noise_hard_negative",
+      "single_large_slice_hard_negative"
+    ],
+    "max_engine_attempts": 4,
+    "independent_trials": 0,
+    "configurations_and_capture_hashes_compared_with_original": true,
+    "no_hidden_retry": true
+  },
+  "future_method_policy": "No market completeness is inferred from silence. Any event-stream state-persistence projection is separate, source-assumption-bound development and requires new prospective validation; previously inspected source worlds stay spent.",
+  "publication_policy": "Only compact public aggregates, source hashes, decisions and test evidence; raw tapes, private identifiers and worker diagnostics remain local."
+}
