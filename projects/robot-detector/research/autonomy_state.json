@@ -7,8 +7,14 @@
   "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
   "research_contract": "docs/AUTONOMOUS_RESEARCH_TZ.md",
   "status": "ACTIVE_RESEARCH_NOT_RELEASED",
-  "last_verified_base_commit": "8717b1393737aa86ff6c2099dff10eca13c0ae9b",
+  "last_verified_base_commit": "3caad055bc8d433642c019a79be6bf679fd601e7",
   "last_known_verified_results": [
+    {
+      "stage_id": "RD-PUBLIC-STATE-16C",
+      "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_state_development_20261130.json",
+      "result": "Registered complete-time state intensity fit case-01; identical case-02 replay rejected. Fixed-20s hard-negative delta LL +8.744381585; TWAP +2.713230763. Both 360s windows and all clusters retained, no new engine runs or independent trials. Exact code 3caad055bc8d433642c019a79be6bf679fd601e7 and three source/provenance CI jobs succeeded.",
+      "status": "VERIFIED_DEPENDENT_DESCRIPTIVE_LL_NOT_ALGORITHM_CLASSIFIER"
+    },
     {
       "stage_id": "RD-PUBLIC-CAPTURE-16B",
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/projects/robot-detector/fixtures/abides_public_capture_replay_20261130.json",
@@ -149,7 +155,9 @@
       "docs/PUBLIC_CONDITIONAL_NULL_IDENTIFIABILITY_20261121.md",
       "docs/BURST_PRESERVING_TIMING_NULL_PREREG_20261122.md",
       "docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md",
-      "research/abides_state_intensity_development_precommit_20261130.json"
+      "research/abides_state_intensity_development_precommit_20261130.json",
+      "docs/ABIDES_PUBLIC_STATE_RESULT_20261130.md",
+      "research/public_phase_concentration_development_precommit_20261130.json"
     ],
     "deliverables": [
       "Source-free domain gap negative cases (timestamp resolution, split fills, missing prior L2, periodic/momentum nulls, non-identifiability)",
@@ -209,14 +217,14 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue the current owner-authorized active development. Exact public capture and four dependent source replays are complete. Implement research/abides_state_intensity_development_precommit_20261130.json: train-only categorical intensity on full fixed elapsed time, explicit fresh one-sided book states, unchanged lag/age, no window selection. Fit case-01; reject identical case-02; report case-03/04 as dependent descriptive contrasts only. No new source simulations allocated in this protocol. Preserve all older model abstentions and independent scientific release gate.",
-  "last_session_result": "Pinned actual-engine public capture completed; all 4 legacy spread-only inputs abstain. Source CI 46464293480 and provenance CI 46464305609 passed at 8717b1393737aa86ff6c2099dff10eca13c0ae9b. Active work continues into explicitly registered state-intensity development.",
+  "resume_instruction": "Continue owner-authorized active work. The actual public state-intensity contrast completed at 3caad055bc8d433642c019a79be6bf679fd601e7: hard negative gains more LL than TWAP, so do not classify by predictive gain. Implement research/public_phase_concentration_development_precommit_20261130.json with exact all-event circular phase/width optimization and full folded conditional exposure. Verify exhaustive tiny-clock agreement before scoring the same declared dependent contrasts. No new source simulations are allocated by this engineering protocol. Then design a separately frozen world-disjoint empirical calibration/evaluation study; preserve existing negative outcomes and independent release gate.",
+  "last_session_result": "Actual full-time state model completed, all outcomes retained; original replay overlap rejected, two dependent contrasts scored, 421 source-free tests and corrected exact provenance/public CI passed. Active development continues into registered phase-concentration candidate statistic.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "start_time_utc": "2026-11-30T16:21:49Z",
-    "latest_clock_utc": "2026-11-30T16:41:17Z",
-    "stage": "CAPTURE_REPLAY_COMPLETE_STATE_INTENSITY_DEVELOPMENT_NEXT",
-    "elapsed_wall_seconds": 1168,
+    "latest_clock_utc": "2026-11-30T16:54:35Z",
+    "stage": "STATE_INTENSITY_COMPLETE_PHASE_CONCENTRATION_NEXT",
+    "elapsed_wall_seconds": 1966,
     "active_duration_note": "Continuous active session; exact per-tool CPU/idle split not measured.",
     "new_simulator_seeds_allocated": 0,
     "subagents_started": 0,
