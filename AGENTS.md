@@ -1,10 +1,10 @@
 # Project agent instructions
 
-## Обязательная отчётность OsEngine Lab v2
+## Обязательная отчётность Lab Control (OsEngine Lab v2)
 
-После каждого завершённого этапа разработки, исследования или документации добавляй машинно-читаемое JSON-событие в `reports/osengine-lab/events/` этого репозитория. Основной контракт — `IskanderAbdullin/OsEngine`, ветка `feature/osengine-lab-journal-v1`, каталог `osengine-lab/schema/*-v2.schema.json`. Общий модуль: `universal_lab.py` из той же папки.
+После каждого завершённого этапа разработки, исследования или документации добавляй машинно-читаемое JSON-событие в `reports/osengine-lab/events/` этого репозитория. Основной контракт Lab Control (техническое имя OsEngine Lab v2) — `IskanderAbdullin/Robots@41479a1114a3a55670017dad33ff5bc6e72f2434`, каталог [`osengine-lab/`](https://github.com/IskanderAbdullin/Robots/tree/41479a1114a3a55670017dad33ff5bc6e72f2434/osengine-lab), `schema/*-v2.schema.json` и `universal_lab.py` из него. Это тот же исходный commit прежней ветки OsEngine `feature/osengine-lab-journal-v1`, доступный после миграции; старый адрес не использовать для новых загрузок. [Каноническое правило LAB-CONTROL-CANONICAL-MODULE-20261130](https://github.com/IskanderAbdullin/Info/blob/main/chatgpt.md#название-lab-control).
 
-Ищи модуль через `OSENGINE_LAB_HOME`. Если его нет, получи отдельную копию ветки OsEngine Lab в доступном окружении и установи `requirements.txt`, не меняя текущий проект. Если доступ невозможен — сообщи о препятствии, не создавай произвольный формат.
+Ищи `OSENGINE_LAB_HOME`; проверяй соответствие точному принятому commit/файлам. При необходимости самостоятельно получи отдельную точную копию каталога из Robots на разрешённом ПК/в Workspace или другой разрешённой среде, установи `requirements.txt` и направь `OSENGINE_LAB_HOME` на проверенный каталог, не меняя текущий проект. Не используй неподтверждённый HEAD ветки разработки `feature/osengine-lab-v2-hardening` как общий контракт. Не подменяй origin/producer identity или исторические JSON; фактическая ошибка доступа/валидации — blocker в checkpoint/Error Log, не разрешение обойти проверку.
 
 Используй `python <OSENGINE_LAB_HOME>/universal_lab.py record --repo-root <корень_репозитория> --type development --title "..." --summary "..."`; для изменений, тестов, проблем и задач заполняй `--payload` по `event-v2.schema.json`. Затем `validate --repo-root`. Фиксируй **что сделано, как, какие файлы, какие реальные проверки и следующие шаги**. `passed` допустим только с фактической командой, версией исходников и доказательством. Начальный `project.json` не является отчётом выполненной работы.
 
