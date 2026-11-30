@@ -18,7 +18,8 @@ export async function normalizeArchiveDestination(value,exactDigest=ARCHIVE_DEST
  for(const v of candidates){
   if(!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(v))continue;
   const raw=await hash(encoder.encode(v)),lower=await hash(encoder.encode(v.toLowerCase()));
-  if(raw===exactDigest||lower===lowerDigest||raw===ARCHIVE_RENAMED_SHA256||lower===ARCHIVE_RENAMED_LOWER_SHA256)return v;
+  if(raw===ARCHIVE_RENAMED_SHA256||lower===ARCHIVE_RENAMED_LOWER_SHA256)return v;
+  if(raw===exactDigest||lower===lowerDigest)return exactDigest===ARCHIVE_DESTINATION_SHA256&&v.endsWith("-")?v.slice(0,-1):v;
  }
  return null;
 }
