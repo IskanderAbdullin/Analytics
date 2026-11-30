@@ -1,5 +1,6 @@
 // Owner-authorized one-shot cloud pilot: no PC, no transcript in RPC or Git history.
 const TAG="archive-cloud-pilot-v1", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
+const QUOTA_COORDINATOR_NAME="youtube-data-api-project-v1", QUOTA_CLIENT="youtube-archive-owner", QUOTA_UNITS=291;
 const encoder=new TextEncoder();
 const need=(ok,code)=>{if(!ok)throw new Error(code)};
 const validId=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{11}$/.test(v);
@@ -29,9 +30,26 @@ export async function prepareArchiveEnv(env){
  return {...env,archiveDestinationVerified:value!==null,ARCHIVE_REPOSITORY:value??env.ARCHIVE_REPOSITORY,archiveDestinationAlternate:value?(value.endsWith("-")?value.slice(0,-1):value+"-"):null,archiveRepositoryIdDigest:ARCHIVE_REPOSITORY_ID_SHA256};
 }
 export const ready=e=>typeof e?.ARCHIVE_GITHUB_TOKEN==="string"&&e.ARCHIVE_GITHUB_TOKEN.length>0&&/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(e.ARCHIVE_REPOSITORY??"");
+function quotaStub(env){
+ const ns=env?.QUOTA_COORDINATOR;
+ need(ns&&typeof ns.idFromName==="function"&&typeof ns.get==="function","quota_coordinator_unavailable");
+ const stub=ns.get(ns.idFromName(QUOTA_COORDINATOR_NAME));
+ need(stub&&typeof stub.fetch==="function","quota_coordinator_unavailable");
+ return stub;
+}
+async function quotaCall(env,path,body){
+ const stub=quotaStub(env);
+ const req=new Request("https://quota.internal"+path,{method:body===undefined?"GET":"POST",headers:body===undefined?{}:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+ const res=await stub.fetch(req);
+ let result;
+ try{result=await res.json()}catch{throw new Error("quota_coordinator_invalid_response")}
+ if(!res.ok)throw new Error(typeof result?.error==="string"&&/^[a-z0-9_]+$/.test(result.error)?result.error:"quota_coordinator_failed");
+ return result;
+}
 export const archiveTools=[
- {name:"youtube_cloud_archive_status",description:"Check configuration and one-shot cloud archive status; returns no subtitle text.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}},
- {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh verified shared Google quota observation, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"},quotaObservedUtc:{type:"string"},quotaLimit:{type:"integer"},quotaUsed:{type:"integer"},exclusive:{type:"boolean"},consent:{type:"string",enum:[MARK]}},required:["videoId","trackSha256","operation","sourceExpiresUtc","quotaObservedUtc","quotaLimit","quotaUsed","exclusive","consent"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
+ {name:"youtube_cloud_archive_status",description:"Check private archive configuration, maintenance and shared YouTube project quota state; returns no subtitle text.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}},
+ {name:"youtube_cloud_archive_quota_observe",description:"Record a fresh owner-entered YouTube Data API quota observation copied from Google Cloud Console. Enter the exact observation time, daily limit and current usage. This separate owner action does not make YouTube API calls. Cloud Monitoring input is not enabled until its exact metric is verified.",inputSchema:{type:"object",properties:{observedUtc:{type:"string"},limitUnits:{type:"integer"},usedUnits:{type:"integer"},confirm:{type:"string",enum:["owner-observed-google-cloud-console"]}},required:["observedUtc","limitUnits","usedUnits","confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}},
+ {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh quota snapshot already stored in the shared project coordinator, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"},consent:{type:"string",enum:[MARK]}},required:["videoId","trackSha256","operation","sourceExpiresUtc","consent"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
  {name:"youtube_cloud_archive_purge",description:"Delete only the verified identity of this cloud pilot's draft release and caption asset, not the YouTube video. Owner deletion request only.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["delete-cloud-pilot"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}}
 ];
 async function bytes(res,max=LIMIT){
@@ -94,29 +112,87 @@ async function source(fetcher,token,channel,a,deadline,clock){
 }
 function pacificDay(t){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t))}
 export function validateRequest(a,now){
- need(a&&Object.keys(a).length===9&&validId(a.videoId)&&hex(a.trackSha256)&&/^p3-download-[a-f0-9]{32}$/.test(a.operation)&&a.consent===MARK&&a.exclusive===true,"owner_consent_and_exclusive_executor_required");
- const observed=Date.parse(a.quotaObservedUtc),sourceExpiry=Date.parse(a.sourceExpiresUtc),deadline=observed+600000;
- need(Number.isFinite(observed)&&observed<=now&&deadline-now>60000&&pacificDay(observed)===pacificDay(deadline+300000)&&pacificDay(observed)===pacificDay(now),"fresh_quota_required");
- need(Number.isSafeInteger(a.quotaLimit)&&Number.isSafeInteger(a.quotaUsed)&&a.quotaUsed>=0&&a.quotaUsed+291<=Math.min(9000,a.quotaLimit-1000),"quota_allocation_insufficient");
- need(Number.isFinite(sourceExpiry)&&sourceExpiry>now+DAY,"source_evidence_expired");return {deadline,expiresUtc:new Date(Math.min(sourceExpiry,now+29*DAY)).toISOString()};
+ need(a&&Object.keys(a).length===5&&validId(a.videoId)&&hex(a.trackSha256)&&/^p3-download-[a-f0-9]{32}$/.test(a.operation)&&a.consent===MARK,"owner_consent_required");
+ const sourceExpiry=Date.parse(a.sourceExpiresUtc);
+ need(Number.isFinite(sourceExpiry)&&sourceExpiry>now+DAY,"source_evidence_expired");
+ return {expiresUtc:new Date(Math.min(sourceExpiry,now+29*DAY)).toISOString()};
 }
 export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Date.now){
  need(/^UC[A-Za-z0-9_-]{22}$/.test(channel??""),"owner_grant_required");
  if(name==="youtube_cloud_archive_status"&&!ready(env))return {configured:false,dispatch:false};
  const gh=github(env,fetcher),now=clock();
- if(name==="youtube_cloud_archive_status"){await gh.check();const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");const heartbeat=Number(await env.OAUTH_KV.get(HEART));return {configured:true,maintenanceHealthy:heartbeat>now-20*60000&&heartbeat<=now,phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",dispatch:"one_shot_only"}}
+ if(name==="youtube_cloud_archive_status"){
+  await gh.check();
+  const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");
+  const heartbeat=Number(await env.OAUTH_KV.get(HEART));
+  const maintenanceHealthy=heartbeat>now-20*60000&&heartbeat<=now;
+  let quota;
+  try{quota=await quotaCall(env,"/status")}catch(e){
+   return {configured:true,maintenanceHealthy,phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",dispatch:false,quotaCoordinatorConfigured:false,quotaCoordinatorError:/^[a-z0-9_]+$/.test(e?.message??"")?e.message:"quota_coordinator_unavailable"};
+  }
+  const snapshot=quota.snapshot;
+  return {
+   configured:true,
+   maintenanceHealthy,
+   phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
+   dispatch:!maintenanceHealthy?"maintenance_blocked":!snapshot?"quota_observation_required":quota.activeLease?"quota_lease_busy":"ready",
+   quotaCoordinatorConfigured:true,
+   quota:{
+    pacificDay:quota.pacificDay,
+    observedUtc:snapshot?.observedUtc??null,
+    limitUnits:snapshot?.limitUnits??null,
+    consoleUsedUnits:snapshot?.consoleUsedUnits??null,
+    effectiveUsedUnits:snapshot?.effectiveUsedUnits??null,
+    chargedUnits:quota.chargedUnits,
+    activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay}:null
+   }
+  };
+ }
+ if(name==="youtube_cloud_archive_quota_observe"){
+  need(ready(env),"archive_not_configured");
+  need(a&&Object.keys(a).length===4&&a.confirm==="owner-observed-google-cloud-console","quota_console_confirmation_required");
+  const result=await quotaCall(env,"/observe",{
+   ownerVerification:"owner_grant_verified",
+   ownerPrincipal:channel,
+   source:"google_cloud_console",
+   observedUtc:a.observedUtc,
+   limitUnits:a.limitUnits,
+   usedUnits:a.usedUnits
+  });
+  return {stored:true,source:"google_cloud_console",...result};
+ }
  if(name==="youtube_cloud_archive_purge"){need(a?.confirm==="delete-cloud-pilot","delete_confirmation_required");await gh.check();return purge(gh,now,true)}
- need(name==="youtube_cloud_archive_one","unknown_cloud_tool");const x=validateRequest(a,now);
- const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");
- need(clock()<x.deadline,"quota_ticket_expired");await gh.claim(branch); // Git ref creation is the atomic single-use claim; never retry.
- const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc};const rid=await gh.create(meta);
- const result=await source(fetcher,token,channel,a,x.deadline,clock),digest=await hash(result.raw);
- need(clock()<Date.parse(x.expiresUtc),"source_expired");const asset=await gh.upload(rid,result.raw);
- need(Number.isSafeInteger(asset?.id)&&asset.id>0&&asset.name==="caption.srt"&&asset.size===result.raw.length&&asset.state==="uploaded"&&(!asset.digest||asset.digest==="sha256:"+digest),"asset_identity");
- const reread=await gh.readback(asset.id);need(reread.length===result.raw.length&&await hash(reread)===digest,"readback_mismatch");
- const listed=await gh.assets(rid);need(listed.length===1&&listed[0].id===asset.id&&listed[0].size===result.raw.length,"asset_list_unverified");
- await gh.update(rid,{...meta,phase:"verified",sha256:digest,size:result.raw.length,cues:result.cues,receivedUtc:new Date(clock()).toISOString()});
- return {verified:true,bytes:result.raw.length,sha256:digest,cues:result.cues,unitsAttempted:result.used,reservedUnits:291,expiresUtc:x.expiresUtc};
+ need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
+ const x=validateRequest(a,now);
+ const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
+ const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");
+ const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS});
+ need(ticket.operationId===a.operation&&ticket.clientId===QUOTA_CLIENT&&ticket.reservedUnits===QUOTA_UNITS&&ticket.status==="reserved","quota_operation_not_reservable");
+ const deadline=Date.parse(ticket.expiresUtc);need(Number.isFinite(deadline)&&deadline>clock(),"quota_ticket_invalid");
+ let sourceStarted=false;
+ try{
+  await gh.claim(branch);
+  const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc};
+  const rid=await gh.create(meta);
+  await quotaCall(env,"/started",{operationId:a.operation});
+  sourceStarted=true;
+  const result=await source(fetcher,token,channel,a,deadline,clock);
+  await quotaCall(env,"/success",{operationId:a.operation});
+  const digest=await hash(result.raw);
+  need(clock()<Date.parse(x.expiresUtc),"source_expired");
+  const asset=await gh.upload(rid,result.raw);
+  need(Number.isSafeInteger(asset?.id)&&asset.id>0&&asset.name==="caption.srt"&&asset.size===result.raw.length&&asset.state==="uploaded"&&(!asset.digest||asset.digest==="sha256:"+digest),"asset_identity");
+  const reread=await gh.readback(asset.id);need(reread.length===result.raw.length&&await hash(reread)===digest,"readback_mismatch");
+  const listed=await gh.assets(rid);need(listed.length===1&&listed[0].id===asset.id&&listed[0].size===result.raw.length,"asset_list_unverified");
+  await gh.update(rid,{...meta,phase:"verified",sha256:digest,size:result.raw.length,cues:result.cues,receivedUtc:new Date(clock()).toISOString()});
+  return {verified:true,bytes:result.raw.length,sha256:digest,cues:result.cues,unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,expiresUtc:x.expiresUtc};
+ }catch(e){
+  try{
+   if(sourceStarted)await quotaCall(env,"/unknown",{operationId:a.operation});
+   else await quotaCall(env,"/close-unused",{operationId:a.operation,proof:"source_not_started"});
+  }catch{}
+  throw e;
+ }
 }
 async function purge(gh,now,force=false){const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY)return {purged:false,reason:"not_due"};const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases()).length===0,"release_list_absence_unverified");return {purged:true}}
 export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock());await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}

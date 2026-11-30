@@ -3,6 +3,7 @@ import core from "./worker.mjs";
 import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
+export {QuotaCoordinator} from "./quota-coordinator.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
 const redirect=(headers,location)=>{headers.set("Location",location);return new Response(null,{status:302,headers})};
 const errorPage=(text,status=400)=>new Response(text,{status,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-frame-options":"DENY"}});

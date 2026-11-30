@@ -1,12 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON} from "./cloud-archive.mjs";
+import {validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
+import {DatabaseSync} from "node:sqlite";
+import {QuotaCoordinator} from "./quota-coordinator.mjs";
 const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
 const now=Date.parse("2026-11-30T18:00:00Z"),clock=()=>now,videoId="a1234567890",channel="UC"+"a".repeat(22),track="fixture_track";
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",typeof s==="string"?new TextEncoder().encode(s):s)),x=>x.toString(16).padStart(2,"0")).join("");
-const args=async()=>({videoId,trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString(),quotaObservedUtc:new Date(now-1000).toISOString(),quotaLimit:10000,quotaUsed:0,exclusive:true,consent:MARK});
+const args=async()=>({videoId,trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString(),consent:MARK});
+class FakeSql {
+ constructor(db){this.db=db}
+ exec(query,...params){
+  if(params.length===0&&!/^\s*(SELECT|PRAGMA)\b/i.test(query)){this.db.exec(query);return {toArray:()=>[],one:()=>{throw new Error("no_row")}}}
+  const statement=this.db.prepare(query);
+  if(/^\s*(SELECT|PRAGMA)\b/i.test(query)){
+   const rows=statement.all(...params);
+   return {toArray:()=>rows,one:()=>{assert.equal(rows.length,1);return rows[0]}};
+  }
+  statement.run(...params);return {toArray:()=>[],one:()=>{throw new Error("no_row")}};
+ }
+}
+class FakeStorage {
+ constructor(){this.db=new DatabaseSync(":memory:");this.sql=new FakeSql(this.db)}
+ transactionSync(callback){this.db.exec("BEGIN IMMEDIATE");try{const value=callback();this.db.exec("COMMIT");return value}catch(e){this.db.exec("ROLLBACK");throw e}}
+}
+function fakeQuotaNamespace(){
+ const storage=new FakeStorage();
+ const coordinator=new QuotaCoordinator({storage},{CLOCK:clock});
+ const stub={fetch:req=>coordinator.fetch(req)};
+ return {idFromName:name=>name,get:id=>stub,coordinator};
+}
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
- const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
@@ -28,21 +52,36 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   if(p.endsWith("/releases/11")&&m==="GET")return release?Response.json(release):new Response(null,{status:404});
   throw Error("unexpected GitHub path "+p);
  };
- return {env,fetcher,stats:()=>({writes,yt,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
+ return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
 }
+const observeQuota=(f,patch={})=>cloudCall("youtube_cloud_archive_quota_observe",{observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,confirm:"owner-observed-google-cloud-console",...patch},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 const run=(f,a)=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 test("SRT and timing",()=>{assert.equal(validateSrt(raw),1);assert.throws(()=>validateSrt(raw,500));assert.throws(()=>validateSrt(new TextEncoder().encode("<html>error</html>")))});
-test("stale quota, no consent, or cap deny before network",async()=>{for(const patch of [{quotaObservedUtc:new Date(now-600000).toISOString()},{consent:""},{quotaUsed:8999},{exclusive:false}]){const f=fixture();await assert.rejects(async()=>run(f,{...await args(),...patch}));assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
-test("private owner repo and live maintenance required",async()=>{const f=fixture({publicRepo:true});await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,0);const g=fixture();g.setHeartbeat(now-3600000);await assert.rejects(async()=>run(g,await args()));assert.equal(g.stats().writes,0)});
-test("direct byte transfer and no duplicate; no text in receipt",async()=>{const f=fixture(),a=await args(),r=await run(f,a);assert.equal(r.verified,true);assert.equal(r.bytes,raw.length);assert.equal(r.unitsAttempted,252);assert.equal(r.sha256,await hash(raw));assert.ok(!("text" in r));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4)});
-test("unknown upload and wrong readback never retry",async()=>{for(const opts of [{ambiguous:true},{badRead:true}]){const f=fixture(opts),a=await args();await assert.rejects(()=>run(f,a));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(JSON.parse(f.stats().release.body).phase,"intent")}});
-test("no private source access in one-shot pilot",async()=>{const f=fixture({private:true});await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,2);assert.equal(f.stats().asset,null)});
-test("maintenance and explicit scoped purge",async()=>{const f=fixture();await run(f,await args());await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.ok(f.stats().asset);const r=await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);assert.equal(r.purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().claimed,true);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,4)});
+test("download requires separate fresh owner Console observation and no caller quota fields",async()=>{
+ const f=fixture();await assert.rejects(async()=>run(f,await args()),/fresh_quota_observation_required/);assert.equal(f.stats().yt,0);
+ const g=fixture();await assert.rejects(()=>observeQuota(g,{confirm:""}),/quota_console_confirmation_required/);assert.equal(g.stats().yt,0);
+ const h=fixture();await assert.rejects(()=>observeQuota(h,{observedUtc:new Date(now-600001).toISOString()}),/quota_observation_stale/);assert.equal(h.stats().yt,0);
+ const j=fixture();await observeQuota(j);const a=await args();a.exclusive=true;await assert.rejects(()=>run(j,a),/owner_consent_required/);assert.equal(j.stats().yt,0);
+ assert.equal(archiveTools.find(x=>x.name==="youtube_cloud_archive_one").inputSchema.properties.quotaUsed,undefined);
+ assert.equal(archiveTools.find(x=>x.name==="youtube_cloud_archive_one").inputSchema.properties.exclusive,undefined);
+});
+test("private owner repo and live maintenance required",async()=>{const f=fixture({publicRepo:true});await observeQuota(f);await assert.rejects(async()=>run(f,await args()));assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.stats().yt,0);const g=fixture();await observeQuota(g);g.setHeartbeat(now-3600000);await assert.rejects(async()=>run(g,await args()));assert.equal(g.stats().writes,0)});
+test("direct byte transfer and no duplicate; no text in receipt",async()=>{const f=fixture(),a=await args();await observeQuota(f);const r=await run(f,a);assert.equal(r.verified,true);assert.equal(r.bytes,raw.length);assert.equal(r.unitsAttempted,252);assert.equal(r.sha256,await hash(raw));assert.ok(!("text" in r));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease,null)});
+test("unknown upload and wrong readback never retry",async()=>{for(const opts of [{ambiguous:true},{badRead:true}]){const f=fixture(opts),a=await args();await observeQuota(f);await assert.rejects(()=>run(f,a));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(JSON.parse(f.stats().release.body).phase,"intent");assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease,null)}});
+test("no private source access in one-shot pilot",async()=>{const f=fixture({private:true});await observeQuota(f);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,2);assert.equal(f.stats().asset,null);assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease.status,"unknown")} );
+test("maintenance and explicit scoped purge",async()=>{const f=fixture();await observeQuota(f);await run(f,await args());await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.ok(f.stats().asset);const r=await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);assert.equal(r.purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().claimed,true);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,4)});
 test("unconfigured status performs no network",async()=>{const r=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,{},()=>{throw Error("no network")},clock);assert.equal(r.configured,false)});
 
 import core from "./worker.mjs";
-test("cloud RPC is owner-bound, old discovery unchanged when disabled, and exposes no caption",async()=>{const req=(method,params)=>new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const env={allowedChannel:channel,cloudArchiveEnv:{}};let r=await core.fetch(req("tools/list"),env);assert.equal((await r.json()).result.tools.length,8);r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),env);assert.deepEqual(JSON.parse((await r.json()).result.content[0].text),{configured:false,dispatch:false});r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),{cloudArchiveEnv:{}});assert.equal((await r.json()).result.isError,true);r=await core.fetch(req("tools/call",{name:"youtube_owner_channels",arguments:{}}),{allowedChannel:channel,cloudArchiveEnv:fixture().env});assert.equal((await r.json()).result.isError,true)});
+test("cloud RPC is owner-bound, old discovery unchanged when disabled, and exposes no caption",async()=>{const req=(method,params)=>new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const env={allowedChannel:channel,cloudArchiveEnv:{}};let r=await core.fetch(req("tools/list"),env);assert.equal((await r.json()).result.tools.length,9);r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),env);assert.deepEqual(JSON.parse((await r.json()).result.content[0].text),{configured:false,dispatch:false});r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),{cloudArchiveEnv:{}});assert.equal((await r.json()).result.isError,true);r=await core.fetch(req("tools/call",{name:"youtube_owner_channels",arguments:{}}),{allowedChannel:channel,cloudArchiveEnv:fixture().env});assert.equal((await r.json()).result.isError,true)});
 
+test("configured archive without coordinator fails closed and reports no dispatch",async()=>{
+ const f=fixture();delete f.env.QUOTA_COORDINATOR;
+ const status=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(status.quotaCoordinatorConfigured,false);assert.equal(status.dispatch,false);
+ await assert.rejects(()=>observeQuota(f),/quota_coordinator_unavailable/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
+});
 test("read-only status reports fixed diagnostic stage without leaking URLs or credentials",async()=>{for(const [failPath,stage] of [["/repos/owner/fixture","repository"],["/user","identity"],["/repos/owner/fixture/collaborators","collaborators"],["/repos/owner/fixture/releases","release_list"]]){const f=fixture({failPath});await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),{message:"github_"+stage+"_404"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
 
 test("destination normalization permits only the exact approved identity and its canonical case",async()=>{const exact=await hash("Owner/Fixture-"),lower=await hash("owner/fixture-");for(const value of ["Owner/Fixture-","Owner/Fixture","owner/fixture"," Owner/Fixture-.git ","Owner/Fixture-/"]){const normalized=await normalizeArchiveDestination(value,exact,lower);assert.equal(normalized.toLowerCase(),"owner/fixture-")}for(const value of ["Owner/Other","Other/Fixture-","https://github.com/Owner/Fixture-","Owner/Fixture--","",null])assert.equal(await normalizeArchiveDestination(value,exact,lower),null)});
