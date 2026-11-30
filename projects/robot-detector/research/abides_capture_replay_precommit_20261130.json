@@ -1,0 +1,42 @@
+{
+  "schema_version": "robot-detector-abides-public-capture-engineering-replay-v1",
+  "registered_utc": "2026-11-30T16:27:30Z",
+  "stage": "RD-PUBLIC-CONDITIONAL-NULL-16",
+  "classification": "DEPENDENT_ENGINEERING_REPLAY_OF_SPENT_WORLDS_NOT_HOLDOUT",
+  "source_status_at_registration": "NOT_EXECUTED_IN_THIS_RUN",
+  "baseline_project_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6",
+  "upstream_revision": "ac7a2a7bf6e406cd2bbed887e22c5a5a790bb242",
+  "source_license": "BSD-3-Clause; pinned LICENSE and original notices inspected",
+  "parent_source_protocol": "research/abides_public_grid_160case_precommit_20261121.json",
+  "planned_cases": [
+    {"seed": 3301, "cohort": "poisson_noise_null", "repetition": 1},
+    {"seed": 3301, "cohort": "poisson_noise_null", "repetition": 2},
+    {"seed": 3301, "cohort": "fixed_20s_noise_hard_negative", "repetition": 1},
+    {"seed": 3301, "cohort": "twap_45s_positive", "repetition": 1}
+  ],
+  "max_engine_executions": 4,
+  "simulation_date": "20210205",
+  "simulation_start": "09:30:00",
+  "simulation_end": "09:38:00",
+  "analysis_start": "09:31:00",
+  "analysis_end": "09:37:00",
+  "book_depth_per_side": 5,
+  "profiles": ["SUMMARY", "TRADE_ATTRIBUTION", "L2_SERIES"],
+  "public_projection": ["exact_epoch_ns", "execution_price_cents", "execution_quantity", "aggressor_side", "ordered_sparse_bid_ask_price_quantity_levels"],
+  "capture_policy": "Preserve every returned public row and same-time order; reject numeric corruption; retain empty/crossed book states and report coverage failures.",
+  "digest_policy": "Canonical versioned public content includes price/size/side and every ordered L2 row. World/config identity and capture bytes are separate from timing-only feature fingerprints.",
+  "private_truth_policy": "No agent/order IDs enter the public artifact or detector. Controlled execution counts may be computed only after public projection for scenario accounting.",
+  "quality_policy": "Fixed analysis window; unchanged 1 s causal lag and 10 s maximum quote age; no post-hoc best-window selection; report all failures/abstentions.",
+  "acceptance": [
+    "Two executions of the same frozen world produce identical canonical public bytes or a recorded reproducibility failure",
+    "Full source digest changes when a public price, quantity, side, nanosecond, book level or same-time book order changes",
+    "Exact print/lot and L2 row conservation, no padding, no silent invalid-row removal",
+    "No raw tape or private IDs in committed report; public source only in ignored local files",
+    "All four attempted outcomes retained, including runtime failures and coverage abstentions"
+  ],
+  "frozen_model_thresholds_changed": false,
+  "new_evaluation_seeds_allocated": false,
+  "independent_market_accuracy_or_owner_count_claimed": false,
+  "source_self_report_is_external_attestation": false,
+  "source_acquisition_authority": "Current owner's autonomous development request; isolated synthetic simulation only, no market account or provider connection"
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": "robot-detector-recovery-verification-v1",
+  "source_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6",
+  "observed_utc": "2026-11-30T16:27:30Z",
+  "python": {
+    "version": "3.12.14",
+    "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+    "passed": 366,
+    "failed": 0,
+    "exit_code": 0,
+    "duration_seconds": 2.577
+  },
+  "csharp": {
+    "sdk_version": "10.0.404",
+    "command": "dotnet run --project tests/RobotDetector.SelfTests/RobotDetector.SelfTests.csproj --configuration Release",
+    "passed": 134,
+    "failed": 0,
+    "exit_code": 0,
+    "log": "csharp-selftests.log"
+  },
+  "source_simulations_in_this_run": 0,
+  "scientific_release_achieved": false
+}
