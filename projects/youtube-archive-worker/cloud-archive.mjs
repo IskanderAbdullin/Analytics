@@ -8,20 +8,24 @@ const hash=async raw=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-
 // Verify the exact approved archive destination without publishing the private repository name.
 const ARCHIVE_DESTINATION_SHA256="836aa4bc1cf12e7766e6424692d0e8768de810dc57fddb742b10183924e85114";
 const ARCHIVE_DESTINATION_LOWER_SHA256="9fdaae09f6a3388022db356a3bf3ffb18c9f7beb11ea221591b3b2c49a1e01ce";
+const ARCHIVE_RENAMED_SHA256="bf61e74db1a47d5fc0a4fefdd5b3ba05af07f96bacb5e8bd51d2d7788a49bd55";
+const ARCHIVE_RENAMED_LOWER_SHA256="960bb3101ebb7e1b219c52d0ef1a7abadf1ff3890fd8519ad9dc494b1fd6fad4";
+const ARCHIVE_REPOSITORY_ID_SHA256="7c333cffea5a95bbf3e0517e0573bf3d1ccdbe1a1a9a9132eb60783fb6d08623";
 export async function normalizeArchiveDestination(value,exactDigest=ARCHIVE_DESTINATION_SHA256,lowerDigest=ARCHIVE_DESTINATION_LOWER_SHA256){
  if(typeof value!=="string"||value.length>200)return null;
  const cleaned=value.trim().replace(/\/+$/,"").replace(/\.git$/i,"");
  const candidates=[...new Set([value,cleaned,cleaned+"-"])];
  for(const v of candidates){
   if(!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(v))continue;
-  if(await hash(encoder.encode(v))===exactDigest||await hash(encoder.encode(v.toLowerCase()))===lowerDigest)return v;
+  const raw=await hash(encoder.encode(v)),lower=await hash(encoder.encode(v.toLowerCase()));
+  if(raw===exactDigest||lower===lowerDigest||raw===ARCHIVE_RENAMED_SHA256||lower===ARCHIVE_RENAMED_LOWER_SHA256)return v;
  }
  return null;
 }
 export async function prepareArchiveEnv(env){
  if(!ready(env))return env;
  const value=await normalizeArchiveDestination(env.ARCHIVE_REPOSITORY);
- return {...env,archiveDestinationVerified:value!==null,ARCHIVE_REPOSITORY:value??env.ARCHIVE_REPOSITORY};
+ return {...env,archiveDestinationVerified:value!==null,ARCHIVE_REPOSITORY:value??env.ARCHIVE_REPOSITORY,archiveDestinationAlternate:value?(value.endsWith("-")?value.slice(0,-1):value+"-"):null,archiveRepositoryIdDigest:ARCHIVE_REPOSITORY_ID_SHA256};
 }
 export const ready=e=>typeof e?.ARCHIVE_GITHUB_TOKEN==="string"&&e.ARCHIVE_GITHUB_TOKEN.length>0&&/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(e.ARCHIVE_REPOSITORY??"");
 export const archiveTools=[
@@ -43,7 +47,7 @@ export function validateSrt(raw,duration=18000){
  return blocks.length;
 }
 function github(env,fetcher){
- need(ready(env),"archive_not_configured");need(env.archiveDestinationVerified!==false,"archive_repository_configuration_mismatch");const path="/repos/"+env.ARCHIVE_REPOSITORY,owner=env.ARCHIVE_REPOSITORY.split("/")[0];
+ need(ready(env),"archive_not_configured");need(env.archiveDestinationVerified!==false,"archive_repository_configuration_mismatch");let path="/repos/"+env.ARCHIVE_REPOSITORY;const owner=env.ARCHIVE_REPOSITORY.split("/")[0];
  const headers={Authorization:"Bearer "+env.ARCHIVE_GITHUB_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"owner-cloud-archive"};
  const request=async(url,method="GET",body,accept,missing=false)=>{
   const h={...headers};if(accept)h.Accept=accept;if(body!==undefined)h["Content-Type"]=body instanceof Uint8Array?"application/octet-stream":"application/json";
@@ -52,7 +56,20 @@ function github(env,fetcher){
  };
  const api=async(p,m="GET",b,missing=false)=>{const r=await request("https://api.github.com"+p,m,b,undefined,missing);return !r||r.status===204?null:r.json()};
  const probe=async(stage,p)=>{try{return await api(p)}catch(e){const m=/^github_get_(\d{3})$/.exec(e?.message??"");throw new Error("github_"+stage+"_"+(m?m[1]:"unavailable"))}};
- return {path,async check(){const eq=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.toLowerCase()===b.toLowerCase();const u=await probe("identity","/user");need(eq(u?.login,owner),"github_token_owner_mismatch");const r=await probe("repository",path),c=await probe("collaborators",path+"/collaborators?per_page=100&affiliation=all");need(eq(r?.full_name,env.ARCHIVE_REPOSITORY)&&r.private===true&&eq(r.owner?.login,owner)&&r.permissions?.push===true&&eq(u.login,owner)&&Array.isArray(c)&&c.length===1&&eq(c[0].login,owner),"private_owner_repository_required");need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
+ return {get path(){return path},async check(){
+   const eq=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.toLowerCase()===b.toLowerCase();
+   const u=await probe("identity","/user");need(eq(u?.login,owner),"github_token_owner_mismatch");
+   let name=env.ARCHIVE_REPOSITORY,r;path="/repos/"+name;
+   try{r=await probe("repository",path)}catch(e){
+    if(e?.message!=="github_repository_404"||env.archiveDestinationVerified!==true||!env.archiveDestinationAlternate)throw e;
+    name=env.archiveDestinationAlternate;path="/repos/"+name;
+    r=await probe("repository",path);
+   }
+   need(eq(r?.full_name,name)&&r.private===true&&eq(r.owner?.login,owner)&&r.permissions?.push===true,"private_owner_repository_required");
+   if(env.archiveDestinationVerified===true)need(Number.isSafeInteger(r.id)&&await hash(encoder.encode(String(r.id)))===env.archiveRepositoryIdDigest,"archive_repository_identity_mismatch");
+   const c=await probe("collaborators",path+"/collaborators?per_page=100&affiliation=all");
+   need(Array.isArray(c)&&c.length===1&&eq(c[0].login,owner),"private_owner_repository_required");
+   need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
  async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>r.tag_name===TAG)},
  async claim(branch){const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+TAG,sha:r.object.sha});need(made?.ref==="refs/tags/"+TAG&&made.object?.sha===r.object.sha,"claim_unverified")},
  async create(meta){const r=await api(path+"/releases","POST",{tag_name:TAG,name:TAG,draft:true,body:JSON.stringify(meta)});need(r?.tag_name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0,"release_identity");return r.id},

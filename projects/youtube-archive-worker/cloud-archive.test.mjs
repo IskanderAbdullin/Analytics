@@ -12,7 +12,8 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
-  if(m==="GET"&&p==="/repos/owner/fixture")return Response.json({full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
+  if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
+  if(m==="GET"&&p==="/repos/owner/fixture-"&&opts.renamed)return Response.json({id:opts.otherId?99999:12345,full_name:"owner/fixture-",private:true,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
   if(p.endsWith("/collaborators"))return Response.json([{login:"owner"}]);
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
   if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
@@ -48,3 +49,5 @@ test("destination normalization permits only the exact approved identity and its
 test("explicitly mismatched destination stops before any network operation",async()=>{const f=fixture();f.env.archiveDestinationVerified=false;await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,()=>{throw Error("network must not be reached")},clock),{message:"archive_repository_configuration_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
 
 test("token owner must match before requesting private repository",async()=>{const f=fixture({otherOwner:true,failPath:"/repos/owner/fixture"});await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),{message:"github_token_owner_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
+
+test("rename fallback uses only the same verified immutable repository ID",async()=>{for(const otherId of [false,true]){const f=fixture({renamed:true,otherId});f.env.archiveDestinationVerified=true;f.env.archiveDestinationAlternate="owner/fixture-";f.env.archiveRepositoryIdDigest=await hash("12345");const call=()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);if(otherId)await assert.rejects(call,{message:"archive_repository_identity_mismatch"});else assert.equal((await call()).phase,"not_uploaded");assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
