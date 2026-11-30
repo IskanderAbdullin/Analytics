@@ -92,12 +92,12 @@ test("one snapshot creates a bounded reservation and records it durably", () => 
   assert.equal(f.coordinator.status().activeLease.operationId, ticket.operationId);
 });
 
-test("concurrent clients cannot acquire two active leases", async () => {
+test("concurrent reservations from the active Worker cannot acquire two active leases", async () => {
   const f = fixture();
   f.observe();
   const results = await Promise.allSettled([
     Promise.resolve().then(() => f.reserve("p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", { clientId: "youtube-archive-owner" })),
-    Promise.resolve().then(() => f.reserve("p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2", { clientId: "stream-archive-desktop" })),
+    Promise.resolve().then(() => f.reserve("p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2", { clientId: "youtube-archive-owner" })),
   ]);
   assert.equal(results.filter(x => x.status === "fulfilled").length, 1);
   assert.equal(results.filter(x => x.status === "rejected").length, 1);
@@ -108,6 +108,16 @@ test("unregistered clients cannot reserve quota", () => {
   const f = fixture();
   f.observe();
   assert.throws(() => f.reserve("p3-download-99999999999999999999999999999999", { clientId: "unknown-client" }), /client_not_registered/);
+  assert.equal(f.coordinator.status().operations.length, 0);
+});
+
+test("inactive Desktop and legacy local clients remain unregistered", () => {
+  const f = fixture();
+  f.observe();
+  for (const clientId of ["stream-archive-desktop", "github-first-local", "legacy-main-sqlite"]) {
+    const operationId = "p3-download-" + clientId.replace(/[^a-z0-9]/g, "").padEnd(32, "x").slice(0, 32);
+    assert.throws(() => f.reserve(operationId, { clientId }), /client_not_registered/);
+  }
   assert.equal(f.coordinator.status().operations.length, 0);
 });
 
@@ -166,10 +176,43 @@ test("unknown lease blocks all clients across the Pacific quota reset", () => {
   assert.equal(replay.pacificDay, "2026-11-30");
   assert.throws(() => next.reserve({
     operationId: "p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    clientId: "stream-archive-desktop",
+    clientId: "youtube-archive-owner",
     units: 291,
   }), /shared_executor_lease_busy/);
   assert.equal(next.status().activeLease.operationId, id);
+});
+
+test("crash after reservation but before source start keeps the global lease", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaacafe";
+  f.reserve(id);
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:09:00Z") });
+  assert.equal(restarted.status().activeLease.operationId, id);
+  assert.equal(restarted.status().activeLease.status, "reserved");
+  assert.equal(restarted.status().chargedUnits, 291);
+  assert.throws(() => restarted.reserve({
+    operationId: "p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    clientId: "youtube-archive-owner",
+    units: 291,
+  }), /shared_executor_lease_busy/);
+});
+
+test("crash after started but before source response keeps the global lease", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-cccccccccccccccccccccccccccccccc";
+  f.reserve(id);
+  f.coordinator.transition({ operationId: id }, "started");
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z") });
+  assert.equal(restarted.status().activeLease.operationId, id);
+  assert.equal(restarted.status().activeLease.status, "started");
+  assert.equal(restarted.status().chargedUnits, 291);
+  assert.throws(() => restarted.reserve({
+    operationId: "p3-download-dddddddddddddddddddddddddddddddd",
+    clientId: "youtube-archive-owner",
+    units: 291,
+  }), /shared_executor_lease_busy/);
 });
 
 test("expired reservation cannot be replayed and remains unresolved", () => {

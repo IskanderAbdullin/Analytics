@@ -38,6 +38,6 @@ The Desktop OAuth client remains unconsented and inactive until it is integrated
 
 On Node.js v24.21.0:
 - `node --check` for `cloud-archive.mjs`, `oauth.mjs`, `quota-coordinator-do.mjs`, and `deploy-oauth.mjs` and `quota-deployment-config.mjs`.
-- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 35/35 passed.
+- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 39/39 passed.
 
 Tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, actual namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. No YouTube API calls or real subtitle uploads were made.

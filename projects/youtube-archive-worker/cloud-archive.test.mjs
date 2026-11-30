@@ -32,7 +32,7 @@ function fakeQuotaNamespace(){
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
  const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
-  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
+  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
@@ -67,6 +67,17 @@ test("download requires separate fresh owner Console observation and no caller q
 });
 test("private owner repo and live maintenance required",async()=>{const f=fixture({publicRepo:true});await observeQuota(f);await assert.rejects(async()=>run(f,await args()));assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.stats().yt,0);const g=fixture();await observeQuota(g);g.setHeartbeat(now-3600000);await assert.rejects(async()=>run(g,await args()));assert.equal(g.stats().writes,0)});
 test("direct byte transfer and no duplicate; no text in receipt",async()=>{const f=fixture(),a=await args();await observeQuota(f);const r=await run(f,a);assert.equal(r.verified,true);assert.equal(r.bytes,raw.length);assert.equal(r.unitsAttempted,252);assert.equal(r.sha256,await hash(raw));assert.ok(!("text" in r));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease,null)});
+test("ambiguous YouTube source response marks unknown and never retries",async()=>{
+ const f=fixture({youtubeThrowPath:"/youtube/v3/captions/"+track}),a=await args();
+ await observeQuota(f);
+ await assert.rejects(()=>run(f,a));
+ assert.equal(f.stats().yt,4);
+ assert.equal(f.quota.status().chargedUnits,291);
+ assert.equal(f.quota.status().activeLease.status,"unknown");
+ await assert.rejects(()=>run(f,a));
+ assert.equal(f.stats().yt,4);
+ assert.equal(f.quota.status().activeLease.operationId,a.operation);
+});
 test("unknown upload and wrong readback never retry",async()=>{for(const opts of [{ambiguous:true},{badRead:true}]){const f=fixture(opts),a=await args();await observeQuota(f);await assert.rejects(()=>run(f,a));await assert.rejects(()=>run(f,a));assert.equal(f.stats().yt,4);assert.equal(JSON.parse(f.stats().release.body).phase,"intent");assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease,null)}});
 test("no private source access in one-shot pilot",async()=>{const f=fixture({private:true});await observeQuota(f);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,2);assert.equal(f.stats().asset,null);assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease.status,"unknown")} );
 test("maintenance and explicit scoped purge",async()=>{const f=fixture();await observeQuota(f);await run(f,await args());await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.ok(f.stats().asset);const r=await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);assert.equal(r.purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().claimed,true);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,4)});

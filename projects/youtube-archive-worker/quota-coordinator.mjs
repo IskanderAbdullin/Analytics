@@ -3,7 +3,8 @@ const PACIFIC = "America/Los_Angeles";
 const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
 const DAILY_RESERVE = 1000;
 const LOCAL_CAP = 9000;
-const ALLOWED_CLIENTS = new Set(["youtube-archive-owner", "stream-archive-desktop"]);
+// Only the Worker is integrated today. Desktop and legacy local callers stay unregistered until they share this lease.
+const ALLOWED_CLIENTS = new Set(["youtube-archive-owner"]);
 
 function need(condition, code) {
   if (!condition) throw new Error(code);
