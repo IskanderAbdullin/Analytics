@@ -35,3 +35,31 @@ All public features and inference are complete and hashed before private source 
 The primary gate combines observed sensitivity at least.8, its one-sided95% lower bound at least.65, the primary null endpoint's one-sided95% upper bound at most.05, at least.95 scored coverage in every cohort and exact repeat hashes. Each confidence bound is a separate statement; multiple bounds are not advertised as a joint simultaneous95% guarantee. Direction and lower-quantity stress results must be shown even when they fail. Independent scientific review is still required if all numerical gates pass.
 
 A competing rhythm can suppress a real45s component, marks may change across market regimes, and the fixed eight-minute simulator family is narrow. These limits remain even if the prospective experiment succeeds.
+
+## Prospective execution correction before any new source
+
+The immutable base protocol remains at commit `c1f5b98917e01b5358297b970b42bf9f54372005`. A separate [execution addendum](../research/public_recurrence_source_study_execution_addendum_20261130.json) corrects only the intended isolated-order control. Static inspection found that a7-minute wake frequency can schedule its first ordinary wake at09:37, outside the execution interval. The control now uses the normal45-second wake frequency but a09:31:00–09:31:30 execution window, giving one planned slice. Its full public analysis interval remains09:31–09:37. No allocated source seed was executed before this correction; roles, seed lists, score, calibration and other cohorts are unchanged. A zero-fill control still remains in its assigned sample and is reported explicitly.
+
+## Verified implementation and execution procedure
+
+`public_competing_recurrence.py` derives the registered target dominance score from every period/stratum maximum. `public_finite_population_calibration.py` uses exact integer combinatorics and rational comparisons for the calibration bound and hypergeometric inversion. Its small-population tests exhaustively enumerate calibration subsets and interval coverage. `public_recurrence_source_study.py` binds the exact protocol and addendum hashes, starts each case in a fresh process, and requires a frozen calibration checksum for evaluation workers.
+
+An instrumented fake engine refuses private-identifier access until the public-inference checkpoint exists. This verifies the ordering in the real capture/serialization/orchestration path without pretending to be a genuine source simulation. Other tests reject role drift, missing/duplicate calibration cases and nonfinite scores, preserve partial attempts as failures without retry, check strict threshold ties, retain paired cohort counts and verify that calibration is written before evaluation starts. Separate configuration preflight constructs all seven actual pinned-engine configurations without running a simulation.
+
+Execute the complete study from a clean detached checkout of the published implementation, using the verified ABIDES Python environment:
+
+```sh
+python -m tools.public_recurrence_source_study \
+  --engine-root /path/to/pinned/abides-ng \
+  --output-root data/raw/competing-recurrence-study-20261130
+```
+
+The output directory must be under that checkout's ignored `data/raw`. Keeping this checkout fixed lets product/report work continue elsewhere without changing source workers. A parent lock prevents concurrent duplicate orchestration. Completed results can be read again without starting engines; an incomplete/unverifiable prior attempt is retained as a failure, never replaced by a hidden retry. The full source study is local and finite; it is not a repeatedly triggered GitHub Actions job.
+
+Configuration-only preflight is independently reproducible and starts zero engines:
+
+```sh
+python -m tools.public_recurrence_source_study \
+  --engine-root /path/to/pinned/abides-ng \
+  --preflight-report reports/config-preflight.json
+```

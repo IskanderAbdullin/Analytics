@@ -1,0 +1,108 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "f385fd08-f794-4ce5-b654-28f8143f359d",
+    "occurred_at": "2026-11-30T17:38:49.901003+00:00",
+    "type": "development",
+    "title": "Prospective simulator study implementation verified before source execution",
+    "summary": "475 tests, exact finite-population bounds, guarded public-before-oracle ordering and seven real configuration preflights passed. Separate single-slice addendum precedes all new source attempts.",
+    "basis": "observed_by_agent",
+    "source_commit": "c1f5b98917e01b5358297b970b42bf9f54372005"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_competing_recurrence.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_finite_population_calibration.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_recurrence_source_study.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_competing_recurrence.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_finite_population_calibration.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_recurrence_source_study.py",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    },
+    {
+      "path": "projects/robot-detector/research/public_recurrence_source_study_execution_addendum_20261130.json",
+      "action": "added",
+      "summary": "Prospective source-study implementation, exact statistical verification or pre-execution configuration addendum."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-source-study-tests",
+      "title": "475 public tests and22 new source/statistical controls",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:c4fbb1260341b5b533950cf28134f8d75bf724b97113302e8b6cf0766937c803",
+      "counts": {
+        "passed": 475,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-source-study/python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-source-study/implementation-verification.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-pinned-config-preflight",
+      "title": "All7 actual pinned-engine configurations constructed without simulation",
+      "kind": "integration",
+      "status": "passed",
+      "command": "/workspace/scratch/34acbaa4f9dc/abides-venv/bin/python -m tools.public_recurrence_source_study --engine-root /workspace/scratch/34acbaa4f9dc/abides-ng --preflight-report reports/20261130-source-study/config-preflight.json",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:c4fbb1260341b5b533950cf28134f8d75bf724b97113302e8b6cf0766937c803",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-source-study/config-preflight.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-registered-source-study",
+      "title": "Execute the complete registered calibration/evaluation/repeat study at verified published code",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No allocated source seed has run at this implementation checkpoint.",
+    "Fake-engine ordering tests and configuration construction are not actual simulator outcomes.",
+    "The method is a target45s simulator assay; no owner identification or real-market FDR."
+  ]
+}

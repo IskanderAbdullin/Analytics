@@ -1,0 +1,88 @@
+{
+  "schema_version": "robot-detector-prospective-source-config-preflight-v1",
+  "at_utc": "2026-11-30T17:38:06.112956+00:00",
+  "engine": {
+    "revision": "ac7a2a7bf6e406cd2bbed887e22c5a5a790bb242",
+    "git_tree": "73359f447fb9ad7086c2e29a6dcc1568ca81fb2e",
+    "tracked_worktree_clean": true,
+    "import_resolution": "explicit_verified_checkout_paths_before_site_packages",
+    "license_sha256": "ebec5d2b877ab9b1328deaa8063267adfba8a1bba36d8a0f69d6afa36c418805",
+    "python_version": "3.12.14",
+    "dependencies": {
+      "PyYAML": "6.0.4",
+      "abides-core": "0.1.0.dev0",
+      "abides-ng": "0.1.0.dev0",
+      "annotated-types": "0.8.0",
+      "coloredlogs": "15.0.1",
+      "contourpy": "1.4.0",
+      "cycler": "0.12.1",
+      "fonttools": "4.69.1",
+      "humanfriendly": "10.0",
+      "kiwisolver": "1.5.1",
+      "matplotlib": "3.11.2",
+      "mypy_extensions": "1.2.0",
+      "numpy": "2.5.5",
+      "packaging": "26.4",
+      "pandas": "2.3.3",
+      "pandera": "0.36.0",
+      "pillow": "13.0.0",
+      "pip": "25.0.1",
+      "psutil": "7.2.2",
+      "pydantic": "2.14.4",
+      "pydantic_core": "2.50.5",
+      "pyparsing": "3.3.3",
+      "python-dateutil": "4.0.0",
+      "pytz": "2026.6",
+      "scipy": "1.18.1",
+      "tqdm": "4.70.1",
+      "typeguard": "4.6.1",
+      "typing-inspect": "0.9.0",
+      "typing-inspection": "0.4.5",
+      "typing_extensions": "4.16.0",
+      "tzdata": "2026.6"
+    }
+  },
+  "state_model_sha256": "1ed233d2170555853589cdb59a329d271b0d65b167b59709d1aea84bab7790f3",
+  "mark_model_sha256": "4ff606ae3e1b79c86f716a1efc54445fd7563e36baed1de15eb6d93f28ff07f6",
+  "cohort_configurations": [
+    {
+      "cohort": "poisson_noise_null",
+      "configuration_sha256": "7874d137051a58decaf8c4aebe45230dd533a753417cf55a6f50195e1701adb9",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "fixed_20s_noise_hard_negative",
+      "configuration_sha256": "d0cc288cf9e3e955d432a5dcb7552e1211550fca91b146515ef07254aa5a54bc",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "momentum_noise_hard_negative",
+      "configuration_sha256": "08b891b73831d503220ee0ff169a18517c7338a9e7c5aa2978257313b196eae6",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "single_large_slice_hard_negative",
+      "configuration_sha256": "747443c8b798239c02c101893bdf0dea74805a8ef02c0985b9c157977eeeedbd",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "twap_45s_buy_1200",
+      "configuration_sha256": "940e930e43c55cdb5ad64d61ae5edb738f6d0fe112aa41355856580c768ab8c0",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "twap_45s_sell_1200",
+      "configuration_sha256": "95c77a8b459c2322f4b55996f68d45fb7073d91b5706fb4d4e49e0927d2d0b9a",
+      "configuration_constructed_without_engine_execution": true
+    },
+    {
+      "cohort": "twap_45s_buy_400",
+      "configuration_sha256": "fe757e10630fad9217b02f6848ffeed8c22f8966b6c308597e2a03aa7608afa9",
+      "configuration_constructed_without_engine_execution": true
+    }
+  ],
+  "engine_execution_attempts": 0,
+  "source_plan_sha256": "85b8a6f035efe1f1d5484c320ef74b7708574a7e6cd2a26d95b5bc63bc2bcee1",
+  "execution_addendum_sha256": "fb7d90f01c7e2e5b2ca09644b4e02396c9d4cc371328235ef24e14d41d96bb0c",
+  "new_source_outcomes_inspected": false
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": "robot-detector-prospective-source-study-implementation-verification-v1",
+  "base_commit": "c1f5b98917e01b5358297b970b42bf9f54372005",
+  "source_fingerprint": "sha256:c4fbb1260341b5b533950cf28134f8d75bf724b97113302e8b6cf0766937c803",
+  "source_sha256": {
+    "tools/public_competing_recurrence.py": "715706aa5e511b5c789e0277600a04b4e270b7ede4d3538cf751a8d740691a04",
+    "tools/public_finite_population_calibration.py": "604e95ce1fcddf84646cfc3ca4e7002f242f388da10dc2d9d67858ba847edae8",
+    "tools/public_recurrence_source_study.py": "a0bec046b6c192b8727e0815f3617b9814d4cfb04390f2983a650cfafa8fa5e3",
+    "tests/test_public_competing_recurrence.py": "b88bebd32e0b33fa8cc3b42484eed5da6d2762ae31339802aee7bdddfc9edda5",
+    "tests/test_public_finite_population_calibration.py": "5c9c273d654500fe579b01c0765e2da8432884df1be60b636772706341ab0f58",
+    "tests/test_public_recurrence_source_study.py": "3fe56572c7d65b408c1a22580d4f0c5b41cfe6218cf0d194c055c312c0f5d986",
+    "research/public_recurrence_source_study_execution_addendum_20261130.json": "fb7d90f01c7e2e5b2ca09644b4e02396c9d4cc371328235ef24e14d41d96bb0c"
+  },
+  "python_tests_passed": 475,
+  "python_tests_failed": 0,
+  "provenance_tests_passed": 7,
+  "new_study_tests": 22,
+  "actual_engine_configurations_built_without_simulation": 7,
+  "new_engine_attempts": 0,
+  "new_allocated_source_outcomes_inspected": false,
+  "frozen_protocol_sha256": "85b8a6f035efe1f1d5484c320ef74b7708574a7e6cd2a26d95b5bc63bc2bcee1",
+  "execution_addendum_sha256": "fb7d90f01c7e2e5b2ca09644b4e02396c9d4cc371328235ef24e14d41d96bb0c",
+  "finite_population_bound": 0.04849452665188582,
+  "fake_engine_test_is_not_an_actual_source_run": true
+}
