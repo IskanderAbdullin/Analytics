@@ -24,6 +24,7 @@ This is a non-deploying candidate for Info task [#65](https://github.com/Iskande
 - Status reports the coordinator snapshot and active lease; stale Console observations are shown as not dispatch-ready. Missing binding fails closed.
 - A server-side `QUOTA_DISPATCH_ENABLED` gate is checked by both status and the one-shot route. It must remain false until every authorized client is demonstrably routed through the same coordinator and independent review is complete. Caller arguments cannot set this gate.
 - Added Worker-level tests for tool discovery, explicit observation, exact project ID matching/missing configuration, stale or changed project identity in status, missing confirmation, missing owner-bound channel, and the all-client dispatch gate.
+- `oauth.mjs` exports `QuotaCoordinator` from `quota-coordinator-do.mjs`, the Cloudflare `DurableObject` subclass. The adapter delegates to the Node-testable transactional core; the production bundle keeps the `cloudflare:*` runtime import external.
 - The SQLite v1-to-v2 migration adds a blank project identity sentinel to old snapshots (so they cannot authorize reserve) and rewrites only the request-hash version prefix so existing operation IDs remain replayable.
 
 ## Unknown recovery
@@ -40,6 +41,6 @@ The Desktop OAuth client remains unconsented and inactive until it is integrated
 
 On Node.js v24.21.0:
 - `node --check` for `cloud-archive.mjs`, `oauth.mjs`, `quota-coordinator-do.mjs`, `deploy-oauth.mjs` and `quota-deployment-config.mjs`.
-- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 49/49 passed.
+- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 50/50 passed.
 
-Tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, actual namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. The v1-to-v2 SQLite migration test confirms operation replay remains idempotent while old snapshots stay blocked until a fresh project-bound observation. Status also fails closed if the configured project identity changes after a snapshot. No YouTube API calls or real subtitle uploads were made.
+Tests use Node's built-in SQLite engine as a local transactional test double. A separate local Cloudflare-compatible runtime check also passed: esbuild 0.25.12 bundled the actual `oauth.mjs` entrypoint; Wrangler 4.169.1 / workerd 1.20261127.1 local dev loaded the exported adapter with a SQLite-backed DO binding. Status, project-bound observation, reservation, competing-reservation rejection, unknown replay, and persistence across runtime restart passed. This does not prove a live Cloudflare account deployment, namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. The v1-to-v2 SQLite migration test confirms operation replay remains idempotent while old snapshots stay blocked until a fresh project-bound observation. Status also fails closed if the configured project identity changes after a snapshot. No YouTube API calls or real subtitle uploads were made.

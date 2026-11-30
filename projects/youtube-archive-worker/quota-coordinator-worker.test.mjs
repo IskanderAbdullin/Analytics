@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import core from "./worker.mjs";
@@ -64,6 +65,14 @@ const request = (name, args = {}) => new Request("https://test.invalid/mcp", {
   method: "POST",
   headers: { authorization: "Bearer fake_test_token", "content-type": "application/json" },
   body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+});
+
+test("Worker exports the Cloudflare DurableObject adapter rather than the Node-only core", () => {
+  const oauth = readFileSync(new URL("./oauth.mjs", import.meta.url), "utf8");
+  const adapter = readFileSync(new URL("./quota-coordinator-do.mjs", import.meta.url), "utf8");
+  assert.match(oauth, /export \{QuotaCoordinator\} from "\.\/quota-coordinator-do\.mjs";/);
+  assert.match(adapter, /from "cloudflare:workers"/);
+  assert.match(adapter, /extends DurableObject/);
 });
 
 test("deployment config keeps dispatch disabled and does not create a namespace by default", () => {
