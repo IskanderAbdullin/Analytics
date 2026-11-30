@@ -15,7 +15,7 @@ if(!scripts.some(s=>s.id===NAME))throw Error("Dedicated Worker not found");
 const sub=await cf("GET","/workers/subdomain");
 if(sub.subdomain!=="videns42")throw Error("Unexpected Worker account subdomain");
 const bindings=await cf("GET","/workers/scripts/"+NAME+"/settings");
-const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID"]);
+const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY"]);
 if((bindings.bindings??[]).some(b=>!permitted.has(b.name)))throw Error("Unexpected bindings; refusing update");
 const existing=await cf("GET","/storage/kv/namespaces?per_page=100");
 const matches=existing.filter(n=>n.title===TITLE);
@@ -29,15 +29,24 @@ for(const n of ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL
 }
 const before=await fetch("https://"+NAME+"."+sub.subdomain+".workers.dev/healthz",{redirect:"manual"});
 if(!before.ok||!(await before.json()).googleOAuthConfigured)throw Error("Google OAuth not configured before update; refusing update");
+const schedulePath="/workers/scripts/"+NAME+"/schedules",cron="*/5 * * * *";
+const schedulesBefore=await cf("GET",schedulePath);
+const scheduleList=v=>Array.isArray(v)?v:v?.schedules;
+const beforeList=scheduleList(schedulesBefore);
+if(!Array.isArray(beforeList)||beforeList.some(s=>typeof s.cron!=="string"))throw Error("Cannot verify existing cron schedules");
 const code=await fs.readFile(process.argv[2]);
 const metadata={main_module:"oauth.mjs",compatibility_date:"2026-11-25",compatibility_flags:["global_fetch_strictly_public"],observability:{enabled:false},keep_bindings:["secret_text","plain_text"],bindings:[{type:"kv_namespace",name:"OAUTH_KV",namespace_id:ns.id}]};
 const form=new FormData();form.set("metadata",new Blob([JSON.stringify(metadata)],{type:"application/json"}));form.set("oauth.mjs",new Blob([code],{type:"application/javascript+module"}),"oauth.mjs");
 await cf("PUT","/workers/scripts/"+NAME,form);
-console.log("Dedicated OAuth Worker updated; KV bound; no Google credentials written.");
+console.log("Dedicated OAuth Worker updated; existing bindings retained; no credentials written.");
+if(!beforeList.some(s=>s.cron===cron))await cf("PUT",schedulePath,[...beforeList.map(s=>({cron:s.cron})),{cron}]);
+const afterList=scheduleList(await cf("GET",schedulePath));
+if(!Array.isArray(afterList)||![...beforeList.map(s=>s.cron),cron].every(c=>afterList.some(s=>s.cron===c)))throw Error("Cloud archive maintenance schedule not verified");
+console.log("Cloud archive maintenance schedule configured; other schedules preserved.");
 const base="https://"+NAME+"."+sub.subdomain+".workers.dev";
 for(let i=0;i<12;i++){
  try{
-  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.4")break;
+  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.5")break;
  }catch{}
  if(i===11)throw Error("New Worker health did not become ready");
  await new Promise(resolve=>setTimeout(resolve,3000));
@@ -52,5 +61,5 @@ const resource=await fetch(resourceUrl);if(!resource.ok)throw Error("Protected r
 const meta=await resource.json();if(meta.resource!==base+"/mcp")throw Error("Wrong audience");
 const issuer=await fetch(base+"/.well-known/oauth-authorization-server");if(!issuer.ok)throw Error("Authorization metadata unavailable "+issuer.status);
 const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize"||!auth.code_challenge_methods_supported?.includes("S256"))throw Error("OAuth metadata mismatch");
-if(!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50||h.uploadsCaptionCensus!==true)throw Error("Configuration preservation or diagnostic version not verified");
-console.log(JSON.stringify({health:200,version:h.version,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));
+if(h.cloudArchivePilot!==true||!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50||h.uploadsCaptionCensus!==true)throw Error("Configuration preservation or diagnostic version not verified");
+console.log(JSON.stringify({health:200,version:h.version,cloudArchivePilot:h.cloudArchivePilot,cloudArchiveConfigured:h.cloudArchiveConfigured,maintenanceScheduleVerified:true,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));

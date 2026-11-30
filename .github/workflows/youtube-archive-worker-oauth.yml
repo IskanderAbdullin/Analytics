@@ -8,6 +8,8 @@ on:
       - 'projects/youtube-archive-worker/oauth-logic.mjs'
       - 'projects/youtube-archive-worker/deploy-oauth.mjs'
       - 'projects/youtube-archive-worker/oauth.test.mjs'
+      - 'projects/youtube-archive-worker/cloud-archive.mjs'
+      - 'projects/youtube-archive-worker/cloud-archive.test.mjs'
 permissions:
   contents: read
 concurrency:
@@ -25,7 +27,7 @@ jobs:
         with:
           node-version: '22'
       - name: Offline owner and OAuth tests
-        run: node --test projects/youtube-archive-worker/worker.test.mjs projects/youtube-archive-worker/oauth.test.mjs
+        run: node --test projects/youtube-archive-worker/worker.test.mjs projects/youtube-archive-worker/oauth.test.mjs projects/youtube-archive-worker/cloud-archive.test.mjs
       - name: Bundle pinned Cloudflare OAuth provider
         working-directory: projects/youtube-archive-worker
         run: |
