@@ -1,0 +1,608 @@
+ABIDES_L2_PAIRED_REVIEW {"additional_simulations_run": 0, "paired_cohort_rows": 4, "source_file_authenticity_verified": false}
+FROZEN_PUBLIC_INTERARRIVAL_COUNTEREXAMPLE {"no_target_20s_interarrival_hits": 89, "real_market_FDR_known": false, "shifted_absolute_grid_20s_hits": 0, "source_free_cases": 4, "unique_timestamps_45s_hits": 11, "unrelated_100_tied_45s_grid_print_hits": 110}
+PUBLIC_PRECISION_L2_SOURCE_FREE_52VIEWS {"('near_boundary_45sec_null', 'ABSTAIN', 'ABSTAIN', 'SOURCE_TIMESTAMP_PRECISION_TOO_COARSE')": 4, "('near_boundary_45sec_null', 'ABSTAIN', 'ABSTAIN', 'TOO_FEW_PRIOR_COMPLETED_L2_BINS')": 4, "('near_boundary_45sec_null', 'ABSTAIN', 'ABSTAIN', 'UNKNOWN_SOURCE_TIMESTAMP_PRECISION')": 1, "('near_boundary_45sec_null', 'NO_TARGET_PATTERN', 'NO_TARGET_PATTERN', None)": 4, "('paired_background_null', 'ABSTAIN', 'ABSTAIN', 'SOURCE_TIMESTAMP_PRECISION_TOO_COARSE')": 4, "('paired_background_null', 'ABSTAIN', 'ABSTAIN', 'TOO_FEW_PRIOR_COMPLETED_L2_BINS')": 4, "('paired_background_null', 'ABSTAIN', 'ABSTAIN', 'UNKNOWN_SOURCE_TIMESTAMP_PRECISION')": 1, "('paired_background_null', 'NO_TARGET_PATTERN', 'NO_TARGET_PATTERN', None)": 4, "('sparse_public_45sec_positive', 'ABSTAIN', 'ABSTAIN', 'SOURCE_TIMESTAMP_PRECISION_TOO_COARSE')": 4, "('sparse_public_45sec_positive', 'ABSTAIN', 'ABSTAIN', 'TOO_FEW_PRIOR_COMPLETED_L2_BINS')": 4, "('sparse_public_45sec_positive', 'ABSTAIN', 'ABSTAIN', 'UNKNOWN_SOURCE_TIMESTAMP_PRECISION')": 1, "('sparse_public_45sec_positive', 'NO_TARGET_PATTERN', 'NO_TARGET_PATTERN', None)": 4, "('split_100_at_45sec_only_null', 'ABSTAIN', 'ABSTAIN', 'SOURCE_TIMESTAMP_PRECISION_TOO_COARSE')": 4, "('split_100_at_45sec_only_null', 'ABSTAIN', 'ABSTAIN', 'TOO_FEW_PRIOR_COMPLETED_L2_BINS')": 4, "('split_100_at_45sec_only_null', 'ABSTAIN', 'ABSTAIN', 'UNKNOWN_SOURCE_TIMESTAMP_PRECISION')": 1, "('split_100_at_45sec_only_null', 'TARGET_PATTERN', 'NO_TARGET_PATTERN', None)": 4}
+PUBLIC_PRECISION_L2_SOURCE_FREE_SCOPE {"dependent_views": 52, "independent_market_source_runs": 0, "actual_owners_or_market_FDR_known": false}
+GENUINE_ABIDES_160_POSTHOC_AUDIT {"all_negative_source_cohorts_retained": true, "exact_nominal_two_sided_95_CP_requires_hypothetical_IID_seeds": true, "independent_source_ensembles_per_cohort": 40, "original_source_cases": 160, "per_cohort": {"fixed_20s_noise_hard_negative": {"grouped_abstain": 1, "grouped_missed_TWAP": 0, "grouped_positive": 0, "naive_abstain": 1, "naive_missed_TWAP": 0, "naive_positive": 0, "nominal_CP95_grouped": [0.0, 0.0880973], "nominal_CP95_naive": [0.0, 0.0880973], "paired_group_only_positive": 0, "paired_print_only_positive": 0}, "momentum_noise_hard_negative": {"grouped_abstain": 0, "grouped_missed_TWAP": 0, "grouped_positive": 7, "naive_abstain": 0, "naive_missed_TWAP": 0, "naive_positive": 7, "nominal_CP95_grouped": [0.07338273, 0.32779013], "nominal_CP95_naive": [0.07338273, 0.32779013], "paired_group_only_positive": 0, "paired_print_only_positive": 0}, "poisson_noise_null": {"grouped_abstain": 0, "grouped_missed_TWAP": 0, "grouped_positive": 6, "naive_abstain": 0, "naive_missed_TWAP": 0, "naive_positive": 7, "nominal_CP95_grouped": [0.05710226, 0.29835267], "nominal_CP95_naive": [0.07338273, 0.32779013], "paired_group_only_positive": 0, "paired_print_only_positive": 1}, "twap_45s_positive": {"grouped_abstain": 1, "grouped_missed_TWAP": 7, "grouped_positive": 32, "naive_abstain": 1, "naive_missed_TWAP": 0, "naive_positive": 39, "nominal_CP95_grouped": [0.64352198, 0.90947759], "nominal_CP95_naive": [0.86841414, 0.99936726], "paired_group_only_positive": 0, "paired_print_only_positive": 7}}, "physical_owner_count_or_real_market_FDR_known": false, "repeat_same_seeds_is_new_holdout": false, "scope": "genuine_ABIDES_simulation_only_not_real_market", "source_json_uncompressed_sha256": "55394e5dfda274613cb081ee4ad44e9b2b8e051eb2e0f0c361e4ee8016431d62"}
+ABIDES_GENUINE_SMALL_N_PAIRED_AUDIT {"0_of_4_exact_upper_bound": 0.60236464, "4_of_4_exact_lower_bound": 0.39763536, "Poisson_source_paired_decisions": {"at_least_one_abstain": 0, "both_negative": 3, "both_positive": 1, "grouped_only_positive": 0, "print_only_positive": 0}, "TWAP_source_paired_decisions": {"at_least_one_abstain": 0, "both_negative": 0, "both_positive": 3, "grouped_only_positive": 0, "print_only_positive": 1}, "new_engine_runs": 0, "real_market_owner_FDR_known": false, "synthetic_original_source_seed_tapes": 16}
+EXHAUSTIVE_CLUSTER_SIZE_NULL {"conditional_toy_alarms": 0.15384615, "exact_placements": 13, "false_alarms_naive_print_weighted": 2, "false_alarms_unique_time": 0, "real_market_FDR_known": false}
+PUBLIC_CLOCK_TIED_SPLIT_NEGATIVE {"hundred_split_fill_print_score": 8.41666667, "hundred_split_fill_unique_time_score": 0.16666667, "public_pattern_is_not_owner_ID": true, "real_market_FDR_known": false, "single_print_score": 0.16666667}
+CLOCK_ALIASING_BACKGROUND_NEGATIVE {"45s_original_ABIDES_hard_negative_mean_fraction": 0.08201092, "45s_original_ABIDES_positive_mean_fraction": 0.03022026, "fixed_20s_no_twap_periodic_background": {"complete_periodic_source_cycle_events": 9, "descriptive_fraction_on_grid": 0.11111111, "fixed_observation_grid_origin_ns": 34260000000000, "fixed_tolerance_ns": 250000000, "gcd_of_periods_seconds": 5, "independent_observation_grid_period_seconds": 45, "lcm_of_periods_seconds": 180, "observed_public_grid_hits": 10, "oracle_agent_labels_used": false, "public_clock_pattern_implies_injected_target": false, "raw_event_timestamps_exported": false, "real_market_owner_accuracy_or_FDR_measured": false, "schema_version": "public-clock-exact-lattice-aliasing-negative-v1", "source_background_period_seconds": 20, "source_events_tested": 90, "source_phase_ns": 0}, "frozen_prior_source_run": 44935340284, "interpretation": "An equal clock-grid timestamp is not unique evidence for injected TWAP: common period divides unrelated fixed background and observed grid; source-level market outcomes remain descriptive.", "neither_true_owner_identity_nor_market_FDR_established": true, "no_original_market_event_rows_or_agent_ids_used": true, "not_a_posthoc_optimized_classification_threshold": true, "one_second_shifted_20s_background": {"complete_periodic_source_cycle_events": 9, "descriptive_fraction_on_grid": 0.0, "fixed_observation_grid_origin_ns": 34260000000000, "fixed_tolerance_ns": 250000000, "gcd_of_periods_seconds": 5, "independent_observation_grid_period_seconds": 45, "lcm_of_periods_seconds": 180, "observed_public_grid_hits": 0, "oracle_agent_labels_used": false, "public_clock_pattern_implies_injected_target": false, "raw_event_timestamps_exported": false, "real_market_owner_accuracy_or_FDR_measured": false, "schema_version": "public-clock-exact-lattice-aliasing-negative-v1", "source_background_period_seconds": 20, "source_events_tested": 90, "source_phase_ns": 1000000000}, "schema_version": "predeclared-public-20s-vs-45s-aliasing-control-v1"}
+TOY_EXECUTION_RHYTHM_HARD_NEGATIVE {"cases": 12, "cohort_results": {"independent_noise_null": {"false_negative": 0, "false_positive": 0, "predicted_periodic": 0, "source_free_cases": 4, "true_positive": 0}, "periodic_noise_hard_negative": {"false_negative": 0, "false_positive": 4, "predicted_periodic": 4, "source_free_cases": 4, "true_positive": 0}, "periodic_target_positive": {"false_negative": 0, "false_positive": 0, "predicted_periodic": 4, "source_free_cases": 4, "true_positive": 4}}, "hard_negative_publicly_indistinguishable": true, "holdout_seeds": [2701, 2702, 2703, 2704], "real_market_detector_accuracy_proven": false}
+MARKET_ROBOT_DETECTOR_OFFLINE_REPRODUCED {"full_scientific_release_achieved": false, "original_source_fixtures": 16, "physical_owner_detection_validated": false, "required_suites": 27, "source_free_tests_passed": 204}
+SYNTHETIC_L2_COVERAGE_GATE {"distinct_observed_sequence_ids": 5, "event_book_timestamp_aligned_count": 5, "limitations": ["A public order reference is not a monotonic exchange EVENT sequence.", "Without authenticated source event numbering and expected endpoints, completeness remains unknown.", "Synthetic oracle sequence coverage says nothing about actual NASDAQ/Binance source completeness.", "Thirty seconds is a conservative research quote-hold threshold, not a universal feed outage definition.", "A synthetic coverage gate cannot calibrate physical market bot FDR or identify hidden owners."], "missing_sequence_ids_in_observed_range": 0, "observed_frame_count": 5, "observed_previous_quote_holds_over_30s": 0, "physical_robot_owner_accuracy_or_market_FDR_calibrated": false, "raw_market_frames_or_order_ids_exported": false, "real_trading_or_order_placement_authorized": false, "reason_codes": [], "same_exchange_time_adjacent_event_pairs": 0, "schema_version": "public-l2-research-source-coverage-abstention-v1", "source_expected_total_events_if_oracle_attested": 5, "source_missing_events_proven_absent_from_unattested_data": false, "source_sequence_coverage_fraction_if_oracle_attested": 1.0, "status": "SYNTHETIC_COVERAGE_ELIGIBLE_ONLY", "synthetic_oracle_source_boundary_used": true, "two_sided_noncrossed_book_count": 5, "unattested_real_source_completeness_declared": false}
+PUBLIC_OWNER_COUNT_NONIDENTIFIABLE {"actual_live_trading_enabled": false, "caveats": ["This is a synthetic constructive identifiability counterexample, not a real exchange validation.", "Worlds differ only by private ownership assignment while public order actions are fixed.", "Distinct order references do not imply distinct physical people or bots.", "Public-only algorithmic execution pattern recognition remains a distinct, investigable goal."], "different_owner_assignments_may_produce_same_public_orders": true, "identical_full_10level_post_event_public_tapes": true, "identical_public_only_estimator_result": true, "identical_public_sha256": "565b03387e8052533f1b44e47d625da52fd0d82508bc9edac04881e330926464", "not_a_claim_that_observable_algorithmic_patterns_cannot_be_detected": true, "public_order_reference_is_not_an_owner_identifier": true, "real_market_actor_identification_or_FDR_calibrated": false, "real_vendor_event_rows_used": false, "schema_version": "synthetic-public-l2-owner-nonidentifiability-v1", "synthetic_private_owner_count_world_a": 1, "synthetic_private_owner_count_world_b": 3, "synthetic_private_owner_labels_exported": false, "synthetic_public_messages": 6, "synthetic_unique_order_references": 3, "true_owner_count_recoverable_in_both_worlds_from_public_view": false}
+AUTONOMOUS_RESEARCH_CHECKPOINT_VALIDATED {"available_queued_followups": 2, "base_sha": "8717b1393737aa86ff6c2099dff10eca13c0ae9b", "can_resume_from_checkpoint": true, "current_stage_id": "RD-PUBLIC-CONDITIONAL-NULL-16", "current_stage_status": "IN_PROGRESS", "current_stage_title": "Source-domain gap audit and new period-agnostic timestamp-cluster/lagged-L2 conditional null", "is_background_daemon_running": false, "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72", "scientific_final_goal_already_verified": false, "status": "ACTIVE_RESEARCH_NOT_RELEASED"}
+REAL_PUBLIC_PAIR_AUDIT {"continuous_ids": true, "days": 2, "market_accuracy_proven": false, "trades": 278403}
+ABIDES_L2_PHASE_CHOICE_TRAP {"calibrated": false, "runs": 4, "strict_all_phase_separation": false}
+SEED_PROVENANCE_AUDIT {"blind_evaluation_reuse_allowed": false, "canonical_spent_seeds": 98, "canonical_studies": 21, "globally_unused_seeds_verified": false, "no_private_data_accessed": true, "non_independent_replay_groups": 2, "schema_version": "market-robot-detector-seed-audit-v1", "source_constant_checks": ["direction_shift_replication", "strategy_execution_baseline", "genuine_public_l2_background_nulls", "l2_clock_binwidth_sensitivity", "l2_clock_phase_sensitivity", "controlled_twap_public_l2_phase_contrast", "toy_fixed_grid_execution_development", "toy_fixed_grid_execution_holdout", "genuine_fixed_grid_public_transfer", "genuine_abides_public_multiscale_l2_12run", "genuine_abides_background_ratio_16run", "genuine_abides_split_half_momentum_16run", "genuine_abides_public_cluster_ratio_16run", "genuine_abides_public_grid_replicate_40seeds"]}
+SEED_LEDGER_GUARD_VALIDATED {'canonical_spent_seeds': 98, 'frozen_source_checks': 14}
+SOURCEFREE_ALLPERIOD_ABCD_REPORT_CREATED data/results/abcd-positive-harmonics-source-free.json
+ABC_CONSTRUCTED_REPORT_CREATED data/results/abc-constructed-source-free.json
+test_bad_trial_counts_fail_closed (test_public_feed_metamorphic.PublicFeedMetamorphicTests.test_bad_trial_counts_fail_closed) ... ok
+test_earlier_watermark_only_truncates_closed_tail (test_public_feed_metamorphic.PublicFeedMetamorphicTests.test_earlier_watermark_only_truncates_closed_tail) ... ok
+test_repeated_generated_books_preserve_completed_prefix (test_public_feed_metamorphic.PublicFeedMetamorphicTests.test_repeated_generated_books_preserve_completed_prefix) ... ok
+test_separate_public_gaps_monotonically_remove_eligibility (test_public_feed_metamorphic.PublicFeedMetamorphicTests.test_separate_public_gaps_monotonically_remove_eligibility) ... ok
+test_trial_generator_deterministic_and_no_false_market_evidence (test_public_feed_metamorphic.PublicFeedMetamorphicTests.test_trial_generator_deterministic_and_no_false_market_evidence) ... ok
+test_actual_frozen_scripts_match_historical_registry (test_research_seed_registry.ResearchSeedLedgerTests.test_actual_frozen_scripts_match_historical_registry) ... ok
+test_all_prior_development_and_toy_seeds_are_blocked_for_blind_claim (test_research_seed_registry.ResearchSeedLedgerTests.test_all_prior_development_and_toy_seeds_are_blocked_for_blind_claim) ... ok
+test_invalid_candidate_inputs_fail_closed (test_research_seed_registry.ResearchSeedLedgerTests.test_invalid_candidate_inputs_fail_closed) ... ok
+test_modified_source_seed_literal_cannot_silently_pass (test_research_seed_registry.ResearchSeedLedgerTests.test_modified_source_seed_literal_cannot_silently_pass) ... ok
+test_registry_rejects_duplicate_canonical_seed_or_duplicate_id (test_research_seed_registry.ResearchSeedLedgerTests.test_registry_rejects_duplicate_canonical_seed_or_duplicate_id) ... ok
+test_replay_must_be_explicit_and_non_independent (test_research_seed_registry.ResearchSeedLedgerTests.test_replay_must_be_explicit_and_non_independent) ... ok
+test_unknown_seed_is_not_proven_globally_new (test_research_seed_registry.ResearchSeedLedgerTests.test_unknown_seed_is_not_proven_globally_new) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.070s
+
+OK
+test_all_successes_and_zero_successes (test_public_evaluation_bounds.ExactBoundsTests.test_all_successes_and_zero_successes) ... ok
+test_invalid_alpha_also_rejected_when_no_eligible_data (test_public_evaluation_bounds.ExactBoundsTests.test_invalid_alpha_also_rejected_when_no_eligible_data) ... ok
+test_invalid_and_nonfinite_inputs_fail (test_public_evaluation_bounds.ExactBoundsTests.test_invalid_and_nonfinite_inputs_fail) ... ok
+test_missing_coverage_not_relabelled_as_success (test_public_evaluation_bounds.ExactBoundsTests.test_missing_coverage_not_relabelled_as_success) ... ok
+test_monotone_bounds (test_public_evaluation_bounds.ExactBoundsTests.test_monotone_bounds) ... ok
+test_unbounded_denominators_fail_closed_not_overflow (test_public_evaluation_bounds.ExactBoundsTests.test_unbounded_denominators_fail_closed_not_overflow) ... ok
+test_zero_false_alarms_not_zero_risk (test_public_evaluation_bounds.ExactBoundsTests.test_zero_false_alarms_not_zero_risk) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.019s
+
+OK
+test_aggregate_counts_four_not_twelve_independent_simulations (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_aggregate_counts_four_not_twelve_independent_simulations) ... ok
+test_all_undefined_phase_rhos_abstain_without_sign_claim (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_all_undefined_phase_rhos_abstain_without_sign_claim) ... ok
+test_book_digest_detects_corrupted_or_mixed_phase_views (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_book_digest_detects_corrupted_or_mixed_phase_views) ... ok
+test_counts_must_be_exact_and_physically_consistent (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_counts_must_be_exact_and_physically_consistent) ... ok
+test_defined_rho_requires_five_eligible_bins (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_defined_rho_requires_five_eligible_bins) ... ok
+test_digest_and_flags_require_canonical_exact_types (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_digest_and_flags_require_canonical_exact_types) ... ok
+test_fails_closed_on_nan_infinite_or_non_numeric_rho (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_fails_closed_on_nan_infinite_or_non_numeric_rho) ... ok
+test_missing_duplicate_or_drifted_public_tape_rejected (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_missing_duplicate_or_drifted_public_tape_rejected) ... ok
+test_paired_contrast_requires_both_phases_on_same_seed (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_paired_contrast_requires_both_phases_on_same_seed) ... ok
+test_paired_deltas_and_simulation_level_sign_reversal (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_paired_deltas_and_simulation_level_sign_reversal) ... ok
+test_private_identity_payload_cannot_enter_aggregate_artifact (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_private_identity_payload_cannot_enter_aggregate_artifact) ... ok
+test_protocol_frozen_without_selection_or_actor_claim (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_protocol_frozen_without_selection_or_actor_claim) ... ok
+test_shift_same_public_events_preserves_time_differences_and_book_levels (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_shift_same_public_events_preserves_time_differences_and_book_levels) ... ok
+test_undefined_rho_and_false_evidence_claims_fail_closed (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_undefined_rho_and_false_evidence_claims_fail_closed) ... ok
+test_unsupported_phase_or_noninteger_source_rejected (test_abides_l2_binphase_sensitivity.FrozenClockPhaseTests.test_unsupported_phase_or_noninteger_source_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.004s
+
+OK
+test_changed_case_wrong_order_or_old_summary_rejected (test_abides_l2_phase_review.OfflineReviewTests.test_changed_case_wrong_order_or_old_summary_rejected) ... ok
+test_cli_no_market_run_and_atomic_no_overwrite (test_abides_l2_phase_review.OfflineReviewTests.test_cli_no_market_run_and_atomic_no_overwrite) ... ok
+test_existing_frozen_cases_produce_four_paired_contrasts (test_abides_l2_phase_review.OfflineReviewTests.test_existing_frozen_cases_produce_four_paired_contrasts) ... ok
+test_forged_claims_and_cohort_drift_fail_closed (test_abides_l2_phase_review.OfflineReviewTests.test_forged_claims_and_cohort_drift_fail_closed) ... ok
+test_legacy_sensitivity_keys_are_accepted (test_abides_l2_phase_review.OfflineReviewTests.test_legacy_sensitivity_keys_are_accepted) ... ok
+test_pinned_original_public_scalar_fixture_and_paired_changes (test_abides_l2_phase_review.OfflineReviewTests.test_pinned_original_public_scalar_fixture_and_paired_changes) ... ok
+test_strict_json_loader (test_abides_l2_phase_review.OfflineReviewTests.test_strict_json_loader) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.007s
+
+OK
+test_frozen_three_origin_public_trade_phase_and_conservation (test_binance_public_trade_archive.RealTradeArchiveTests.test_frozen_three_origin_public_trade_phase_and_conservation) ... ok
+test_header_optional_no_misinterpretation (test_binance_public_trade_archive.RealTradeArchiveTests.test_header_optional_no_misinterpretation) ... ok
+test_invalid_dates_and_paths_are_not_network_targets (test_binance_public_trade_archive.RealTradeArchiveTests.test_invalid_dates_and_paths_are_not_network_targets) ... ok
+test_nonmonotone_ids_invalid_size_date_timestamp_and_flags_rejected (test_binance_public_trade_archive.RealTradeArchiveTests.test_nonmonotone_ids_invalid_size_date_timestamp_and_flags_rejected) ... ok
+test_real_source_decoder_preserves_phase_and_null_evidence (test_binance_public_trade_archive.RealTradeArchiveTests.test_real_source_decoder_preserves_phase_and_null_evidence) ... ok
+test_refuses_wrong_checksum_malicious_filename_and_tampered_zip (test_binance_public_trade_archive.RealTradeArchiveTests.test_refuses_wrong_checksum_malicious_filename_and_tampered_zip) ... ok
+test_rejects_nonboolean_null_flag (test_binance_public_trade_archive.RealTradeArchiveTests.test_rejects_nonboolean_null_flag) ... ok
+test_rejects_nonboolean_phase_switch (test_binance_public_trade_archive.RealTradeArchiveTests.test_rejects_nonboolean_phase_switch) ... ok
+test_rejects_wrong_archive_members_and_decompression_limit (test_binance_public_trade_archive.RealTradeArchiveTests.test_rejects_wrong_archive_members_and_decompression_limit) ... ok
+test_source_is_exact_public_utc_day (test_binance_public_trade_archive.RealTradeArchiveTests.test_source_is_exact_public_utc_day) ... ok
+test_stronger_source_null_preserves_observed_exact_30s_counts (test_binance_public_trade_archive.RealTradeArchiveTests.test_stronger_source_null_preserves_observed_exact_30s_counts) ... ok
+test_synthetic_bounded_exchange_prints_and_aggressor_directions (test_binance_public_trade_archive.RealTradeArchiveTests.test_synthetic_bounded_exchange_prints_and_aggressor_directions) ... ok
+test_utc_last_partial_bin_is_discarded_for_shifted_origins (test_binance_public_trade_archive.RealTradeArchiveTests.test_utc_last_partial_bin_is_discarded_for_shifted_origins) ... ok
+test_verified_archive_occupancy_threshold_five_has_zero_if_no_bin_qualifies (test_binance_public_trade_archive.RealTradeArchiveTests.test_verified_archive_occupancy_threshold_five_has_zero_if_no_bin_qualifies) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.017s
+
+OK
+test_clock_phase_membership_and_source_boundary_exclusion (test_public_trade_direction_null.MinutePreservingControlTests.test_clock_phase_membership_and_source_boundary_exclusion) ... ok
+test_cluster_preserving_controls_still_conserve_three_origin_source_events (test_public_trade_direction_null.MinutePreservingControlTests.test_cluster_preserving_controls_still_conserve_three_origin_source_events) ... ok
+test_exact_timestamp_clusters_are_preserved_as_joint_vectors (test_public_trade_direction_null.MinutePreservingControlTests.test_exact_timestamp_clusters_are_preserved_as_joint_vectors) ... ok
+test_invalid_public_payload_and_source_bounds_fail_closed (test_public_trade_direction_null.MinutePreservingControlTests.test_invalid_public_payload_and_source_bounds_fail_closed) ... ok
+test_known_participant_count_not_derived_from_any_control (test_public_trade_direction_null.MinutePreservingControlTests.test_known_participant_count_not_derived_from_any_control) ... ok
+test_occupancy_class_partition_and_five_print_conservation (test_public_trade_direction_null.MinutePreservingControlTests.test_occupancy_class_partition_and_five_print_conservation) ... ok
+test_original_real_provider_whole_cluster_null_fixture_is_bounded (test_public_trade_direction_null.MinutePreservingControlTests.test_original_real_provider_whole_cluster_null_fixture_is_bounded) ... ok
+test_pinned_real_provider_replay_scalars_never_imply_owners (test_public_trade_direction_null.MinutePreservingControlTests.test_pinned_real_provider_replay_scalars_never_imply_owners) ... ok
+test_preregistered_controls_reproducible_and_no_owner_claim (test_public_trade_direction_null.MinutePreservingControlTests.test_preregistered_controls_reproducible_and_no_owner_claim) ... ok
+test_translation_invariance_of_absolute_utc_clock (test_public_trade_direction_null.MinutePreservingControlTests.test_translation_invariance_of_absolute_utc_clock) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.006s
+
+OK
+test_declared_phase_bin_membership_is_conserved (test_real_public_trade_pair_review.PairAuditTests.test_declared_phase_bin_membership_is_conserved) ... ok
+test_real_observed_two_utc_days_and_contiguous_ids (test_real_public_trade_pair_review.PairAuditTests.test_real_observed_two_utc_days_and_contiguous_ids) ... ok
+test_rejects_duplicate_missing_or_forged_cross_day_sources (test_real_public_trade_pair_review.PairAuditTests.test_rejects_duplicate_missing_or_forged_cross_day_sources) ... ok
+test_wrong_matrix_missing_or_bad_type_rejected (test_real_public_trade_pair_review.PairAuditTests.test_wrong_matrix_missing_or_bad_type_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK
+test_corrupted_precommit_rejected (test_real_spot_transfer_review.TransferPrecommittedTests.test_corrupted_precommit_rejected) ... ok
+test_duplicate_json_fields_fail_closed (test_real_spot_transfer_review.TransferPrecommittedTests.test_duplicate_json_fields_fail_closed) ... ok
+test_malicious_prospective_source_and_license_changes_rejected (test_real_spot_transfer_review.TransferPrecommittedTests.test_malicious_prospective_source_and_license_changes_rejected) ... ok
+test_must_include_both_precommitted_reports (test_real_spot_transfer_review.TransferPrecommittedTests.test_must_include_both_precommitted_reports) ... ok
+test_null_and_bin_tampering_cannot_pass_as_source_evidence (test_real_spot_transfer_review.TransferPrecommittedTests.test_null_and_bin_tampering_cannot_pass_as_source_evidence) ... ok
+test_pinned_prospective_bch_negative_result_must_remain_negative (test_real_spot_transfer_review.TransferPrecommittedTests.test_pinned_prospective_bch_negative_result_must_remain_negative) ... ok
+test_precommit_frozen_before_new_market_sources (test_real_spot_transfer_review.TransferPrecommittedTests.test_precommit_frozen_before_new_market_sources) ... ok
+test_synthetic_verified_input_two_symbols_but_only_one_date (test_real_spot_transfer_review.TransferPrecommittedTests.test_synthetic_verified_input_two_symbols_but_only_one_date) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.057s
+
+OK
+test_changed_protocol_fails_before_inspecting_new_data (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_changed_protocol_fails_before_inspecting_new_data) ... ok
+test_corrupted_occupancy_denominators_and_null_variants_rejected (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_corrupted_occupancy_denominators_and_null_variants_rejected) ... ok
+test_no_missing_or_posthoc_replacement_sources (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_no_missing_or_posthoc_replacement_sources) ... ok
+test_original_observed_outcomes_are_pinned_with_bch_failure (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_original_observed_outcomes_are_pinned_with_bch_failure) ... ok
+test_protocol_frozen_prior_to_new_source_download (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_protocol_frozen_prior_to_new_source_download) ... ok
+test_synthetic_real_archive_shape_and_occupancy_reconcile (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_synthetic_real_archive_shape_and_occupancy_reconcile) ... ok
+test_wrong_license_day_source_identity_or_bogus_truth_rejected (test_real_spot_occupancy_review.RealSpotOccupancyReviewTests.test_wrong_license_day_source_identity_or_bogus_truth_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.050s
+
+OK
+test_broken_occupancy_and_study_nulls_rejected (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_broken_occupancy_and_study_nulls_rejected) ... ok
+test_changed_frozen_bch_source_or_posthoc_metric_fails (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_changed_frozen_bch_source_or_posthoc_metric_fails) ... ok
+test_exact_precommit_and_seen_source_provenance (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_exact_precommit_and_seen_source_provenance) ... ok
+test_fake_license_missing_source_or_fabricated_owner_claim_rejected (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_fake_license_missing_source_or_fabricated_owner_claim_rejected) ... ok
+test_fourday_panel_preserves_seen_v_unseen_role_and_no_fdr_claim (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_fourday_panel_preserves_seen_v_unseen_role_and_no_fdr_claim) ... ok
+test_frozen_source_checks_count_and_bin_conservation (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_frozen_source_checks_count_and_bin_conservation) ... ok
+test_original_fourday_real_bch_source_negative_outcomes_pinned (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_original_fourday_real_bch_source_negative_outcomes_pinned) ... ok
+test_source20_original_archive_sha_count_must_match_without_mock (test_real_bch_four_day_panel_review.FourDayBchPanelTests.test_source20_original_archive_sha_count_must_match_without_mock) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.028s
+
+OK
+test_archive_bounded_and_download_disabled_in_unit_suite (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_archive_bounded_and_download_disabled_in_unit_suite) ... ok
+test_bad_book_price_or_size_ordering_rejected (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_bad_book_price_or_size_ordering_rejected) ... ok
+test_bad_member_paths_duplicate_or_missing_csv_rejected (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_bad_member_paths_duplicate_or_missing_csv_rejected) ... /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'AMZN_2012-06-21_34200000_57600000_message_10.csv'
+  return self._open_to_write(zinfo, force_zip64=force_zip64)
+ok
+test_empty_levels_dummy_bid_ask_and_locked_market_counted_not_silent (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_empty_levels_dummy_bid_ask_and_locked_market_counted_not_silent) ... ok
+test_event_book_row_count_and_column_mismatch_rejected (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_event_book_row_count_and_column_mismatch_rejected) ... ok
+test_exact_official_sample_source_and_no_redistribution (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_exact_official_sample_source_and_no_redistribution) ... ok
+test_halt_and_resting_side_semantics_restricted (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_halt_and_resting_side_semantics_restricted) ... ok
+test_original_vendor_amzn_2012_demo_format_only_result_is_pinned (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_original_vendor_amzn_2012_demo_format_only_result_is_pinned) ... ok
+test_time_reversal_outside_session_and_nonfinite_number_rejected (test_lobster_public_sample_format_audit.LobsterPublicSampleQATests.test_time_reversal_outside_session_and_nonfinite_number_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.008s
+
+OK
+test_all_event_identifiers_are_excluded_from_export_and_statistics (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_all_event_identifiers_are_excluded_from_export_and_statistics) ... ok
+test_empty_malformed_wrong_row_count_and_size_cap_fail_closed (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_empty_malformed_wrong_row_count_and_size_cap_fail_closed) ... ok
+test_event_time_counts_correct_resting_side_and_safe_source_only_output (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_event_time_counts_correct_resting_side_and_safe_source_only_output) ... ok
+test_missing_quote_state_counted_without_misleading_spread (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_missing_quote_state_counted_without_misleading_spread) ... ok
+test_no_network_or_trade_method_in_replay (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_no_network_or_trade_method_in_replay) ... ok
+test_pinned_real_event_time_findings_reconcile_and_are_nonidentifying (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_pinned_real_event_time_findings_reconcile_and_are_nonidentifying) ... ok
+test_quote_changes_use_previous_post_event_snapshot_not_current_pre (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_quote_changes_use_previous_post_event_snapshot_not_current_pre) ... ok
+test_same_timestamp_groups_keep_event_conservation_and_do_not_infer_owners (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_same_timestamp_groups_keep_event_conservation_and_do_not_infer_owners) ... ok
+test_size_and_quote_change_independent (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_size_and_quote_change_independent) ... ok
+test_strict_local_source_pinning_is_opt_in_and_never_provider_signed (test_lobster_event_time_features.RealL2EventTimeSyntheticTests.test_strict_local_source_pinning_is_opt_in_and_never_provider_signed) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.012s
+
+OK
+test_exact_same_timestamp_earlier_state_has_zero_duration (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_exact_same_timestamp_earlier_state_has_zero_duration) ... ok
+test_failure_on_nonfinite_negative_or_out_of_order_times_and_sizes (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_failure_on_nonfinite_negative_or_out_of_order_times_and_sizes) ... ok
+test_first_last_events_are_censored_not_extended_to_session_boundaries (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_first_last_events_are_censored_not_extended_to_session_boundaries) ... ok
+test_missing_and_locked_book_quote_time_is_separately_counted (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_missing_and_locked_book_quote_time_is_separately_counted) ... ok
+test_nonzero_stale_hold_exposure_reported_not_silently_discarded (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_nonzero_stale_hold_exposure_reported_not_silently_discarded) ... ok
+test_post_event_hold_integrated_into_source_decoder_and_not_invented (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_post_event_hold_integrated_into_source_decoder_and_not_invented) ... ok
+test_same_event_weighted_spreads_can_have_opposite_duration_means (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_same_event_weighted_spreads_can_have_opposite_duration_means) ... ok
+test_timestamp_sequence_cannot_overflow_SIX_AND_HALF_HOURS (test_l2_duration_weighting.ClockTimeWeightedBBOTests.test_timestamp_sequence_cannot_overflow_SIX_AND_HALF_HOURS) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.003s
+
+OK
+test_altering_market_visible_order_reference_changes_public_fingerprint (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_altering_market_visible_order_reference_changes_public_fingerprint) ... ok
+test_constructive_result_contains_only_aggregates_and_limits (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_constructive_result_contains_only_aggregates_and_limits) ... ok
+test_oracle_copy_prevents_later_mutation_of_input_mapping (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_oracle_copy_prevents_later_mutation_of_input_mapping) ... ok
+test_same_exact_market_view_can_have_one_or_three_private_owners (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_same_exact_market_view_can_have_one_or_three_private_owners) ... ok
+test_source_visible_contract_has_no_actor_and_cannot_accept_oracle_key (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_source_visible_contract_has_no_actor_and_cannot_accept_oracle_key) ... ok
+test_strict_ordered_timestamp_and_ten_level_ladder_validation (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_strict_ordered_timestamp_and_ten_level_ladder_validation) ... ok
+test_world_must_assign_exactly_each_public_order_reference (test_public_l2_ownership_nonidentifiability.PublicL2OwnerIdentifiabilityCounterexample.test_world_must_assign_exactly_each_public_order_reference) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.010s
+
+OK
+test_duplicate_reordered_or_partial_source_ids_cannot_pass (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_duplicate_reordered_or_partial_source_ids_cannot_pass) ... ok
+test_known_range_extra_ids_never_claim_more_than_full_coverage (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_known_range_extra_ids_never_claim_more_than_full_coverage) ... ok
+test_missing_or_desynchronised_book_cannot_be_scored_as_complete (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_missing_or_desynchronised_book_cannot_be_scored_as_complete) ... ok
+test_missing_sequence_abstains_with_explicit_known_denominator (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_missing_sequence_abstains_with_explicit_known_denominator) ... ok
+test_no_synthetic_truth_licence_or_unbounded_results (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_no_synthetic_truth_licence_or_unbounded_results) ... ok
+test_only_synthetic_oracle_boundary_can_pass_contiguous_coverage (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_only_synthetic_oracle_boundary_can_pass_contiguous_coverage) ... ok
+test_quote_staleness_without_a_sequence_gap_still_causes_abstention (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_quote_staleness_without_a_sequence_gap_still_causes_abstention) ... ok
+test_real_like_public_stream_without_independent_provenance_stays_unknown (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_real_like_public_stream_without_independent_provenance_stays_unknown) ... ok
+test_timestamp_reversal_with_ascending_source_sequence_fails (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_timestamp_reversal_with_ascending_source_sequence_fails) ... ok
+test_total_coverage_cannot_be_deduced_from_vendor_order_reference_count (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_total_coverage_cannot_be_deduced_from_vendor_order_reference_count) ... ok
+test_zero_timestamp_gap_not_confused_with_missing_sequence (test_public_l2_feed_coverage_gate.L2CoverageAbstentionTests.test_zero_timestamp_gap_not_confused_with_missing_sequence) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.001s
+
+OK
+test_all_sources_are_summaries_and_all_suites_run_without_network (test_offline_research_reproducer.OfflineScienceReproducerTests.test_all_sources_are_summaries_and_all_suites_run_without_network) ... ok
+test_failure_zero_tests_missing_final_ok_and_nonzero_status_abort (test_offline_research_reproducer.OfflineScienceReproducerTests.test_failure_zero_tests_missing_final_ok_and_nonzero_status_abort) ... ok
+test_missing_test_suites_and_fixtures_fail_closed (test_offline_research_reproducer.OfflineScienceReproducerTests.test_missing_test_suites_and_fixtures_fail_closed) ... ok
+test_offline_reproducer_does_not_run_any_original_source_commands (test_offline_research_reproducer.OfflineScienceReproducerTests.test_offline_reproducer_does_not_run_any_original_source_commands) ... ok
+test_only_registered_test_filename_accepted (test_offline_research_reproducer.OfflineScienceReproducerTests.test_only_registered_test_filename_accepted) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.021s
+
+OK
+test_fixed_protocol_and_ledger_seeds (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_fixed_protocol_and_ledger_seeds) ... ok
+test_frozen_grid_includes_boundary_and_excludes_just_beyond_tolerance (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_frozen_grid_includes_boundary_and_excludes_just_beyond_tolerance) ... ok
+test_frozen_null_feature_is_not_a_physical_owner_classifier (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_frozen_null_feature_is_not_a_physical_owner_classifier) ... ok
+test_hard_negative_and_target_positive_are_identical_public_streams (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_hard_negative_and_target_positive_are_identical_public_streams) ... ok
+test_independent_background_and_periodic_noise_negative_cases_not_hidden (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_independent_background_and_periodic_noise_negative_cases_not_hidden) ... ok
+test_private_labels_and_wrong_timestamps_fail_public_only_schema (test_toy_public_execution_rhythm.PrecommittedToyRhythmTests.test_private_labels_and_wrong_timestamps_fail_public_only_schema) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.011s
+
+OK
+test_exact_new_sources_book_scope_and_grid_precommitted_before_running (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_exact_new_sources_book_scope_and_grid_precommitted_before_running) ... ok
+test_frozen_plan_rejects_uncommitted_new_simulator_inputs (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_frozen_plan_rejects_uncommitted_new_simulator_inputs) ... ok
+test_frozen_synthetic_outputs_reconcile_false_positive_and_negative (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_frozen_synthetic_outputs_reconcile_false_positive_and_negative) ... ok
+test_market_event_public_order_and_source_labels_fail_closed (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_market_event_public_order_and_source_labels_fail_closed) ... ok
+test_missing_or_extra_source_run_and_private_leak_rejected (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_missing_or_extra_source_run_and_private_leak_rejected) ... ok
+test_precise_grid_edge_and_source_public_only_schema (test_abides_fixed_clock_transfer.FrozenGenuineABIDESFixedGridTests.test_precise_grid_edge_and_source_public_only_schema) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.034s
+
+OK
+test_actual_twelve_case_completeness_validator_preserves_all_controls (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_actual_twelve_case_completeness_validator_preserves_all_controls) ... ok
+test_exact_fixed_grids_have_no_best_phase_optimization (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_exact_fixed_grids_have_no_best_phase_optimization) ... ok
+test_frozen_config_matches_original_12_case_protocol (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_frozen_config_matches_original_12_case_protocol) ... ok
+test_lagged_book_30_60_uses_previous_completed_bin_and_abstention (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_lagged_book_30_60_uses_previous_completed_bin_and_abstention) ... ok
+test_missing_negative_or_oracle_leaks_fail_closed (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_missing_negative_or_oracle_leaks_fail_closed) ... ok
+test_predeclared_tolerance_edges_and_rejected_private_source (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_predeclared_tolerance_edges_and_rejected_private_source) ... ok
+test_reject_protocol_drift_before_engine_simulation (test_abides_multiscale_public_l2.PublicMultiscaleSourceContract.test_reject_protocol_drift_before_engine_simulation) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.011s
+
+OK
+test_abstention_priority_public_prints_hits_and_l2_quality (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_abstention_priority_public_prints_hits_and_l2_quality) ... ok
+test_all_original_sixteen_source_results_and_false_alarm_integrity (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_all_original_sixteen_source_results_and_false_alarm_integrity) ... ok
+test_all_sixteen_cases_keep_hard_false_alarms_and_misses (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_all_sixteen_cases_keep_hard_false_alarms_and_misses) ... ok
+test_frozen_study_and_canonical_new_seed_registry (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_frozen_study_and_canonical_new_seed_registry) ... ok
+test_missing_duplicates_and_fabricated_outcomes_fail (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_missing_duplicates_and_fabricated_outcomes_fail) ... ok
+test_posthoc_threshold_rewrite_detected_in_frozen_plan (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_posthoc_threshold_rewrite_detected_in_frozen_plan) ... ok
+test_ratio_exact_frozen_rule_and_source_only_fields (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_ratio_exact_frozen_rule_and_source_only_fields) ... ok
+test_strict_public_only_schema_rejects_private_or_invalid_coverage (test_abides_background_ratio_holdout.FrozenABIDESBackgroundRatioStudyTests.test_strict_public_only_schema_rejects_private_or_invalid_coverage) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.015s
+
+OK
+test_full_synthetic_sixteen_reconciliation_retains_hard_negative (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_full_synthetic_sixteen_reconciliation_retains_hard_negative) ... ok
+test_genuine_abides_absolute_nanoseconds_are_split_by_local_session (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_genuine_abides_absolute_nanoseconds_are_split_by_local_session) ... ok
+test_invalid_source_time_and_private_type_rejected (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_invalid_source_time_and_private_type_rejected) ... ok
+test_missing_or_fabricated_cases_cannot_pass_reconciliation (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_missing_or_fabricated_cases_cannot_pass_reconciliation) ... ok
+test_precommit_is_explicitly_postprior_and_source_seeds_are_reserved (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_precommit_is_explicitly_postprior_and_source_seeds_are_reserved) ... ok
+test_protocol_drift_rejected_before_new_independent_engine_samples (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_protocol_drift_rejected_before_new_independent_engine_samples) ... ok
+test_public_periodic_injection_stably_raises_both_ratios_without_oracle (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_public_periodic_injection_stably_raises_both_ratios_without_oracle) ... ok
+test_second_half_empty_abstains_not_a_negative_class (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_second_half_empty_abstains_not_a_negative_class) ... ok
+test_timestamp_exact_split_boundary_enters_only_second_half (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_timestamp_exact_split_boundary_enters_only_second_half) ... ok
+test_two_half_clocks_remain_public_and_no_prepost_L2_lookahead (test_abides_split_half_momentum_holdout.FrozenSplitHalfPublicNegatives.test_two_half_clocks_remain_public_and_no_prepost_L2_lookahead) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.055s
+
+OK
+test_all_fixed_shift_boundaries_and_denominator_abstention (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_all_fixed_shift_boundaries_and_denominator_abstention) ... ok
+test_frozen_protocol_drift_is_detected_before_counterexample (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_frozen_protocol_drift_is_detected_before_counterexample) ... ok
+test_original_compact_aggregate_preserves_every_predeclared_shift (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_original_compact_aggregate_preserves_every_predeclared_shift) ... ok
+test_protocol_original_constraints_frozen_before_synthetic_counterexample (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_protocol_original_constraints_frozen_before_synthetic_counterexample) ... ok
+test_raw_public_input_cannot_accept_an_oracle_or_extra_field (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_raw_public_input_cannot_accept_an_oracle_or_extra_field) ... ok
+test_same_observed_session_with_absolute_day_shift_has_same_counts (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_same_observed_session_with_absolute_day_shift_has_same_counts) ... ok
+test_saved_original_source_free_aggregate_preserves_every_declared_shift (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_saved_original_source_free_aggregate_preserves_every_declared_shift) ... ok
+test_single_print_no_false_alarm_split_one_event_many_fills_false_alarm (test_public_timing_phase_tied_fills.FixedPhaseSplitFillNegatives.test_single_print_no_false_alarm_split_one_event_many_fills_false_alarm) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.005s
+
+OK
+test_exact_source_free_public_tape_counts_and_group_invariance (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_exact_source_free_public_tape_counts_and_group_invariance) ... ok
+test_modified_frozen_protocol_is_rejected_not_optimized (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_modified_frozen_protocol_is_rejected_not_optimized) ... ok
+test_no_raw_timestamp_or_agent_owner_id_emitted (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_no_raw_timestamp_or_agent_owner_id_emitted) ... ok
+test_one_hundred_prints_at_45_only_timestamp_produce_false_alarm (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_one_hundred_prints_at_45_only_timestamp_produce_false_alarm) ... ok
+test_original_frozen_all_thirteen_placements_and_only_toy_scope (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_original_frozen_all_thirteen_placements_and_only_toy_scope) ... ok
+test_original_source_free_ci_aggregate_is_frozen_and_nonidentifying (test_public_cluster_conditional_toy_null.ClusterConditionalNullAdversarialTests.test_original_source_free_ci_aggregate_is_frozen_and_nonidentifying) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.009s
+
+OK
+test_invalid_owner_fields_out_of_order_or_data_mismatch_fail (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_invalid_owner_fields_out_of_order_or_data_mismatch_fail) ... ok
+test_missing_case_or_false_owner_claim_fail_closed (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_missing_case_or_false_owner_claim_fail_closed) ... ok
+test_modifying_original_source_precommit_is_rejected (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_modifying_original_source_precommit_is_rejected) ... ok
+test_original_abides_day_timestamp_translation_does_not_shift_grid (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_original_abides_day_timestamp_translation_does_not_shift_grid) ... ok
+test_original_frozen_protocol_and_new_local_seed_reservation (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_original_frozen_protocol_and_new_local_seed_reservation) ... ok
+test_public_tiny_source_has_no_private_owner_and_abstains (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_public_tiny_source_has_no_private_owner_and_abstains) ... ok
+test_same_timestamp_cluster_diagnostic_changes_denominator (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_same_timestamp_cluster_diagnostic_changes_denominator) ... ok
+test_validate_all_cohorts_can_retain_negative_and_positive_abstentions (test_abides_clustered_grid_holdout.OriginalABIDESClusterStudyOfflineNegatives.test_validate_all_cohorts_can_retain_negative_and_positive_abstentions) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.008s
+
+OK
+test_all_five_exact_binomial_95_intervals_four_source_trials (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_all_five_exact_binomial_95_intervals_four_source_trials) ... ok
+test_clopper_pearson_rejects_wrong_sample_unit_or_invented_precision (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_clopper_pearson_rejects_wrong_sample_unit_or_invented_precision) ... ok
+test_forged_source_counts_missing_seed_or_change_outcome_fail (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_forged_source_counts_missing_seed_or_change_outcome_fail) ... ok
+test_frozen_retrospective_not_new_blind_data_or_real_precision (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_frozen_retrospective_not_new_blind_data_or_real_precision) ... ok
+test_original_fixture_all_16_and_every_cohort_conserved (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_original_fixture_all_16_and_every_cohort_conserved) ... ok
+test_original_frozen_uncertainty_protocol_cannot_be_rewritten (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_original_frozen_uncertainty_protocol_cannot_be_rewritten) ... ok
+test_paired_source_weak_power_and_real_market_caveats (test_abides_matched_smalln_audit.ExactSmallSampleSyntheticSourceTests.test_paired_source_weak_power_and_real_market_caveats) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.013s
+
+OK
+test_all_160_cases_reconcile_and_keep_synthetic_negative_outcomes (test_abides_grid_replication_160.Frozen160SourceTests.test_all_160_cases_reconcile_and_keep_synthetic_negative_outcomes) ... ok
+test_coverage_abstention_not_zero_denominator_fabrication (test_abides_grid_replication_160.Frozen160SourceTests.test_coverage_abstention_not_zero_denominator_fabrication) ... ok
+test_generated_private_simulator_agent_ids_not_in_future_public_logs (test_abides_grid_replication_160.Frozen160SourceTests.test_generated_private_simulator_agent_ids_not_in_future_public_logs) ... ok
+test_injected_target_zero_source_executions_are_retained_not_selected_away (test_abides_grid_replication_160.Frozen160SourceTests.test_injected_target_zero_source_executions_are_retained_not_selected_away) ... ok
+test_missing_duplicates_wrong_inference_or_oracle_leak_fail_closed (test_abides_grid_replication_160.Frozen160SourceTests.test_missing_duplicates_wrong_inference_or_oracle_leak_fail_closed) ... ok
+test_original_precommit_local_seeds_and_engine_provenance (test_abides_grid_replication_160.Frozen160SourceTests.test_original_precommit_local_seeds_and_engine_provenance) ... ok
+test_original_source_precommit_rejects_posthoc_edit (test_abides_grid_replication_160.Frozen160SourceTests.test_original_source_precommit_rejects_posthoc_edit) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.028s
+
+OK
+test_all_52_negative_and_positive_views_retained_not_new_holdout (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_all_52_negative_and_positive_views_retained_not_new_holdout) ... ok
+test_frozen_source_plan_cannot_be_rewritten_after_evaluation (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_frozen_source_plan_cannot_be_rewritten_after_evaluation) ... ok
+test_missing_lagged_l2_or_uncertified_or_coarse_precision_abstains (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_missing_lagged_l2_or_uncertified_or_coarse_precision_abstains) ... ok
+test_nested_rounding_conserves_prints_lots_and_public_order (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_nested_rounding_conserves_prints_lots_and_public_order) ... ok
+test_no_target_split_fill_is_false_alarm_for_naive_not_timestamp_group (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_no_target_split_fill_is_false_alarm_for_naive_not_timestamp_group) ... ok
+test_preregistration_before_source_free_cases (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_preregistration_before_source_free_cases) ... ok
+test_private_source_attributes_and_wrong_clock_assumptions_fail_closed (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_private_source_attributes_and_wrong_clock_assumptions_fail_closed) ... ok
+test_strong_negative_and_injected_sparse_pattern_are_reported_not_optimized (test_public_time_precision_coverage_null.FrozenPublicTimePrecisionCoverageControls.test_strong_negative_and_injected_sparse_pattern_are_reported_not_optimized) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.051s
+
+OK
+test_all_four_cases_all_frozen_periods_not_cherry_picked (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_all_four_cases_all_frozen_periods_not_cherry_picked) ... ok
+test_frozen_protocol_seven_periods_two_shifts (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_frozen_protocol_seven_periods_two_shifts) ... ok
+test_one_hundred_split_fills_create_false_clock_concentration (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_one_hundred_split_fills_create_false_clock_concentration) ... ok
+test_phase_shift_erases_anchored_hits_but_not_unrelated_interarrival (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_phase_shift_erases_anchored_hits_but_not_unrelated_interarrival) ... ok
+test_refuse_protocol_edits_after_frozen_design (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_refuse_protocol_edits_after_frozen_design) ... ok
+test_reject_private_type_unsorted_and_bogus_phase (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_reject_private_type_unsorted_and_bogus_phase) ... ok
+test_saved_four_by_seven_original_negative_aggregates_match_source_code (test_public_interarrival_period_scan_negative.PrecommittedPeriodScanNegatives.test_saved_four_by_seven_original_negative_aggregates_match_source_code) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.009s
+
+OK
+test_all_four_original_cohorts_negative_errors_and_misses (test_abides_160_original_audit.Original160SourceUncertaintyAudit.test_all_four_original_cohorts_negative_errors_and_misses) ... ok
+test_exact_nominal_clopper_pearson_frozen_40_trial_integer_cases (test_abides_160_original_audit.Original160SourceUncertaintyAudit.test_exact_nominal_clopper_pearson_frozen_40_trial_integer_cases) ... ok
+test_missing_or_swapped_source_bytes_cannot_claim_reconciliation (test_abides_160_original_audit.Original160SourceUncertaintyAudit.test_missing_or_swapped_source_bytes_cannot_claim_reconciliation) ... ok
+test_no_posthoc_source_cases_or_decisions_can_be_hidden (test_abides_160_original_audit.Original160SourceUncertaintyAudit.test_no_posthoc_source_cases_or_decisions_can_be_hidden) ... ok
+test_posthoc_source_provenance_unchanged_and_not_real_market (test_abides_160_original_audit.Original160SourceUncertaintyAudit.test_posthoc_source_provenance_unchanged_and_not_real_market) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.022s
+
+OK
+test_one_second_phase_shift_breaks_exact_20s_45s_intersections (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_one_second_phase_shift_breaks_exact_20s_45s_intersections) ... ok
+test_original_source_fixture_records_all_12_cases_and_no_owners (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_original_source_fixture_records_all_12_cases_and_no_owners) ... ok
+test_preregistered_source_observation_remains_negative_control (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_preregistered_source_observation_remains_negative_control) ... ok
+test_source_free_bounds_reject_invalid_integer_or_large_input (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_source_free_bounds_reject_invalid_integer_or_large_input) ... ok
+test_tolerance_is_inclusive_but_does_not_modify_source_identity (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_tolerance_is_inclusive_but_does_not_modify_source_identity) ... ok
+test_twenty_second_background_exactly_aliases_fortyfive_second_grid (test_public_clock_aliasing_negative.PublicLatticeAliasingNegatives.test_twenty_second_background_exactly_aliases_fortyfive_second_grid) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK
+test_actual_checked_in_project_has_resume_evidence_and_next_action (test_autonomy_checkpoint.AutonomyContractTests.test_actual_checked_in_project_has_resume_evidence_and_next_action) ... ok
+test_duplicate_checkpoint_fields_must_fail (test_autonomy_checkpoint.AutonomyContractTests.test_duplicate_checkpoint_fields_must_fail) ... ok
+test_guardrails_cannot_be_silently_removed (test_autonomy_checkpoint.AutonomyContractTests.test_guardrails_cannot_be_silently_removed) ... ok
+test_must_have_actionable_stage_and_real_more_to_do (test_autonomy_checkpoint.AutonomyContractTests.test_must_have_actionable_stage_and_real_more_to_do) ... ok
+test_no_fabricated_evidence_or_unexplained_blocker (test_autonomy_checkpoint.AutonomyContractTests.test_no_fabricated_evidence_or_unexplained_blocker) ... ok
+test_project_identity_and_sha_must_match (test_autonomy_checkpoint.AutonomyContractTests.test_project_identity_and_sha_must_match) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.005s
+
+OK
+test_agent_must_read_and_update_living_master_plan (test_master_research_plan.LivingResearchPlanContract.test_agent_must_read_and_update_living_master_plan) ... ok
+test_evidence_not_reported_as_true_physical_owner_detection (test_master_research_plan.LivingResearchPlanContract.test_evidence_not_reported_as_true_physical_owner_detection) ... ok
+test_governed_adaptation_and_reality_gates_are_preserved (test_master_research_plan.LivingResearchPlanContract.test_governed_adaptation_and_reality_gates_are_preserved) ... ok
+test_stage_checkpoint_is_grounded_in_live_plan_not_stale_readme (test_master_research_plan.LivingResearchPlanContract.test_stage_checkpoint_is_grounded_in_live_plan_not_stale_readme) ... ok
+test_verified_research_and_hard_negative_are_not_erased (test_master_research_plan.LivingResearchPlanContract.test_verified_research_and_hard_negative_are_not_erased) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.013s
+
+OK
+test_book_changes_do_not_change_print_only_hash (test_public_tape_fingerprint.FingerprintTests.test_book_changes_do_not_change_print_only_hash) ... ok
+test_phase_normalization_is_identical (test_public_tape_fingerprint.FingerprintTests.test_phase_normalization_is_identical) ... ok
+test_rejects_noninteger_source_and_nonpublic_sides (test_public_tape_fingerprint.FingerprintTests.test_rejects_noninteger_source_and_nonpublic_sides) ... ok
+test_tamper_book_payload_order_or_time_is_detected (test_public_tape_fingerprint.FingerprintTests.test_tamper_book_payload_order_or_time_is_detected) ... ok
+test_trades_tamper_is_detected (test_public_tape_fingerprint.FingerprintTests.test_trades_tamper_is_detected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK
+test_counteracting_deltas_in_two_seeds_are_not_a_small_effect (test_abides_l2_phase_fragility.FragilityTests.test_counteracting_deltas_in_two_seeds_are_not_a_small_effect) ... ok
+test_missing_and_zero_coefficient_never_count_as_stable (test_abides_l2_phase_fragility.FragilityTests.test_missing_and_zero_coefficient_never_count_as_stable) ... ok
+test_real_original_scalar_fixture_exposes_one_sign_flip_and_drift (test_abides_l2_phase_fragility.FragilityTests.test_real_original_scalar_fixture_exposes_one_sign_flip_and_drift) ... ok
+test_stable_sign_still_never_licenses_owner_or_live_signal (test_abides_l2_phase_fragility.FragilityTests.test_stable_sign_still_never_licenses_owner_or_live_signal) ... ok
+test_strict_sign_reversal_is_per_original_simulation (test_abides_l2_phase_fragility.FragilityTests.test_strict_sign_reversal_is_per_original_simulation) ... ok
+test_wrong_missing_frozen_matrix_is_rejected (test_abides_l2_phase_fragility.FragilityTests.test_wrong_missing_frozen_matrix_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.002s
+
+OK
+test_aggregate_counts_four_runs_not_twelve_independent_samples (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_aggregate_counts_four_runs_not_twelve_independent_samples) ... ok
+test_exact_precommitted_synthetic_design_is_not_blind (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_exact_precommitted_synthetic_design_is_not_blind) ... ok
+test_illegal_scenarios_frozen_before_simulator_import (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_illegal_scenarios_frozen_before_simulator_import) ... ok
+test_invalid_numeric_rho_and_inconsistent_counts_fail_closed (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_invalid_numeric_rho_and_inconsistent_counts_fail_closed) ... ok
+test_missing_duplicates_and_tape_digest_drift_are_rejected (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_missing_duplicates_and_tape_digest_drift_are_rejected) ... ok
+test_no_private_or_unrecognized_fields_in_aggregate_artifact (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_no_private_or_unrecognized_fields_in_aggregate_artifact) ... ok
+test_original_genuine_matching_aggregate_fixture_matches_plan (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_original_genuine_matching_aggregate_fixture_matches_plan) ... ok
+test_private_truth_counts_must_be_reconciled_and_not_in_features (test_abides_l2_twap_phase_contrast.FrozenControlledContrast.test_private_truth_counts_must_be_reconciled_and_not_in_features) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.003s
+
+OK
+test_bad_source_matrix_and_forged_attribution_fail_closed (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_bad_source_matrix_and_forged_attribution_fail_closed) ... ok
+test_equal_rho_counts_as_no_strict_range_separation (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_equal_rho_counts_as_no_strict_range_separation) ... ok
+test_offline_cli_accepts_only_frozen_source_and_never_overwrites (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_offline_cli_accepts_only_frozen_source_and_never_overwrites) ... ok
+test_original_full_aggregate_json_compatibility_and_cohort_tampering (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_original_full_aggregate_json_compatibility_and_cohort_tampering) ... ok
+test_original_genuine_four_run_result_has_phase_choice_trap (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_original_genuine_four_run_result_has_phase_choice_trap) ... ok
+test_paired_seed_changes_are_descriptive_not_causal (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_paired_seed_changes_are_descriptive_not_causal) ... ok
+test_public_activity_differences_warn_about_endogenous_market_response (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_public_activity_differences_warn_about_endogenous_market_response) ... ok
+test_undefined_phase_abstains_without_inventing_zero (test_abides_l2_twap_separability.PhaseChoiceTrapTests.test_undefined_phase_abstains_without_inventing_zero) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.006s
+
+OK
+test_cluster_multiplicity_per_cell (test_public_conditional_timing_null.ConditionalTimingTests.test_cluster_multiplicity_per_cell) ... ok
+test_cluster_sample_rejects_invalid_inputs (test_public_conditional_timing_null.ConditionalTimingTests.test_cluster_sample_rejects_invalid_inputs) ... ok
+test_no_actor_attribution_from_public_tape (test_public_conditional_timing_null.ConditionalTimingTests.test_no_actor_attribution_from_public_tape) ... ok
+test_occupancy_and_split_fills (test_public_conditional_timing_null.ConditionalTimingTests.test_occupancy_and_split_fills) ... ok
+test_periodic_background_not_identification (test_public_conditional_timing_null.ConditionalTimingTests.test_periodic_background_not_identification) ... ok
+test_randomization_changes_intervals (test_public_conditional_timing_null.ConditionalTimingTests.test_randomization_changes_intervals) ... ok
+test_reject_invalid_inputs (test_public_conditional_timing_null.ConditionalTimingTests.test_reject_invalid_inputs) ... ok
+test_reproducible_replicates (test_public_conditional_timing_null.ConditionalTimingTests.test_reproducible_replicates) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.021s
+
+OK
+test_constructed_burst_rejects_uniform_exchangeability (test_public_burst_null_falsification.BurstNullFalsificationTests.test_constructed_burst_rejects_uniform_exchangeability) ... ok
+test_invalid_inputs_fail_closed (test_public_burst_null_falsification.BurstNullFalsificationTests.test_invalid_inputs_fail_closed) ... ok
+test_offset_is_not_an_independent_market_null (test_public_burst_null_falsification.BurstNullFalsificationTests.test_offset_is_not_an_independent_market_null) ... ok
+test_offsets_preserve_cluster_sizes_and_short_gaps (test_public_burst_null_falsification.BurstNullFalsificationTests.test_offsets_preserve_cluster_sizes_and_short_gaps) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.012s
+
+OK
+test_burst_negative_not_calibrated (test_public_intensity_conditioned_null.TestIntensityNull.test_burst_negative_not_calibrated) ... ok
+test_empty_and_boundary (test_public_intensity_conditioned_null.TestIntensityNull.test_empty_and_boundary) ... ok
+test_rejects_bad_inputs (test_public_intensity_conditioned_null.TestIntensityNull.test_rejects_bad_inputs) ... ok
+test_reproducible (test_public_intensity_conditioned_null.TestIntensityNull.test_reproducible) ... ok
+test_subcell_and_cluster_invariants (test_public_intensity_conditioned_null.TestIntensityNull.test_subcell_and_cluster_invariants) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.012s
+
+OK
+test_all_periods_reported (test_public_period_scan.PublicPeriodScanTests.test_all_periods_reported) ... ok
+test_invalid_input (test_public_period_scan.PublicPeriodScanTests.test_invalid_input) ... ok
+test_minute_occupancy_counts_clusters (test_public_period_scan.PublicPeriodScanTests.test_minute_occupancy_counts_clusters) ... ok
+test_no_gap_abstention (test_public_period_scan.PublicPeriodScanTests.test_no_gap_abstention) ... ok
+test_split_fills_do_not_change_timing (test_public_period_scan.PublicPeriodScanTests.test_split_fills_do_not_change_timing) ... ok
+test_tolerance_boundary (test_public_period_scan.PublicPeriodScanTests.test_tolerance_boundary) ... ok
+test_unrelated_fixed_cadence_is_not_owner_truth (test_public_period_scan.PublicPeriodScanTests.test_unrelated_fixed_cadence_is_not_owner_truth) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK
+test_missing_latest_prior_coverage_abstains (test_public_period_l2_gate.PriorL2GateTests.test_missing_latest_prior_coverage_abstains) ... ok
+test_no_gaps_abstains (test_public_period_l2_gate.PriorL2GateTests.test_no_gaps_abstains) ... ok
+test_precision_overlap_abstains (test_public_period_l2_gate.PriorL2GateTests.test_precision_overlap_abstains) ... ok
+test_prior_only_passes (test_public_period_l2_gate.PriorL2GateTests.test_prior_only_passes) ... ok
+test_same_time_and_future_abstain (test_public_period_l2_gate.PriorL2GateTests.test_same_time_and_future_abstain) ... ok
+test_split_fills_do_not_change_eligibility (test_public_period_l2_gate.PriorL2GateTests.test_split_fills_do_not_change_eligibility) ... ok
+test_stale_prior_abstains (test_public_period_l2_gate.PriorL2GateTests.test_stale_prior_abstains) ... ok
+test_unknown_precision_and_private_field_rejected (test_public_period_l2_gate.PriorL2GateTests.test_unknown_precision_and_private_field_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+OK
+test_all_controls_and_replicates_reported (test_public_abc_constructed_controls.TestConstructedControlPanel.test_all_controls_and_replicates_reported) ... ok
+test_bursts_are_not_interpreted_as_robot_ownership (test_public_abc_constructed_controls.TestConstructedControlPanel.test_bursts_are_not_interpreted_as_robot_ownership) ... ok
+test_reproducible_and_preserves_public_cluster_counts (test_public_abc_constructed_controls.TestConstructedControlPanel.test_reproducible_and_preserves_public_cluster_counts) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.833s
+
+OK
+test_all_frozen_scenarios_and_models (test_public_abc_report.TestPublicABCReport.test_all_frozen_scenarios_and_models) ... ok
+test_deterministic_report (test_public_abc_report.TestPublicABCReport.test_deterministic_report) ... ok
+test_negative_outcomes_are_not_rebranded_as_significance (test_public_abc_report.TestPublicABCReport.test_negative_outcomes_are_not_rebranded_as_significance) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.623s
+
+OK
+test_abc_behavior_all_frozen_replicates (test_public_intensity_equivalence_class.TestIntensityEquivalenceClass.test_abc_behavior_all_frozen_replicates) ... ok
+test_coarse_precision_erases_within_subcell_burst_structure (test_public_intensity_equivalence_class.TestIntensityEquivalenceClass.test_coarse_precision_erases_within_subcell_burst_structure) ... ok
+test_frozen_pair_has_same_subcell_occupancy_but_different_gaps (test_public_intensity_equivalence_class.TestIntensityEquivalenceClass.test_frozen_pair_has_same_subcell_occupancy_but_different_gaps) ... ok
+test_matching_split_fills_preserved_without_owner_interpretation (test_public_intensity_equivalence_class.TestIntensityEquivalenceClass.test_matching_split_fills_preserved_without_owner_interpretation) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.016s
+
+OK
+test_conflicting_covered_ties_abstain_irrespective_of_input_order (test_public_period_l2_ambiguity.PriorL2AmbiguityTests.test_conflicting_covered_ties_abstain_irrespective_of_input_order) ... ok
+test_identical_duplicate_snapshots_and_future_do_not_change_eligibility (test_public_period_l2_ambiguity.PriorL2AmbiguityTests.test_identical_duplicate_snapshots_and_future_do_not_change_eligibility) ... ok
+test_newer_precision_overlap_blocks_older_prior_fallback (test_public_period_l2_ambiguity.PriorL2AmbiguityTests.test_newer_precision_overlap_blocks_older_prior_fallback) ... ok
+test_uncovered_latest_and_private_field_fail_closed (test_public_period_l2_ambiguity.PriorL2AmbiguityTests.test_uncovered_latest_and_private_field_fail_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+test_coarse_unknown_invalid_precision_abstains_without_sample (test_public_intensity_quality_guard.TestIntensityQualityGate.test_coarse_unknown_invalid_precision_abstains_without_sample) ... ok
+test_missing_and_ambiguous_prior_l2_do_not_license_sampling (test_public_intensity_quality_guard.TestIntensityQualityGate.test_missing_and_ambiguous_prior_l2_do_not_license_sampling) ... ok
+test_one_ms_good_prior_observation_and_all_frozen_replicates (test_public_intensity_quality_guard.TestIntensityQualityGate.test_one_ms_good_prior_observation_and_all_frozen_replicates) ... ok
+test_single_timestamp_and_boolean_replicate_fail_closed (test_public_intensity_quality_guard.TestIntensityQualityGate.test_single_timestamp_and_boolean_replicate_fail_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.007s
+
+OK
+test_occupancy_and_tied_split_fills_all_64 (test_public_microburst_block_null.TestMicroburstBlockNull.test_occupancy_and_tied_split_fills_all_64) ... ok
+test_two_bursts_vary_between_block_gap_while_b_does_not (test_public_microburst_block_null.TestMicroburstBlockNull.test_two_bursts_vary_between_block_gap_while_b_does_not) ... ok
+test_unrelated_periodic_background_not_a_target_label (test_public_microburst_block_null.TestMicroburstBlockNull.test_unrelated_periodic_background_not_a_target_label) ... ok
+test_validation_and_empty_tape (test_public_microburst_block_null.TestMicroburstBlockNull.test_validation_and_empty_tape) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.011s
+
+OK
+test_45s_constructed_cadence_not_owner_truth (test_public_period_positive_harmonics_v2.PositiveHarmonicV2Tests.test_45s_constructed_cadence_not_owner_truth) ... ok
+test_short_gaps_v1_false_perfection_v2_all_zero (test_public_period_positive_harmonics_v2.PositiveHarmonicV2Tests.test_short_gaps_v1_false_perfection_v2_all_zero) ... ok
+test_split_fills_invariant_and_invalid_inputs_fail (test_public_period_positive_harmonics_v2.PositiveHarmonicV2Tests.test_split_fills_invariant_and_invalid_inputs_fail) ... ok
+test_tolerance_boundary_strict_and_positive_harmonic_only (test_public_period_positive_harmonics_v2.PositiveHarmonicV2Tests.test_tolerance_boundary_strict_and_positive_harmonic_only) ... ok
+test_unrelated_20s_periodic_actor_preserves_positive_harmonic_alias (test_public_period_positive_harmonics_v2.PositiveHarmonicV2Tests.test_unrelated_20s_periodic_actor_preserves_positive_harmonic_alias) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK
+test_D_gaps_and_determinism_not_fake_new_source (test_public_allperiod_abcd_report.AllPeriodABCDTests.test_D_gaps_and_determinism_not_fake_new_source) ... ok
+test_all_scenarios_periods_methods_and_64_replicates_without_best_only (test_public_allperiod_abcd_report.AllPeriodABCDTests.test_all_scenarios_periods_methods_and_64_replicates_without_best_only) ... ok
+test_non_target_periodic_and_momentum_are_not_owner_truth (test_public_allperiod_abcd_report.AllPeriodABCDTests.test_non_target_periodic_and_momentum_are_not_owner_truth) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 6.219s
+
+OK

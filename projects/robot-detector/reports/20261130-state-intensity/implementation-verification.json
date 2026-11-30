@@ -1,0 +1,25 @@
+{
+  "schema_version": "robot-detector-state-intensity-implementation-verification-v1",
+  "base_commit": "cfc7759ab41aeb2394774ec8a6b55b2056e688f3",
+  "source_fingerprint": "sha256:815344a318166fd3488c7b775a9ec52ac25c72ee16780bd67e80e65a686094d1",
+  "source_sha256": {
+    "tools/public_abides_state_intensity.py": "e3e84ce61c6d2aa3f39d9974dc1b753780b59997a71dfaa0aebaef7ae1554b0f",
+    "tools/public_abides_state_development.py": "b7aa3ddf5e9ea9dd0338eeed3ea4f71f9a14cd52ed34e1982cd9feaa7dc9d582",
+    "tests/test_public_abides_state_intensity.py": "da6c143061cadb9d2d23e5f11633eb777608ae4f55ca8c6e25320ee1555f17e3",
+    "tests/test_public_abides_state_development.py": "c7130e176d25789579e34fefeed01d30c19a92971292f3af9ebf7c9ac3bc5779",
+    "tests_research/test_research_seed_registry.py": "5f1f859929e9b820f86274a6eabaac5d89ccb123c175d31d50abcd8c07a5dbfa"
+  },
+  "python_tests_passed": 421,
+  "python_tests_failed": 0,
+  "new_state_model_and_runner_tests": 20,
+  "complete_source_free_provenance_workflow_exit_code": 0,
+  "source_study_model_fit_executed": false,
+  "known_prior_ci_failure": {
+    "runs": [
+      46465193917,
+      46465181622
+    ],
+    "cause": "Historical tests_research assertion expected exactly one replay; the ledger now records two. No source-data or source-constant failure.",
+    "repair": "Retain both known replay identities and explicit dependent seed-3301 parent; local full provenance workflow passes."
+  }
+}

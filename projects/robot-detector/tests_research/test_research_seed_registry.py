@@ -32,14 +32,20 @@ class ResearchSeedLedgerTests(unittest.TestCase):
         expected_checked=sum("source_file" in study
                              for study in self.registry["studies"])
         self.assertEqual(len(r["source_constant_checks"]), expected_checked)
-        self.assertEqual(r["non_independent_replay_groups"], 1)
+        self.assertGreaterEqual(r["non_independent_replay_groups"], 2)
+        replays = {x["study_id"]: x for x in self.registry["replays"]}
+        self.assertIn("lagged_l2_reanalysis_of_same_tape", replays)
+        capture_replay = replays["lossless_public_capture_replay_20261130"]
+        self.assertEqual(capture_replay["seeds"], [3301])
+        self.assertEqual(capture_replay["classification"], "non_independent_development_replay")
+        self.assertEqual(capture_replay["canonical_study_id"], "genuine_abides_public_grid_replicate_40seeds")
         self.assertFalse(r["globally_unused_seeds_verified"])
         self.assertFalse(r["blind_evaluation_reuse_allowed"])
         self.assertTrue(r["no_private_data_accessed"])
 
     def test_all_prior_development_and_toy_seeds_are_blocked_for_blind_claim(self):
         for seed in (41, 61, 71, 901, 1101, 1301, 1401, 1501,
-                     1701, 1801, 1901, 2101, 2401, 2601, 2701):
+                     1701, 1801, 1901, 2101, 2401, 2601, 2701, 3301):
             with self.subTest(seed=seed):
                 r = assess_proposed_seeds(self.registry, [seed])
                 self.assertTrue(r["known_spent_overlap"])

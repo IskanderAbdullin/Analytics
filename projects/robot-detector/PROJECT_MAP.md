@@ -2,6 +2,10 @@
 
 **Единственный проект:** `IskanderAbdullin/Analytics/projects/robot-detector/`. **Рабочая ветка:** `agent/robot-detector-l2-binphase-20261121`. Не создавать проект-дубль в `Info` или второй исследовательский checkpoint.
 
+## Current implementation route — 2026-11-30
+
+Start with the [consolidated research synthesis](docs/RESEARCH_SYNTHESIS_20261130.md), [actual public capture result](docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md), [lossless capture contract](docs/LOSSLESS_PUBLIC_CAPTURE.md) and [explicit-state intensity contract](docs/PUBLIC_STATE_INTENSITY.md). Full marked actual-engine capture is now available through a bounded dependent replay authorized by the current owner request. Every legacy spread-only input abstains on observed one-sided intervals; the next registered model preserves those intervals as known states. Earlier dated source-free NO-GO notes below remain historical evidence and scientific release restrictions; they do not mean that the new recorded engineering replay never happened. The canonical next action remains only in `research/autonomy_state.json`.
+
 | Когда нужен | Единственный актуальный источник |
 |---|---|
 | Цель / научный release gate | [GOAL.md](GOAL.md), [master issue #72](https://github.com/IskanderAbdullin/Analytics/issues/72) |

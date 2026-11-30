@@ -1,0 +1,95 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "04006f3f-4780-4760-a220-c3c10099baf4",
+    "occurred_at": "2026-11-30T16:50:10.336123+00:00",
+    "type": "development",
+    "title": "Train-only complete-time book-state intensity implementation",
+    "summary": "Added known-state intensity and registered source-contrast runner; 421 source-free tests passed, full local provenance workflow repaired and passed. No new source-model likelihood computed yet.",
+    "basis": "observed_by_agent",
+    "source_commit": "cfc7759ab41aeb2394774ec8a6b55b2056e688f3"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_state_intensity.py",
+      "action": "added",
+      "summary": "Train-only exact-ns point-process intensity with five explicit fresh book states and full-time compensator."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_abides_state_development.py",
+      "action": "added",
+      "summary": "Frozen four-case dependent contrast wrapper, replay exclusion and all-outcome retention; no engine calls."
+    },
+    {
+      "path": "projects/robot-detector/tests_research/test_research_seed_registry.py",
+      "action": "modified",
+      "summary": "Repair historical fixed-one-replay assertion while explicitly checking both known dependent replays."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-state-intensity-source-tests",
+      "title": "All Python source-free tests including twenty new model/runner controls",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:815344a318166fd3488c7b775a9ec52ac25c72ee16780bd67e80e65a686094d1",
+      "counts": {
+        "passed": 421,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-state-intensity/python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-state-intensity/implementation-verification.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-research-provenance-test-repair",
+      "title": "Existing research provenance tests with recorded replay subset",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests_research -p 'test_*.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:815344a318166fd3488c7b775a9ec52ac25c72ee16780bd67e80e65a686094d1",
+      "counts": {
+        "passed": 12,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-state-intensity/provenance-workflow-local.log"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-known-state-intensity-execution",
+      "title": "Apply the published fixed development protocol to saved checksummed captures",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No actual-source state-model fit or likelihood has been computed at this implementation checkpoint.",
+    "Source-free exact arithmetic checks are not independent source calibration."
+  ],
+  "notes": [
+    "Complete shell validation block from the existing provenance workflow was extracted and executed locally after the old fixed-count test failure; exit 0.",
+    "Known-state extension does not change old spread-only model or its four observed source abstentions."
+  ]
+}

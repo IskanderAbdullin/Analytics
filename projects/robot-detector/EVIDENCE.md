@@ -1,6 +1,14 @@
-# Evidence index — границы подтверждённого (2026-11-22)
+# Evidence index — границы подтверждённого (2026-11-30)
 
 Это **индекс**, а не копия исходных результатов. Канонические численные факты и неизменяемые протоколы — в [MASTER_RESEARCH_PLAN.md](docs/MASTER_RESEARCH_PLAN.md), `research/` и оригинальных GitHub Actions.
+
+## 2026-11-30 — actual full public capture and explicit-state development
+
+- [Actual capture report](docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md): four pinned-engine attempts on spent seed 3301, all public captures round-trip, identical Poisson repetition bytes, **zero new independent worlds**. All four legacy spread-only fixed windows abstain on observed one-sided book states. Full public-content hashes and all outcomes are in the [original aggregate](fixtures/abides_public_capture_replay_20261130.json), SHA-256 `aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510`.
+- Capture code `8717b1393737aa86ff6c2099dff10eca13c0ae9b`: 396 local Python tests, [exact source CI](https://github.com/IskanderAbdullin/Analytics/actions/runs/46464293480) and [exact provenance CI](https://github.com/IskanderAbdullin/Analytics/actions/runs/46464305609) succeeded. Baseline C# 134/0; older 27-suite offline reproducer 204/0. These are implementation checks, not market accuracy.
+- [New state-intensity contract](docs/PUBLIC_STATE_INTENSITY.md) represents fresh one-sided/empty states explicitly while retaining full elapsed time. [Development preregistration](research/abides_state_intensity_development_precommit_20261130.json), published in `cfc7759ab41aeb2394774ec8a6b55b2056e688f3`, precedes fitting. No new source likelihood result is claimed at this implementation checkpoint.
+
+## Earlier immutable research evidence
 
 - **160 genuine ABIDES source cases, seeds 3301–3340:** [source run #44944144915](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944144915), [один и тот же source replay #44944168231](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944168231), [аудит](docs/ABIDES_160_ORIGINAL_SOURCE_AUDIT_20261121.md). Poisson/momentum false positives сохраняются; сгруппированные timestamp ухудшили чувствительность. ДВА workflow на одном источнике — не два независимых эксперимента.
 - **Рынок без истинной owner-разметки:** 8 Binance spot архивов / 776 007 исполнений — [negative cross-market](docs/BCH_FOUR_DAY_OCCUPANCY_PANEL_20261121.md); LOBSTER AMZN 269 748 event/book rows — [формат](docs/LOBSTER_AMZN_PUBLIC_SAMPLE_FORMAT_AUDIT_20261121.md). Никакой физической owner идентификации.
