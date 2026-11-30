@@ -135,7 +135,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    configured:true,
    maintenanceHealthy,
    phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
-   dispatch:!maintenanceHealthy?"maintenance_blocked":!snapshot?"quota_observation_required":quota.activeLease?"quota_lease_busy":"ready",
+   dispatch:!maintenanceHealthy?"maintenance_blocked":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshot?"quota_observation_required":"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
