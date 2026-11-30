@@ -1,6 +1,6 @@
 import {OAuthProvider,OAuthError,authorizationErrorRedirect} from "@cloudflare/workers-oauth-provider";
 import core from "./worker.mjs";
-import {ready as cloudReady,maintainCloud} from "./cloud-archive.mjs";
+import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -78,7 +78,7 @@ const apiHandler={async fetch(req,env,ctx){
  if(props.expiresAt<Date.now()+60000){try{props=await refresh(env,props)}catch{return reply({error:"reauthorization_required"},401)}}
  await mark(env,ctx.props.diagnostic,"mcp_authenticated");
  const headers=new Headers(req.headers);headers.set("authorization","Bearer "+props.accessToken);
- return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId,cloudArchiveEnv:env});
+ return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId,cloudArchiveEnv:await prepareArchiveEnv(env)});
 }};
 const provider = new OAuthProvider({
  apiRoute:"/mcp",apiHandler,defaultHandler,authorizeEndpoint:"/authorize",tokenEndpoint:"/oauth/token",
@@ -98,4 +98,4 @@ const provider = new OAuthProvider({
  }
 });
 
-export default {fetch(req,env,ctx){return provider.fetch(req,env,ctx)},async scheduled(controller,env,ctx){await maintainCloud(controller,env)}};
+export default {fetch(req,env,ctx){return provider.fetch(req,env,ctx)},async scheduled(controller,env,ctx){await maintainCloud(controller,await prepareArchiveEnv(env))}};
