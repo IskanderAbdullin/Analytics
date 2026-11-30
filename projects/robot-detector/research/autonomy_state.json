@@ -164,6 +164,21 @@
       "status": "VERIFIED_SOURCE_REVIEW_AND_TICKETS_NOT_IMPLEMENTED",
       "evidence_url": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7289216833",
       "result": "Live HEAD 7ef91012c9137d2b4bac3ac53eaebdcd8133f414 still rejects complete zero-execution windows and drops declared capture-window bounds. Created child issues #103 and #104. No code changes/tests/source runs; exact source-free CI absent at HEAD."
+    },
+    {
+      "stage_id": "RD-WINDOWS-PORTABILITY",
+      "status": "IMPLEMENTED_WINDOWS_VERIFIED_LINUX_CI_PENDING",
+      "commits": [
+        "98e6881",
+        "a75b506",
+        "993986fe8da9fb444a3e120b749cfd0b8fd05ad7"
+      ],
+      "evidence": [
+        "https://github.com/IskanderAbdullin/Analytics/issues/105#issuecomment-7289755979",
+        "https://github.com/IskanderAbdullin/Analytics/issues/106#issuecomment-7289756751",
+        "https://github.com/IskanderAbdullin/Analytics/actions/runs/46497682962"
+      ],
+      "result": "Windows 11 / Python 3.13: 498/498 source-free tests passed; .NET CLI build 0 warnings/errors; .NET SelfTests 134/134 passed. Python 3.11/3.13 Actions run pending."
     }
   ],
   "current_stage": {
@@ -186,7 +201,12 @@
       "tests/test_public_abides_epoch_ns_clock.py",
       "tests/test_public_abides_m0_m1v4_ll.py",
       "https://github.com/IskanderAbdullin/Analytics/issues/103",
-      "https://github.com/IskanderAbdullin/Analytics/issues/104"
+      "https://github.com/IskanderAbdullin/Analytics/issues/104",
+      "https://github.com/IskanderAbdullin/Analytics/issues/105",
+      "https://github.com/IskanderAbdullin/Analytics/issues/106",
+      ".github/workflows/robot-detector-python-ci.yml",
+      "tools/file_lock.py",
+      "tests/test_file_lock.py"
     ],
     "deliverables": [
       "Typed capture interval binding from original source declaration through public screen, exposure and likelihood; extension/alteration must fail closed",
@@ -194,7 +214,9 @@
       "Default empty, missing, stale, incomplete or unknown inputs remain ABSTAIN",
       "Reconcile the two candidate contracts with the existing event-stream replay and coverage audit; preserve all earlier negative outcomes",
       "Focused adversarial tests, full source-free suite, exact commit CI and Lab Control record/validate on the resulting SHA",
-      "No new simulator seeds or source study reruns until integrity defects are repaired and independently assessed"
+      "No new simulator seeds or source study reruns until integrity defects are repaired and independently assessed",
+      "Cross-platform nonblocking runner locks for Windows and POSIX, preserving fail-closed concurrency semantics",
+      "Project-scoped LF checkout attributes so frozen source/protocol hashes remain byte-stable on Windows"
     ],
     "acceptance": [
       "Original capture-window extension counterexample is rejected for both start and end extension; valid contained windows remain bounded by exact captured interval",
@@ -202,12 +224,19 @@
       "Exact integer/rational exposure and zero-count likelihood match the predeclared toy arithmetic",
       "Existing nonempty outputs, abstentions, replay protection, no-lookahead and privacy controls remain unchanged",
       "Full focused and repository source-free tests pass on exact SHA; no historical CI is represented as current-HEAD verification",
-      "Independent scientific release gate remains open; no owner/FDR claims"
+      "Independent scientific release gate remains open; no owner/FDR claims",
+      "Windows 11 / Python 3.13 full source-free suite passes 498/498, including cross-process lock contention/release test",
+      ".NET CLI builds with zero warnings/errors and deterministic self-tests pass 134/134",
+      "GitHub Actions source-free suite runs on Python 3.11 and 3.13 for pushes and relevant PRs"
     ],
     "issue_url": "https://github.com/IskanderAbdullin/Analytics/issues/97",
     "child_issues": [
       "https://github.com/IskanderAbdullin/Analytics/issues/103",
       "https://github.com/IskanderAbdullin/Analytics/issues/104"
+    ],
+    "supporting_issues": [
+      "https://github.com/IskanderAbdullin/Analytics/issues/105",
+      "https://github.com/IskanderAbdullin/Analytics/issues/106"
     ]
   },
   "backlog": [
@@ -247,18 +276,15 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Continue stage RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17. First reconcile the separately documented candidates in #103 (exact capture-window binding) and #104 (opt-in complete zero-execution windows) with the existing public event-stream coverage/replay contracts. The reviewed source-code baseline 7ef91012c9137d2b4bac3ac53eaebdcd8133f414 still contains both defects; the current branch HEAD is 7d5a5cba144650ba0a7796d95de0866b873e0020 after two documentation/checkpoint-only commits. Do not weaken default ABSTAIN, do not treat caller assertions as source authentication, and do not rerun or revise the frozen 660-attempt negative study or allocate any new simulator seeds. After implementation, run focused adversarial tests and the full source-free suite on the exact resulting SHA, verify CI and Lab Control record/validate, preserve failures, then update checkpoint and choose the next useful stage. The reviewed source-code baseline 7ef91012c9137d2b4bac3ac53eaebdcd8133f414 had no commit status checks; only the seed-provenance audit workflow was returned as successful. Two paired Windows devices are online, but neither was selected for this execution; cloud clone failed DNS resolution, so no new code/test execution is claimed.",
-  "last_session_result": "Recovered current branch HEAD and project map; reconciled #97 source findings against live code. Verified the capture-window binding and zero-execution gaps remain in the current source, recorded the exact current-HEAD CI gap, created child tickets #103 and #104, and updated #97 with the current-HEAD review. No code changed, no tests were run in this session, no source seeds were allocated, and the frozen 660-attempt negative result remains unchanged. The branch now has documentation/checkpoint-only commits 787b5db1731da2d96f5896437d31cfb46bdcd44e and 7d5a5cba144650ba0a7796d95de0866b873e0020; implementation files remain unchanged. Updated MASTER_RESEARCH_PLAN.md and EVIDENCE.md to reflect the negative registered source study and the new #103/#104 integrity tickets; added and verified the corresponding master issue #72 comment.",
+  "resume_instruction": "Continue stage RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17. The cross-platform validation infrastructure is now repaired: commit 98e6881 adds LF checkout attributes; commit a75b506 adds portable POSIX/Windows nonblocking locks and a cross-process test; Windows 11 / Python 3.13 source-free suite passes 498/498; .NET CLI build and 134 self-tests pass. GitHub Actions run 46497682962 is the new exact-head Python 3.11/3.13 source-free CI and must be checked to completion. Then implement #103 (carry and enforce exact capture-window bounds) and #104 (explicit complete zero-execution windows with independently represented interval/coverage) as separate, preregistered contracts. Preserve default ABSTAIN, do not treat caller assertions as source authentication, do not rerun or revise the frozen 660-attempt negative study, and do not allocate simulator seeds. After implementation, run focused adversarial tests and full source-free suite on exact SHA, verify CI and Lab Control record/validate, preserve failures, then choose next stage.",
+  "last_session_result": "Initial Windows full suite exposed POSIX-only fcntl imports and CRLF checkout of hash-bound source inputs. Fixed with project .gitattributes commit 98e6881 and portable file_lock helper + cross-process test in a75b506. Fresh Windows clone with core.autocrlf=true confirmed i/lf w/lf. Focused lock test PASS; full Python suite 498/498 PASS on Windows 11/Python 3.13. .NET CLI build passed with zero warnings/errors; SelfTests 134/134 PASS. Added Python 3.11/3.13 GitHub Actions workflow via GitHub contents API (run 46497682962 in progress). Open PR #48 remains unmerged. Scientific defects #103 and #104 remain open. No source rerun, no new seeds, no private truth or live trading.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
-    "start_time_utc": "2026-11-30T16:21:49Z",
-    "latest_clock_utc": "2026-11-30T18:07:47.242231+00:00",
-    "stage": "COMPLETE_SOURCE_STUDY_VALIDATED_NEGATIVE_RESULT_AND_NEXT_DEVELOPMENT",
-    "elapsed_wall_seconds": 6358.242231,
-    "active_duration_note": "Continuous active session; exact per-tool CPU/idle split not measured.",
-    "new_simulator_seeds_allocated": 119,
-    "subagents_started": 0,
-    "engine_execution_attempts": 664
+    "started_utc": "2026-11-30T19:26:15.6544818Z",
+    "deadline_utc": "2026-11-30T20:16:15.6544818Z",
+    "host": "paired Windows device with Git, Python 3.13 and .NET 10",
+    "status": "ACTIVE",
+    "note": "One active run; stop at deadline unless owner supplies a later explicit command. No background execution between runs."
   },
   "project_goal": "GOAL.md",
   "project_map": "PROJECT_MAP.md",
