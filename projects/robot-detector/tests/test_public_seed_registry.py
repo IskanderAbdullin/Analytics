@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.research_seed_registry import read_ledger, assess_proposed_seeds
+from tools.research_seed_registry import read_ledger, assess_proposed_seeds, audit_sources
 
 
 class SeedReplayTests(unittest.TestCase):
@@ -43,6 +43,27 @@ class SeedReplayTests(unittest.TestCase):
         for seeds in ([], [3301, 3301], [True]):
             with self.assertRaises(ValueError):
                 self.read(self.ledger(seeds))
+
+    def test_reserved_is_blocked_for_reallocation_without_being_called_spent(self):
+        value = self.ledger([3301])
+        value["studies"].append({"id": "new-calibration", "kind": "genuine_abides",
+                                  "phase": "reserved", "seeds": [9999]})
+        result = self.read(value)
+        audit = audit_sources(result)
+        self.assertEqual(audit["canonical_spent_seeds"], 2)
+        self.assertEqual(audit["canonical_reserved_seeds"], 1)
+        status = assess_proposed_seeds(result, [9999])
+        self.assertEqual(status["known_spent_overlap"], [])
+        self.assertEqual(status["known_reserved_overlap"], [{"seed": 9999, "reserved_study": "new-calibration"}])
+        self.assertFalse(status["not_previously_listed_in_project_ledger"])
+        self.assertFalse(status["eligible_for_claim_of_fresh_blind_test"])
+
+    def test_reserved_and_spent_cannot_share_a_canonical_seed(self):
+        value = self.ledger([3301])
+        value["studies"].append({"id": "new-evaluation", "kind": "genuine_abides",
+                                  "phase": "reserved", "seeds": [3301]})
+        with self.assertRaisesRegex(ValueError, "duplicated"):
+            self.read(value)
 
 
 if __name__ == "__main__":

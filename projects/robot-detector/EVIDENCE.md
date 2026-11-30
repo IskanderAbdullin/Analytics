@@ -10,6 +10,8 @@
 
 - [Actual complete-time state result](docs/ABIDES_PUBLIC_STATE_RESULT_20261130.md): source overlap rejected, fixed-20s negative +8.744381585 LL gain versus TWAP +2.713230763, no new simulations or independent trials. Every elapsed segment and cluster retained. 421 local source tests; [exact public CI](https://github.com/IskanderAbdullin/Analytics/actions/runs/46466561365) and [corrected provenance CI](https://github.com/IskanderAbdullin/Analytics/actions/runs/46466575641) passed at `3caad055...`. Positive LL is directly shown not to be an algorithm classifier. [Actual phase-concentration result](docs/ABIDES_PUBLIC_PHASE_RESULT_20261130.md) now preserves all outcomes: the fixed-cadence negative again exceeds TWAP at 45s. Exact code 72717a29 has 437 source tests and two successful CI workflows. The separately registered marked-recurrence development is next; no new source worlds allocated.
 
+- [Actual marked result](docs/ABIDES_PUBLIC_MARKED_RESULT_20261130.md): all840 outcomes retained, fixed20 still exceeds TWAP at45s. [New source protocol and finite-population argument](docs/PUBLIC_RECURRENCE_SOURCE_STUDY.md) reserve59 calibration plus60 evaluation seed blocks; reservation is not execution.
+
 ## Earlier immutable research evidence
 
 - **160 genuine ABIDES source cases, seeds 3301–3340:** [source run #44944144915](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944144915), [один и тот же source replay #44944168231](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944168231), [аудит](docs/ABIDES_160_ORIGINAL_SOURCE_AUDIT_20261121.md). Poisson/momentum false positives сохраняются; сгруппированные timestamp ухудшили чувствительность. ДВА workflow на одном источнике — не два независимых эксперимента.
