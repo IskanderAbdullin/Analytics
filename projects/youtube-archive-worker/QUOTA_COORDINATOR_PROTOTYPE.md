@@ -13,6 +13,7 @@ This is a non-deploying candidate for Info task [#65](https://github.com/Iskande
 - A reservation can be closed unused only while still unstarted and with an internal Worker proof. This is a trust-boundary assertion, not cryptographic evidence; only the private Worker binding may call this operation.
 - Quota snapshots are day-scoped, time-bounded, owner-principal-bound and reconciled with the durable operation ledger. Only `google_cloud_console` snapshots are accepted; Cloud Monitoring is rejected until the exact project metric and provenance are verified.
 - The separate `youtube_cloud_archive_quota_observe` tool records a manually entered Console observation through the existing owner-bound YouTube OAuth grant. This is a manual owner attestation, not independent authentication of Google Cloud Console project ownership or proof of the submitted values.
+- Each observation is bound to a server-side `YOUTUBE_QUOTA_PROJECT_ID` plain-text Worker binding. The owner must enter the exact project ID displayed by the selected Google Cloud project; the Worker compares it to that binding, and the coordinator stores it with the snapshot and checks it again before reserve. The checked-in evidence records only the display name `T-Invest MCP Proxy`, not the exact project ID. Do not infer the ID from the display name. Deployment helper refuses to add a new coordinator namespace without a valid project ID supplied through the deployment environment or an already verified matching binding.
 - The Desktop OAuth client remains unconsented and inactive. The local GitHub-first candidate and every other client must use this same coordinator before any dispatch can be enabled.
 
 ## Worker integration candidate
@@ -22,7 +23,8 @@ This is a non-deploying candidate for Info task [#65](https://github.com/Iskande
 - The one-shot sequence reserves 291 units, claims the archive operation, records `started` before the first YouTube request, records `success` after source retrieval, and records `unknown` on ambiguous source failures. Pre-source failures may close unused.
 - Status reports the coordinator snapshot and active lease; stale Console observations are shown as not dispatch-ready. Missing binding fails closed.
 - A server-side `QUOTA_DISPATCH_ENABLED` gate is checked by both status and the one-shot route. It must remain false until every authorized client is demonstrably routed through the same coordinator and independent review is complete. Caller arguments cannot set this gate.
-- Added Worker-level tests for tool discovery, explicit observation, missing confirmation, missing owner-bound channel, and the all-client dispatch gate.
+- Added Worker-level tests for tool discovery, explicit observation, exact project ID matching/missing configuration, stale or changed project identity in status, missing confirmation, missing owner-bound channel, and the all-client dispatch gate.
+- The SQLite v1-to-v2 migration adds a blank project identity sentinel to old snapshots (so they cannot authorize reserve) and rewrites only the request-hash version prefix so existing operation IDs remain replayable.
 
 ## Unknown recovery
 
@@ -30,14 +32,14 @@ The coordinator deliberately has no unknown-resolution endpoint. See [QUOTA_COOR
 
 ## Deployment boundary
 
-`deploy-oauth.mjs` now contains a guarded configuration path for the SQLite class export and `QUOTA_COORDINATOR` binding. It only adds the binding/export when `CREATE_QUOTA_COORDINATOR_NAMESPACE=YES` is explicitly supplied; Cloudflare provisions the namespace on the deployment that applies this export. The script always sets `QUOTA_DISPATCH_ENABLED=false`. The gate was not supplied, the deploy script was not run, no namespace was created, no Cloudflare deployment occurred, and the live Worker remains unchanged. Even with a namespace, one-shot dispatch remains blocked until a separate reviewed code change establishes full client coverage.
+`quota-deployment-config.mjs` validates the exact project ID, rejects mismatches with an existing binding, and refuses a namespace creation request without project identity. `deploy-oauth.mjs` uses it for the SQLite class export and `QUOTA_COORDINATOR` binding. It only adds the binding/export when `CREATE_QUOTA_COORDINATOR_NAMESPACE=YES` is explicitly supplied; Cloudflare provisions the namespace on the deployment that applies this export. The script always sets `QUOTA_DISPATCH_ENABLED=false`. The gate was not supplied, the deploy script was not run, no namespace was created, no Cloudflare deployment occurred, and the live Worker remains unchanged. Even with a namespace, one-shot dispatch remains blocked until a separate reviewed code change establishes full client coverage.
 
-The Desktop OAuth client remains unconsented and inactive until it is integrated with the same coordinator. No Google OAuth scope was added.
+The Desktop OAuth client remains unconsented and inactive until it is integrated with the same coordinator. No Google OAuth scope was added. The actual project ID has not been independently read from Google Cloud Console in this stage, so no deployment configuration value has been invented.
 
 ## Validation
 
 On Node.js v24.21.0:
-- `node --check` for `cloud-archive.mjs`, `oauth.mjs`, `quota-coordinator-do.mjs`, and `deploy-oauth.mjs` and `quota-deployment-config.mjs`.
-- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 40/40 passed.
+- `node --check` for `cloud-archive.mjs`, `oauth.mjs`, `quota-coordinator-do.mjs`, `deploy-oauth.mjs` and `quota-deployment-config.mjs`.
+- `node --test` across `cloud-archive.test.mjs`, `quota-coordinator.test.mjs`, and `quota-coordinator-worker.test.mjs`: 49/49 passed.
 
-Tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, actual namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. No YouTube API calls or real subtitle uploads were made.
+Tests use Node's built-in SQLite engine as a local transactional test double. They do not prove Cloudflare production runtime behavior, actual namespace binding, Console snapshot provenance, or that every external caller has been routed through the coordinator. The v1-to-v2 SQLite migration test confirms operation replay remains idempotent while old snapshots stay blocked until a fresh project-bound observation. Status also fails closed if the configured project identity changes after a snapshot. No YouTube API calls or real subtitle uploads were made.

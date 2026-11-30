@@ -25,12 +25,12 @@ class FakeStorage {
 }
 function fakeQuotaNamespace(){
  const storage=new FakeStorage();
- const coordinator=new QuotaCoordinator({storage},{CLOCK:clock});
+ const coordinator=new QuotaCoordinator({storage},{CLOCK:clock,YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project"});
  const stub={fetch:req=>coordinator.fetch(req)};
  return {idFromName:name=>name,get:id=>stub,coordinator};
 }
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
- const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
@@ -54,9 +54,25 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
  };
  return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
 }
-const observeQuota=(f,patch={})=>cloudCall("youtube_cloud_archive_quota_observe",{observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,confirm:"owner-observed-google-cloud-console",...patch},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+const observeQuota=(f,patch={})=>cloudCall("youtube_cloud_archive_quota_observe",{projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,confirm:"owner-observed-google-cloud-console",...patch},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 const run=(f,a)=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 test("SRT and timing",()=>{assert.equal(validateSrt(raw),1);assert.throws(()=>validateSrt(raw,500));assert.throws(()=>validateSrt(new TextEncoder().encode("<html>error</html>")))});
+test("quota snapshot observation requires the configured exact Google Cloud project ID",async()=>{
+ const f=fixture();
+ await assert.rejects(()=>observeQuota(f,{projectId:"wrong-project"}),/quota_project_id_mismatch/);
+ const g=fixture();
+ delete g.env.YOUTUBE_QUOTA_PROJECT_ID;
+ await assert.rejects(()=>observeQuota(g),/quota_project_identity_unconfigured/);
+ assert.equal(f.stats().yt,0);
+ assert.equal(g.stats().yt,0);
+});
+test("status blocks dispatch when the expected Google Cloud project ID is not configured",async()=>{
+ const f=fixture();
+ delete f.env.YOUTUBE_QUOTA_PROJECT_ID;
+ const status=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(status.quota.projectConfigured,false);
+ assert.equal(status.dispatch,"quota_project_identity_unverified");
+});
 test("download requires separate fresh owner Console observation and no caller quota fields",async()=>{
  const f=fixture();await assert.rejects(async()=>run(f,await args()),/fresh_quota_observation_required/);assert.equal(f.stats().yt,0);
  const g=fixture();await assert.rejects(()=>observeQuota(g,{confirm:""}),/quota_console_confirmation_required/);assert.equal(g.stats().yt,0);
@@ -82,6 +98,16 @@ test("unknown upload and wrong readback never retry",async()=>{for(const opts of
 test("no private source access in one-shot pilot",async()=>{const f=fixture({private:true});await observeQuota(f);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,2);assert.equal(f.stats().asset,null);assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease.status,"unknown")} );
 test("maintenance and explicit scoped purge",async()=>{const f=fixture();await observeQuota(f);await run(f,await args());await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.ok(f.stats().asset);const r=await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);assert.equal(r.purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().claimed,true);await assert.rejects(async()=>run(f,await args()));assert.equal(f.stats().yt,4)});
 test("unconfigured status performs no network",async()=>{const r=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,{},()=>{throw Error("no network")},clock);assert.equal(r.configured,false)});
+test("status blocks a snapshot after the configured project identity changes",async()=>{
+ const f=fixture();
+ await observeQuota(f);
+ f.env.YOUTUBE_QUOTA_PROJECT_ID="another-youtube-project";
+ const status=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(status.quota.projectConfigured,true);
+ assert.equal(status.quota.snapshotProjectMatches,false);
+ assert.equal(status.quota.snapshotFresh,false);
+ assert.equal(status.dispatch,"quota_observation_required");
+});
 test("status reports stale Console snapshot as not dispatch-ready",async()=>{
  const f=fixture();
  await observeQuota(f);

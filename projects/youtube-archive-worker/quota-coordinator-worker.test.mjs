@@ -46,7 +46,7 @@ class FakeStorage {
 const now = Date.parse("2026-11-30T18:00:00Z");
 const channel = "UC" + "a".repeat(22);
 const namespace = (() => {
-  const coordinator = new QuotaCoordinator({ storage: new FakeStorage() }, { CLOCK: () => now });
+  const coordinator = new QuotaCoordinator({ storage: new FakeStorage() }, { CLOCK: () => now, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   const stub = { fetch: request => coordinator.fetch(request) };
   return { coordinator, binding: { idFromName: name => name, get: id => stub } };
 })();
@@ -56,6 +56,7 @@ const env = {
     ARCHIVE_GITHUB_TOKEN: "synthetic-only",
     ARCHIVE_REPOSITORY: "owner/archive",
     QUOTA_COORDINATOR: namespace.binding,
+    YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project",
     OAUTH_KV: { get: async () => String(now) },
   },
 };
@@ -74,11 +75,30 @@ test("deployment config keeps dispatch disabled and does not create a namespace 
   assert.equal(config.exports, undefined);
 });
 
+test("configured Google Cloud project ID is added as a server-side binding", () => {
+  const config = quotaDeploymentConfig([], "", "t-invest-mcp-proxy");
+  assert.equal(config.projectIdConfigured, true);
+  assert.ok(config.bindings.some(binding =>
+    binding.type === "plain_text" &&
+    binding.name === "YOUTUBE_QUOTA_PROJECT_ID" &&
+    binding.text === "t-invest-mcp-proxy"
+  ));
+});
+
+test("existing Google Cloud project ID binding is preserved and validated", () => {
+  const config = quotaDeploymentConfig([
+    { type: "plain_text", name: "YOUTUBE_QUOTA_PROJECT_ID", text: "t-invest-mcp-proxy" },
+  ]);
+  assert.equal(config.projectIdConfigured, true);
+  assert.equal(config.bindings.some(binding => binding.name === "YOUTUBE_QUOTA_PROJECT_ID"), false);
+});
+
 test("explicit namespace gate declares one SQLite Durable Object class while dispatch stays disabled", () => {
-  const config = quotaDeploymentConfig([], "YES");
+  const config = quotaDeploymentConfig([], "YES", "test-youtube-project");
   assert.equal(config.configure, true);
   assert.deepEqual(config.bindings, [
     { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: "false" },
+    { type: "plain_text", name: "YOUTUBE_QUOTA_PROJECT_ID", text: "test-youtube-project" },
     { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
   ]);
   assert.deepEqual(config.exports, {
@@ -89,9 +109,9 @@ test("explicit namespace gate declares one SQLite Durable Object class while dis
 test("existing matching namespace is preserved without a creation request", () => {
   const config = quotaDeploymentConfig([
     { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
-  ]);
+  ], "", "test-youtube-project");
   assert.equal(config.configure, true);
-  assert.equal(config.bindings.length, 2);
+  assert.equal(config.bindings.length, 3);
 });
 
 test("deployment config rejects ambiguous, mismatched and malformed namespace requests", () => {
@@ -103,6 +123,40 @@ test("deployment config rejects ambiguous, mismatched and malformed namespace re
     { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "Other" },
   ]), /quota_coordinator_binding_mismatch/);
   assert.throws(() => quotaDeploymentConfig([], "true"), /quota_namespace_creation_gate_invalid/);
+  assert.throws(() => quotaDeploymentConfig([], "", "INVALID_PROJECT_ID"), /quota_project_id_invalid/);
+  assert.throws(() => quotaDeploymentConfig([], "YES"), /quota_project_identity_unconfigured/);
+  assert.throws(() => quotaDeploymentConfig([
+    { type: "plain_text", name: "YOUTUBE_QUOTA_PROJECT_ID", text: "t-invest-mcp-proxy" },
+  ], "", "other-project-id"), /quota_project_id_binding_mismatch/);
+  assert.throws(() => quotaDeploymentConfig([
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
+  ]), /quota_project_identity_unconfigured/);
+});
+
+test("Worker rejects a Console observation for a different project ID", async () => {
+  const response = await (await core.fetch(request("youtube_cloud_archive_quota_observe", {
+    projectId: "wrong-project",
+    observedUtc: new Date(now - 1000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 100,
+    confirm: "owner-observed-google-cloud-console",
+  }), env)).json();
+  assert.equal(response.result.isError, true);
+  assert.match(response.result.content[0].text, /quota_project_id_mismatch/);
+});
+
+test("Worker refuses quota observation until the expected project ID is configured", async () => {
+  const noProject = { ...env, cloudArchiveEnv: { ...env.cloudArchiveEnv } };
+  delete noProject.cloudArchiveEnv.YOUTUBE_QUOTA_PROJECT_ID;
+  const response = await (await core.fetch(request("youtube_cloud_archive_quota_observe", {
+    projectId: "test-youtube-project",
+    observedUtc: new Date(now - 1000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 100,
+    confirm: "owner-observed-google-cloud-console",
+  }), noProject)).json();
+  assert.equal(response.result.isError, true);
+  assert.match(response.result.content[0].text, /quota_project_identity_unconfigured/);
 });
 
 test("Worker publishes separate owner quota observation and removes caller quota fields from one-shot schema", async () => {
@@ -123,6 +177,7 @@ test("Worker publishes separate owner quota observation and removes caller quota
   assert.equal(observation.inputSchema.properties.confirm.enum[0], "owner-observed-google-cloud-console");
 
   const response = await (await core.fetch(request("youtube_cloud_archive_quota_observe", {
+    projectId: "test-youtube-project",
     observedUtc: new Date(now - 1000).toISOString(),
     limitUnits: 10000,
     usedUnits: 100,
@@ -133,6 +188,7 @@ test("Worker publishes separate owner quota observation and removes caller quota
   assert.equal(result.stored, true);
   assert.equal(result.source, "google_cloud_console");
   assert.equal(namespace.coordinator.status().snapshot.consoleUsedUnits, 100);
+  assert.equal(namespace.coordinator.status().snapshot.projectIdentityMatches, true);
 });
 
 test("Worker refuses quota observation without the explicit owner confirmation or owner-bound channel", async () => {

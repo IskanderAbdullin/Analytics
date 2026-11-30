@@ -46,10 +46,11 @@ class FakeStorage {
 
 function fixture(when = Date.parse("2026-11-30T18:00:00Z")) {
   const storage = new FakeStorage();
-  const coordinator = new QuotaCoordinator({ storage }, { CLOCK: () => when });
+  const coordinator = new QuotaCoordinator({ storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   const observe = (patch = {}) => coordinator.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "test-youtube-project",
     source: "google_cloud_console",
     observedUtc: new Date(when - 30000).toISOString(),
     limitUnits: 10000,
@@ -64,6 +65,105 @@ function fixture(when = Date.parse("2026-11-30T18:00:00Z")) {
   });
   return { coordinator, storage, observe, reserve };
 }
+
+test("quota observation is bound to the configured Google Cloud project ID", () => {
+  const f = fixture();
+  assert.throws(() => f.coordinator.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "different-project",
+    source: "google_cloud_console",
+    observedUtc: new Date(Date.parse("2026-11-30T18:00:00Z") - 1000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 100,
+  }), /quota_project_id_mismatch/);
+  const missing = new QuotaCoordinator({ storage: new FakeStorage() }, { CLOCK: () => Date.parse("2026-11-30T18:00:00Z") });
+  assert.throws(() => missing.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "test-youtube-project",
+    source: "google_cloud_console",
+    observedUtc: "2026-11-30T17:59:59Z",
+    limitUnits: 10000,
+    usedUnits: 100,
+  }), /quota_project_identity_unconfigured/);
+});
+
+test("v1 database migration preserves operation replay and requires project-bound re-observation", () => {
+  const storage = new FakeStorage();
+  const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaacafe";
+  storage.db.exec(`
+    CREATE TABLE quota_snapshots (
+      pacific_day TEXT PRIMARY KEY,
+      observed_utc TEXT NOT NULL,
+      limit_units INTEGER NOT NULL,
+      console_used INTEGER NOT NULL,
+      effective_used INTEGER NOT NULL,
+      ledger_total_at_observation INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      owner_principal TEXT NOT NULL
+    );
+    CREATE TABLE quota_operations (
+      operation_id TEXT PRIMARY KEY,
+      pacific_day TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      units INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      reserved_utc TEXT NOT NULL,
+      expires_utc TEXT NOT NULL,
+      snapshot_observed_utc TEXT NOT NULL,
+      started_utc TEXT,
+      settled_utc TEXT
+    );
+    CREATE TABLE quota_active_lease (
+      singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+      operation_id TEXT NOT NULL UNIQUE,
+      created_utc TEXT NOT NULL
+    );
+  `);
+  storage.db.prepare(`
+    INSERT INTO quota_snapshots
+      (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run("2026-11-30", "2026-11-30T17:59:00.000Z", 10000, 100, 100, 0, "google_cloud_console", "UCaaaaaaaaaaaaaaaaaaaaaa");
+  storage.db.prepare(`
+    INSERT INTO quota_operations
+      (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, started_utc, settled_utc)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, "2026-11-30", "youtube-archive-owner", 291, "unknown",
+    "youtube-quota-coordinator-v1|youtube-archive-owner|291",
+    "2026-11-30T17:59:01.000Z", "2026-11-30T18:09:00.000Z", "2026-11-30T17:59:00.000Z",
+    "2026-11-30T17:59:02.000Z", "2026-11-30T17:59:03.000Z");
+  storage.db.prepare("INSERT INTO quota_active_lease (singleton, operation_id, created_utc) VALUES (1, ?, ?)").run(id, "2026-11-30T17:59:01.000Z");
+
+  const coordinator = new QuotaCoordinator({ storage }, {
+    CLOCK: () => Date.parse("2026-11-30T18:00:00Z"),
+    YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project",
+  });
+  const replay = coordinator.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 });
+  assert.equal(replay.status, "unknown");
+  assert.equal(coordinator.status().snapshot.projectIdentityMatches, false);
+  assert.equal(coordinator.status().snapshot.projectId, "");
+  assert.throws(() => coordinator.reserve({
+    operationId: "p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    clientId: "youtube-archive-owner",
+    units: 291,
+  }), /quota_project_id_mismatch/);
+
+  coordinator.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "test-youtube-project",
+    source: "google_cloud_console",
+    observedUtc: "2026-11-30T17:59:30.000Z",
+    limitUnits: 10000,
+    usedUnits: 100,
+  });
+  assert.equal(coordinator.status().snapshot.projectIdentityMatches, true);
+  assert.equal(coordinator.status().snapshot.effectiveUsedUnits, 391);
+  assert.equal(coordinator.status().activeLease.operationId, id);
+});
 
 test("owner verification, snapshot freshness, and quota day fail closed", () => {
   const f = fixture();
@@ -158,10 +258,11 @@ test("unknown lease blocks all clients across the Pacific quota reset", () => {
   f.coordinator.transition({ operationId: id }, "started");
   f.coordinator.transition({ operationId: id }, "unknown");
   const nextDayWhen = Date.parse("2026-12-01T08:01:00Z");
-  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => nextDayWhen });
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => nextDayWhen, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   next.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "test-youtube-project",
     source: "google_cloud_console",
     observedUtc: new Date(nextDayWhen - 30000).toISOString(),
     limitUnits: 10000,
@@ -187,7 +288,7 @@ test("crash after reservation but before source start keeps the global lease", (
   f.observe();
   const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaacafe";
   f.reserve(id);
-  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:09:00Z") });
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:09:00Z"), YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   assert.equal(restarted.status().activeLease.operationId, id);
   assert.equal(restarted.status().activeLease.status, "reserved");
   assert.equal(restarted.status().chargedUnits, 291);
@@ -204,7 +305,7 @@ test("crash after started but before source response keeps the global lease", ()
   const id = "p3-download-cccccccccccccccccccccccccccccccc";
   f.reserve(id);
   f.coordinator.transition({ operationId: id }, "started");
-  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z") });
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z"), YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   assert.equal(restarted.status().activeLease.operationId, id);
   assert.equal(restarted.status().activeLease.status, "started");
   assert.equal(restarted.status().chargedUnits, 291);
@@ -220,7 +321,7 @@ test("expired reservation cannot be replayed and remains unresolved", () => {
   f.observe();
   const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb";
   f.reserve(id);
-  const later = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:11:00Z") });
+  const later = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:11:00Z"), YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   assert.throws(() => later.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 }), /reservation_expired/);
   assert.equal(later.status().activeLease.operationId, id);
 });
@@ -262,10 +363,11 @@ test("snapshot refresh never rebases usage downward and reconciles ledger delta"
   const id = "p3-download-44444444444444444444444444444444";
   f.reserve(id);
   const when = Date.parse("2026-11-30T18:20:00Z");
-  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => when });
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   const snapshot = next.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    projectId: "test-youtube-project",
     source: "google_cloud_console",
     observedUtc: new Date(when - 30000).toISOString(),
     limitUnits: 10000,
@@ -281,7 +383,7 @@ test("coordinator reconstruction reads durable lease and idempotent reservation 
   f.observe();
   const id = "p3-download-66666666666666666666666666666666";
   const ticket = f.reserve(id);
-  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z") });
+  const restarted = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:01:00Z"), YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
   assert.deepEqual(restarted.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 }), ticket);
   assert.equal(restarted.status().activeLease.operationId, id);
   restarted.transition({ operationId: id }, "started");

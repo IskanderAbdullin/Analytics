@@ -1,4 +1,4 @@
-const VERSION = "youtube-quota-coordinator-v1";
+const VERSION = "youtube-quota-coordinator-v2";
 const PACIFIC = "America/Los_Angeles";
 const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
 const DAILY_RESERVE = 1000;
@@ -65,7 +65,8 @@ export class QuotaCoordinator {
           effective_used INTEGER NOT NULL CHECK(effective_used >= 0),
           ledger_total_at_observation INTEGER NOT NULL CHECK(ledger_total_at_observation >= 0),
           source TEXT NOT NULL,
-          owner_principal TEXT NOT NULL
+          owner_principal TEXT NOT NULL,
+          project_id TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS quota_operations (
           operation_id TEXT PRIMARY KEY,
@@ -88,6 +89,15 @@ export class QuotaCoordinator {
         CREATE INDEX IF NOT EXISTS quota_operations_by_day
           ON quota_operations(pacific_day, status);
       `);
+      const snapshotColumns = this.sql.exec("PRAGMA table_info(quota_snapshots)").toArray();
+      if (!snapshotColumns.some(column => column.name === "project_id")) {
+        this.sql.exec("ALTER TABLE quota_snapshots ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
+      }
+      // Preserve idempotent replay when upgrading records written by coordinator v1.
+      this.sql.exec(
+        "UPDATE quota_operations SET request_hash = replace(request_hash, 'youtube-quota-coordinator-v1|', ?) WHERE request_hash LIKE 'youtube-quota-coordinator-v1|%'",
+        VERSION + "|",
+      );
     });
   }
 
@@ -102,7 +112,11 @@ export class QuotaCoordinator {
     const used = body.usedUnits;
     const owner = body.ownerPrincipal;
     const source = body.source;
+    const projectId = body.projectId;
+    const configuredProjectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
     need(body.ownerVerification === "owner_grant_verified", "owner_verification_required");
+    need(typeof configuredProjectId === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(configuredProjectId), "quota_project_identity_unconfigured");
+    need(projectId === configuredProjectId, "quota_project_id_mismatch");
     need(typeof owner === "string" && /^UC[A-Za-z0-9_-]{22}$/.test(owner), "owner_principal_required");
     need(source === "google_cloud_console", "unsupported_quota_source");
     need(Number.isSafeInteger(limit) && limit > 0, "invalid_quota_limit");
@@ -127,8 +141,8 @@ export class QuotaCoordinator {
       need(effectiveUsed <= limit, "quota_usage_exceeds_limit");
       this.sql.exec(
         `INSERT INTO quota_snapshots
-          (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal, project_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(pacific_day) DO UPDATE SET
           observed_utc=excluded.observed_utc,
           limit_units=excluded.limit_units,
@@ -136,8 +150,9 @@ export class QuotaCoordinator {
           effective_used=excluded.effective_used,
           ledger_total_at_observation=excluded.ledger_total_at_observation,
           source=excluded.source,
-          owner_principal=excluded.owner_principal`,
-        day, new Date(observed).toISOString(), limit, used, effectiveUsed, currentLedger, source, owner,
+          owner_principal=excluded.owner_principal,
+          project_id=excluded.project_id`,
+        day, new Date(observed).toISOString(), limit, used, effectiveUsed, currentLedger, source, owner, projectId,
       );
       return {
         stored: true,
@@ -147,6 +162,8 @@ export class QuotaCoordinator {
         consoleUsedUnits: used,
         effectiveUsedUnits: effectiveUsed,
         ledgerUnitsAtObservation: currentLedger,
+        projectId,
+        projectIdentityMatches: true,
       };
     });
   }
@@ -177,6 +194,8 @@ export class QuotaCoordinator {
 
       const snapshot = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
       need(snapshot, "fresh_quota_observation_required");
+      need(typeof this.env.YOUTUBE_QUOTA_PROJECT_ID === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(this.env.YOUTUBE_QUOTA_PROJECT_ID), "quota_project_identity_unconfigured");
+      need(snapshot.project_id === this.env.YOUTUBE_QUOTA_PROJECT_ID, "quota_project_id_mismatch");
       const observed = isoTime(snapshot.observed_utc, "stored_snapshot_invalid");
       need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
       const total = ledgerTotal(this.sql, day);
@@ -279,7 +298,10 @@ export class QuotaCoordinator {
         effectiveUsedUnits: effectiveUsed,
         source: snapshot.source,
         ownerPrincipal: snapshot.owner_principal,
+        projectId: snapshot.project_id,
+        projectIdentityMatches: snapshot.project_id === this.env.YOUTUBE_QUOTA_PROJECT_ID,
       } : null,
+      projectConfigured: typeof this.env.YOUTUBE_QUOTA_PROJECT_ID === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(this.env.YOUTUBE_QUOTA_PROJECT_ID),
       chargedUnits: total,
       activeLease: activeLease ? {
         operationId: activeLease.operation_id,
