@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import core from "./worker.mjs";
 import { QuotaCoordinator } from "./quota-coordinator.mjs";
+import { quotaDeploymentConfig } from "./quota-deployment-config.mjs";
 
 class FakeSql {
   constructor(db) { this.db = db; }
@@ -62,6 +63,46 @@ const request = (name, args = {}) => new Request("https://test.invalid/mcp", {
   method: "POST",
   headers: { authorization: "Bearer fake_test_token", "content-type": "application/json" },
   body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+});
+
+test("deployment config keeps dispatch disabled and does not create a namespace by default", () => {
+  const config = quotaDeploymentConfig([], "");
+  assert.equal(config.configure, false);
+  assert.deepEqual(config.bindings, [
+    { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: "false" },
+  ]);
+  assert.equal(config.exports, undefined);
+});
+
+test("explicit namespace gate declares one SQLite Durable Object class while dispatch stays disabled", () => {
+  const config = quotaDeploymentConfig([], "YES");
+  assert.equal(config.configure, true);
+  assert.deepEqual(config.bindings, [
+    { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: "false" },
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
+  ]);
+  assert.deepEqual(config.exports, {
+    QuotaCoordinator: { type: "durable-object", storage: "sqlite" },
+  });
+});
+
+test("existing matching namespace is preserved without a creation request", () => {
+  const config = quotaDeploymentConfig([
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
+  ]);
+  assert.equal(config.configure, true);
+  assert.equal(config.bindings.length, 2);
+});
+
+test("deployment config rejects ambiguous, mismatched and malformed namespace requests", () => {
+  assert.throws(() => quotaDeploymentConfig([
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "QuotaCoordinator" },
+  ]), /quota_coordinator_binding_ambiguous/);
+  assert.throws(() => quotaDeploymentConfig([
+    { type: "durable_object_namespace", name: "QUOTA_COORDINATOR", class_name: "Other" },
+  ]), /quota_coordinator_binding_mismatch/);
+  assert.throws(() => quotaDeploymentConfig([], "true"), /quota_namespace_creation_gate_invalid/);
 });
 
 test("Worker publishes separate owner quota observation and removes caller quota fields from one-shot schema", async () => {
