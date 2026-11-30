@@ -30,7 +30,7 @@ function fakeQuotaNamespace(){
  return {idFromName:name=>name,get:id=>stub,coordinator};
 }
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
- const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
   assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
@@ -75,6 +75,16 @@ test("unconfigured status performs no network",async()=>{const r=await cloudCall
 import core from "./worker.mjs";
 test("cloud RPC is owner-bound, old discovery unchanged when disabled, and exposes no caption",async()=>{const req=(method,params)=>new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const env={allowedChannel:channel,cloudArchiveEnv:{}};let r=await core.fetch(req("tools/list"),env);assert.equal((await r.json()).result.tools.length,9);r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),env);assert.deepEqual(JSON.parse((await r.json()).result.content[0].text),{configured:false,dispatch:false});r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),{cloudArchiveEnv:{}});assert.equal((await r.json()).result.isError,true);r=await core.fetch(req("tools/call",{name:"youtube_owner_channels",arguments:{}}),{allowedChannel:channel,cloudArchiveEnv:fixture().env});assert.equal((await r.json()).result.isError,true)});
 
+test("all-client coverage gate blocks dispatch even with a working coordinator",async()=>{
+ const f=fixture();
+ f.env.QUOTA_DISPATCH_ENABLED="false";
+ const status=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(status.dispatch,"all_client_coverage_unverified");
+ await assert.rejects(async()=>run(f,await args()),/all_client_coverage_unverified/);
+ assert.equal(f.stats().yt,0);
+ assert.equal(f.stats().writes,0);
+ assert.equal(f.quota.status().operations.length,0);
+});
 test("configured archive without coordinator fails closed and reports no dispatch",async()=>{
  const f=fixture();delete f.env.QUOTA_COORDINATOR;
  const status=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);

@@ -157,6 +157,13 @@ test("unknown lease blocks all clients across the Pacific quota reset", () => {
     limitUnits: 10000,
     usedUnits: 0,
   });
+  const replay = next.reserve({
+    operationId: id,
+    clientId: "youtube-archive-owner",
+    units: 291,
+  });
+  assert.equal(replay.status, "unknown");
+  assert.equal(replay.pacificDay, "2026-11-30");
   assert.throws(() => next.reserve({
     operationId: "p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     clientId: "stream-archive-desktop",

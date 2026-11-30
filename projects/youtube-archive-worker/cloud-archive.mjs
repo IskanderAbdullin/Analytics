@@ -135,7 +135,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    configured:true,
    maintenanceHealthy,
    phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
-   dispatch:!maintenanceHealthy?"maintenance_blocked":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshot?"quota_observation_required":"ready",
+   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshot?"quota_observation_required":"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
@@ -164,6 +164,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  if(name==="youtube_cloud_archive_purge"){need(a?.confirm==="delete-cloud-pilot","delete_confirmation_required");await gh.check();return purge(gh,now,true)}
  need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
  const x=validateRequest(a,now);
+ need(env.QUOTA_DISPATCH_ENABLED==="true","all_client_coverage_unverified");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
  const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS});

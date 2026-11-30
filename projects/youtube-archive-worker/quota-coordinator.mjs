@@ -160,7 +160,8 @@ export class QuotaCoordinator {
     need(ALLOWED_CLIENTS.has(clientId), "client_not_registered");
     need(Number.isSafeInteger(units) && units > 0 && units <= LOCAL_CAP, "invalid_reservation_units");
     const day = pacificDay(now);
-    const requestHash = `${VERSION}|${day}|${clientId}|${units}`;
+    // Operation identity and request shape remain stable across Pacific quota-day boundaries.
+    const requestHash = `${VERSION}|${clientId}|${units}`;
 
     return this.ctx.storage.transactionSync(() => {
       const existing = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", operationId).toArray()[0];

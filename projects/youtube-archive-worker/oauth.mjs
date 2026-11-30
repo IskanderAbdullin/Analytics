@@ -14,7 +14,7 @@ const defaultHandler={async fetch(req,env){
   let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
   try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
   try{legacyErrorRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",body:"grant_type=diagnostic"}).redirect==="error"}catch{}
-  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.5",cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
+  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.5",cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,quotaCoordinatorConfigured:!!env.QUOTA_COORDINATOR,quotaDispatchEnabled:env.QUOTA_DISPATCH_ENABLED==="true",captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
  }
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);
