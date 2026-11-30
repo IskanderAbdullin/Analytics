@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "77629f0a-1346-407c-959e-9f04a537e19d",
+    "occurred_at": "2026-11-30T17:54:54.712563+00:00",
+    "type": "development",
+    "title": "Implement separate public event-stream coverage audit and dependent replay",
+    "summary": "492 public tests passed; source telemetry failures, incomplete horizons and export mismatches fail closed. Frozen original source study remains unchanged.",
+    "basis": "observed_by_agent",
+    "source_commit": "7251fb1d517e8eb76fd7304374c04ed011d9d096"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_event_stream_coverage.py",
+      "action": "added",
+      "summary": "Public source integrity, exact age diagnostics and bounded dependent replay with negative tests."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_event_stream_replay.py",
+      "action": "added",
+      "summary": "Public source integrity, exact age diagnostics and bounded dependent replay with negative tests."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_event_stream_coverage.py",
+      "action": "added",
+      "summary": "Public source integrity, exact age diagnostics and bounded dependent replay with negative tests."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_event_stream_replay.py",
+      "action": "added",
+      "summary": "Public source integrity, exact age diagnostics and bounded dependent replay with negative tests."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-source-coverage-tests",
+      "title": "492 public tests including 17 coverage and replay controls",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:6b565fbaf85c9942c3f7b4724f41f394fb7b88818296a0abca5c90389ecf442d",
+      "counts": {
+        "passed": 492,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-source-study/coverage-python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-source-study/coverage-implementation-verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-covered-dependent-replay",
+      "title": "After original source completion, run the four registered dependent source-integrity replays",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No new engine runs during this implementation stage.",
+    "No independent book-mutation completeness attestation.",
+    "The original 660-attempt study remains unchanged."
+  ]
+}

@@ -375,5 +375,13 @@
     "calibration_written": true,
     "complete_report_present": false,
     "frozen_method_changed": false
+  },
+  "coverage_audit_implementation": {
+    "status": "SOURCE_FREE_VERIFIED_ACTUAL_REPLAY_PENDING",
+    "base_commit": "7251fb1d517e8eb76fd7304374c04ed011d9d096",
+    "proof": "reports/20261130-source-study/coverage-implementation-verification.json",
+    "source_fingerprint": "sha256:6b565fbaf85c9942c3f7b4724f41f394fb7b88818296a0abca5c90389ecf442d",
+    "tests_passed": 492,
+    "dependent_replays_executed": 0
   }
 }

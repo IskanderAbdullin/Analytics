@@ -12,6 +12,8 @@
 
 - [Actual marked result](docs/ABIDES_PUBLIC_MARKED_RESULT_20261130.md): all840 outcomes retained, fixed20 still exceeds TWAP at45s. [New source protocol and finite-population argument](docs/PUBLIC_RECURRENCE_SOURCE_STUDY.md) reserve59 calibration plus60 evaluation seed blocks; reservation is not execution.
 
+- [Separate source-coverage audit](docs/PUBLIC_EVENT_STREAM_COVERAGE.md): exact age accounting and failure-aware telemetry reconciliation, 492 public tests; no relaxation of the running frozen method. [Verification](reports/20261130-source-study/coverage-implementation-verification.json).
+
 ## Earlier immutable research evidence
 
 - **160 genuine ABIDES source cases, seeds 3301–3340:** [source run #44944144915](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944144915), [один и тот же source replay #44944168231](https://github.com/IskanderAbdullin/Analytics/actions/runs/44944168231), [аудит](docs/ABIDES_160_ORIGINAL_SOURCE_AUDIT_20261121.md). Poisson/momentum false positives сохраняются; сгруппированные timestamp ухудшили чувствительность. ДВА workflow на одном источнике — не два независимых эксперимента.
