@@ -1,0 +1,226 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { QuotaCoordinator } from "./quota-coordinator.mjs";
+
+class FakeSql {
+  constructor(db) { this.db = db; }
+  exec(query, ...params) {
+    if (params.length === 0 && !/^\s*(SELECT|PRAGMA)\b/i.test(query)) {
+      this.db.exec(query);
+      return { toArray: () => [], one: () => { throw new Error("no_row"); } };
+    }
+    const statement = this.db.prepare(query);
+    if (/^\s*(SELECT|PRAGMA)\b/i.test(query)) {
+      const rows = statement.all(...params);
+      return {
+        toArray: () => rows,
+        one: () => {
+          assert.equal(rows.length, 1, "expected exactly one row");
+          return rows[0];
+        },
+      };
+    }
+    statement.run(...params);
+    return { toArray: () => [], one: () => { throw new Error("no_row"); } };
+  }
+}
+
+class FakeStorage {
+  constructor() {
+    this.db = new DatabaseSync(":memory:");
+    this.sql = new FakeSql(this.db);
+  }
+  transactionSync(callback) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = callback();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+
+function fixture(when = Date.parse("2026-11-30T18:00:00Z")) {
+  const storage = new FakeStorage();
+  const coordinator = new QuotaCoordinator({ storage }, { CLOCK: () => when });
+  const observe = (patch = {}) => coordinator.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    source: "google_cloud_console",
+    observedUtc: new Date(when - 30000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 100,
+    ...patch,
+  });
+  const reserve = (operationId, patch = {}) => coordinator.reserve({
+    operationId,
+    clientId: "youtube-archive-owner",
+    units: 291,
+    ...patch,
+  });
+  return { coordinator, storage, observe, reserve };
+}
+
+test("owner verification, snapshot freshness, and quota day fail closed", () => {
+  const f = fixture();
+  assert.throws(() => f.coordinator.observe({
+    ownerVerification: "caller_claimed",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    source: "google_cloud_console",
+    observedUtc: new Date(Date.parse("2026-11-30T18:00:00Z") - 1000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 0,
+  }), /owner_verification_required/);
+  assert.throws(() => f.observe({ observedUtc: "2026-11-30T17:00:00Z" }), /quota_observation_stale/);
+  const nextDay = fixture(Date.parse("2026-12-01T08:01:00Z"));
+  assert.throws(() => nextDay.observe({ observedUtc: "2026-12-01T07:59:00Z" }), /quota_day_mismatch/);
+  assert.equal(f.coordinator.status().snapshot, null);
+});
+
+test("one snapshot creates a bounded reservation and records it durably", () => {
+  const f = fixture();
+  f.observe();
+  const ticket = f.reserve("p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  assert.equal(ticket.reservedUnits, 291);
+  assert.equal(ticket.status, "reserved");
+  assert.equal(f.coordinator.status().chargedUnits, 291);
+  assert.equal(f.coordinator.status().activeLease.operationId, ticket.operationId);
+});
+
+test("concurrent clients cannot acquire two active leases", async () => {
+  const f = fixture();
+  f.observe();
+  const results = await Promise.allSettled([
+    Promise.resolve().then(() => f.reserve("p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", { clientId: "youtube-archive-owner" })),
+    Promise.resolve().then(() => f.reserve("p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2", { clientId: "stream-archive-desktop" })),
+  ]);
+  assert.equal(results.filter(x => x.status === "fulfilled").length, 1);
+  assert.equal(results.filter(x => x.status === "rejected").length, 1);
+  assert.equal(f.coordinator.status().operations.length, 1);
+});
+
+test("unregistered clients cannot reserve quota", () => {
+  const f = fixture();
+  f.observe();
+  assert.throws(() => f.reserve("p3-download-99999999999999999999999999999999", { clientId: "unknown-client" }), /client_not_registered/);
+  assert.equal(f.coordinator.status().operations.length, 0);
+});
+
+test("same operation replay is idempotent but mismatched replay is rejected", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-cccccccccccccccccccccccccccccccc";
+  const first = f.reserve(id);
+  const replay = f.reserve(id);
+  assert.deepEqual(replay, first);
+  assert.throws(() => f.reserve(id, { units: 292 }), /operation_replay_mismatch/);
+  assert.equal(f.coordinator.status().operations.length, 1);
+});
+
+test("unknown outcome retains quota and blocks all clients", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-dddddddddddddddddddddddddddddddd";
+  f.reserve(id);
+  f.coordinator.transition({ operationId: id }, "started");
+  f.coordinator.transition({ operationId: id }, "unknown");
+  assert.equal(f.coordinator.status().chargedUnits, 291);
+  assert.equal(f.coordinator.status().activeLease.operationId, id);
+  assert.throws(() => f.reserve("p3-download-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), /shared_executor_lease_busy/);
+});
+
+test("unknown lease blocks all clients across the Pacific quota reset", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaacccc";
+  f.reserve(id);
+  f.coordinator.transition({ operationId: id }, "started");
+  f.coordinator.transition({ operationId: id }, "unknown");
+  const nextDayWhen = Date.parse("2026-12-01T08:01:00Z");
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => nextDayWhen });
+  next.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    source: "google_cloud_console",
+    observedUtc: new Date(nextDayWhen - 30000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 0,
+  });
+  assert.throws(() => next.reserve({
+    operationId: "p3-download-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    clientId: "stream-archive-desktop",
+    units: 291,
+  }), /shared_executor_lease_busy/);
+  assert.equal(next.status().activeLease.operationId, id);
+});
+
+test("expired reservation cannot be replayed and remains unresolved", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb";
+  f.reserve(id);
+  const later = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => Date.parse("2026-11-30T18:11:00Z") });
+  assert.throws(() => later.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291 }), /reservation_expired/);
+  assert.equal(later.status().activeLease.operationId, id);
+});
+
+test("successful operation releases the executor lease but remains charged", () => {
+  const f = fixture();
+  f.observe();
+  const first = "p3-download-ffffffffffffffffffffffffffffffff";
+  f.reserve(first);
+  f.coordinator.transition({ operationId: first }, "started");
+  f.coordinator.transition({ operationId: first }, "success");
+  assert.equal(f.coordinator.status().chargedUnits, 291);
+  assert.equal(f.coordinator.status().activeLease, null);
+  const second = f.reserve("p3-download-11111111111111111111111111111111");
+  assert.equal(second.reservedUnits, 291);
+  assert.equal(f.coordinator.status().chargedUnits, 582);
+});
+
+test("unused reservation can close only before source start with explicit proof", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-22222222222222222222222222222222";
+  f.reserve(id);
+  f.coordinator.transition({ operationId: id }, "started");
+  assert.throws(() => f.coordinator.transition({ operationId: id, proof: "source_not_started" }, "closed_unused"), /unused_close_requires_unstarted_operation/);
+  const id2 = "p3-download-33333333333333333333333333333333";
+  const f2 = fixture();
+  f2.observe();
+  f2.reserve(id2);
+  f2.coordinator.transition({ operationId: id2, proof: "source_not_started" }, "closed_unused");
+  assert.equal(f2.coordinator.status().chargedUnits, 0);
+  assert.equal(f2.coordinator.status().activeLease, null);
+});
+
+test("snapshot refresh never rebases usage downward and reconciles ledger delta", () => {
+  const f = fixture();
+  f.observe();
+  const id = "p3-download-44444444444444444444444444444444";
+  f.reserve(id);
+  const when = Date.parse("2026-11-30T18:20:00Z");
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => when });
+  const snapshot = next.observe({
+    ownerVerification: "owner_grant_verified",
+    ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
+    source: "cloud_monitoring",
+    observedUtc: new Date(when - 30000).toISOString(),
+    limitUnits: 10000,
+    usedUnits: 100,
+  });
+  assert.equal(snapshot.effectiveUsedUnits, 391);
+  assert.equal(next.status().chargedUnits, 291);
+  assert.equal(next.status().snapshot.effectiveUsedUnits, 391);
+});
+
+test("quota cap blocks fabricated low usage from exceeding the daily reserve", () => {
+  const f = fixture();
+  f.observe({ usedUnits: 8800 });
+  assert.throws(() => f.reserve("p3-download-55555555555555555555555555555555"), /quota_allocation_insufficient/);
+  assert.equal(f.coordinator.status().operations.length, 0);
+});
