@@ -17,6 +17,7 @@ jobs:
         shell: bash
         run: |
           node --input-type=module <<'JS'
+          import { createHash } from "node:crypto";
           const a=process.env.CF_ACCOUNT,t=process.env.CF_TOKEN;
           if(!/^[a-f0-9]{32}$/i.test(a??"")||!t)throw Error("configuration_unavailable");
           async function get(path){return fetch("https://api.cloudflare.com/client/v4/accounts/"+a+path,{headers:{Authorization:"Bearer "+t},redirect:"error",signal:AbortSignal.timeout(12000)})}
@@ -31,6 +32,11 @@ jobs:
             const schedules=await get("/workers/scripts/youtube-archive-owner/schedules");
             let cronConfigured=false;
             if(schedules.ok){const j=await schedules.json();cronConfigured=Array.isArray(j.result?.schedules)&&j.result.schedules.some(s=>s.cron==="*/5 * * * *");}
+            const settings=await get("/workers/scripts/youtube-archive-owner/settings");
+            if(!settings.ok)throw Error("settings_unavailable");
+            const obj=await settings.json();
+            const b=obj.result?.bindings?.find(x=>x.name==="ARCHIVE_REPOSITORY");
+            const repositoryMatches=b?.type==="plain_text"&&typeof b.text==="string"&&createHash("sha256").update(b.text).digest("hex")==="836aa4bc1cf12e7766e6424692d0e8768de810dc57fddb742b10183924e85114";
             const secrets=await list("/workers/scripts/youtube-archive-owner/secrets");
             const bindingPresent=secrets.some(x=>x.name==="ARCHIVE_GITHUB_TOKEN");
             const n=(await list("/storage/kv/namespaces?per_page=100")).filter(x=>x.title==="youtube-archive-owner-oauth");
@@ -41,6 +47,6 @@ jobs:
               const value=await r.text();
               if(/^\d{13}$/.test(value)){const ts=Number(value);indicatorPresent=true;maintenanceHealthy=ts>Date.now()-1200000&&ts<=Date.now();}
             } else if(r.status!==404)throw Error("indicator_http_"+r.status);
-            console.log(JSON.stringify({bindingPresent,indicatorPresent,maintenanceHealthy,indicatorHttp:r.status,cronConfigured,schedulesHttp:schedules.status}));
+            console.log(JSON.stringify({bindingPresent,repositoryMatches,indicatorPresent,maintenanceHealthy,indicatorHttp:r.status,cronConfigured,schedulesHttp:schedules.status}));
           }catch(e){console.log("archive_readiness_check_failed");process.exitCode=1}
           JS
