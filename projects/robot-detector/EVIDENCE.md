@@ -11,6 +11,11 @@
 - Canonical next action: [autonomy_state.json](research/autonomy_state.json), stage `RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17`.
 
 
+- Windows portability remediation is verified: [#105](https://github.com/IskanderAbdullin/Analytics/issues/105) adds standard-library POSIX/Windows nonblocking locks (commit [a75b506](https://github.com/IskanderAbdullin/Analytics/commit/a75b5060e4f9c0137f2422b650309c75433548e8)); [#106](https://github.com/IskanderAbdullin/Analytics/issues/106) adds LF checkout attributes (commit [98e6881](https://github.com/IskanderAbdullin/Analytics/commit/98e6881)). Fresh Windows checkout with `core.autocrlf=true` confirms `i/lf w/lf` for frozen source inputs.
+- Windows 11 / Python 3.13 source-free test suite: **498/498 PASS**; focused cross-process lock test PASS. .NET CLI build: **0 warnings, 0 errors**; .NET SelfTests: **134/134 PASS**.
+- Exact Linux Python 3.11/3.13 workflow is [run 46497682962](https://github.com/IskanderAbdullin/Analytics/actions/runs/46497682962); verify final conclusion before closing portability tickets.
+- The original source-study result remains unchanged; the next scientific work is #103/#104. No new source seeds or private/live-market data used.
+
 ## 2026-11-30 — actual full public capture and explicit-state development
 
 - [Actual capture report](docs/ABIDES_PUBLIC_CAPTURE_RESULT_20261130.md): four pinned-engine attempts on spent seed 3301, all public captures round-trip, identical Poisson repetition bytes, **zero new independent worlds**. All four legacy spread-only fixed windows abstain on observed one-sided book states. Full public-content hashes and all outcomes are in the [original aggregate](fixtures/abides_public_capture_replay_20261130.json), SHA-256 `aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510`.
