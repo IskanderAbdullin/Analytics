@@ -1,4 +1,4 @@
-import {verifyArchiveConsent,revokeArchiveConsent} from "./archive-consent.mjs";
+import {verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
 // Owner-authorized one-shot cloud pilot: no PC, no transcript in RPC or Git history.
 const TAG="archive-cloud-pilot-v1", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
 const QUOTA_COORDINATOR_NAME="youtube-data-api-project-v1", QUOTA_CLIENT="youtube-archive-owner", QUOTA_UNITS=291;
@@ -52,7 +52,7 @@ export const archiveTools=[
  {name:"youtube_cloud_archive_status",description:"Check private archive configuration, maintenance and shared YouTube project quota state; returns no subtitle text.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}},
  {name:"youtube_cloud_archive_quota_observe",description:"Record a fresh owner-entered YouTube Data API quota observation copied from Google Cloud Console. Enter the exact configured Google Cloud project ID, observation time, daily limit and current usage. The project ID must match the Worker-side YOUTUBE_QUOTA_PROJECT_ID binding. This separate owner action does not make YouTube API calls. Cloud Monitoring input is not enabled until its exact metric is verified.",inputSchema:{type:"object",properties:{projectId:{type:"string"},observedUtc:{type:"string"},limitUnits:{type:"integer"},usedUnits:{type:"integer"},confirm:{type:"string",enum:["owner-observed-google-cloud-console"]}},required:["projectId","observedUtc","limitUnits","usedUnits","confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}},
  {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh quota snapshot already stored in the shared project coordinator, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"}},required:["videoId","trackSha256","operation","sourceExpiresUtc"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
- {name:"youtube_cloud_archive_consent_revoke",description:"Revoke this owner grant’s consent to cloud-caption transfer. Does not revoke Google OAuth or delete existing files; use the separate scoped purge for deletion.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-cloud-transfer-consent"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}},
+ {name:"youtube_cloud_archive_consent_revoke",description:"Revoke this owner grant’s consent to cloud-caption transfer. Stops new transfers and causes scheduled cleanup of the pilot bound to this grant. Does not revoke Google OAuth; use the separate scoped purge for immediate deletion.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-cloud-transfer-consent"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}},
  {name:"youtube_cloud_archive_purge",description:"Delete only the verified identity of this cloud pilot's draft release and caption asset, not the YouTube video. Owner deletion request only.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["delete-cloud-pilot"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}}
 ];
 async function bytes(res,max=LIMIT){
@@ -103,7 +103,7 @@ function github(env,fetcher){
  async deleteRelease(rid){await api(path+"/releases/"+rid,"DELETE");need(await api(path+"/releases/"+rid,"GET",undefined,true)===null,"release_absence_unverified")}
  };
 }
-function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(r.tag_name===TAG&&r.name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256),"unexpected_pilot_release");return m}
+function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(r.tag_name===TAG&&r.name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256)),"unexpected_pilot_release");return m}
 async function source(fetcher,token,channel,a,deadline,clock,consent){
  let used=0;const get=async(path,params,cost,raw=false)=>{await consent();need(clock()<deadline&&used+cost<=291,"quota_ticket_expired_or_exhausted");used+=cost;const u=new URL(path,"https://www.googleapis.com/youtube/v3/");for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));const r=await fetcher(u,{method:"GET",headers:{authorization:token,accept:raw?"*/*":"application/json","accept-encoding":"identity"},redirect:"manual"});need(r.status===200,"youtube_http_"+r.status);if(raw){need(!/html|json|xml/i.test(r.headers.get("content-type")??""),"unexpected_caption_type");return bytes(r)}return r.json()};
  let pt,owned=false;for(let i=0;i<20;i++){const x=await get("channels",{part:"id",mine:true,maxResults:50,pageToken:pt},1);if(x.items?.some(v=>v.id===channel)){owned=true;break}pt=x.nextPageToken;if(!pt)break}need(owned,"owner_mismatch");
@@ -181,7 +181,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   });
   return {stored:true,source:"google_cloud_console",...result};
  }
- if(name==="youtube_cloud_archive_purge"){need(a?.confirm==="delete-cloud-pilot","delete_confirmation_required");await gh.check();return purge(gh,now,true)}
+ if(name==="youtube_cloud_archive_purge"){need(a&&Object.keys(a).length===1&&a.confirm==="delete-cloud-pilot","delete_confirmation_required");await gh.check();return purge(gh,now,true)}
  need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
  const x=validateRequest(a,now);
  await consent();
@@ -196,8 +196,10 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  let sourceStarted=false;
  try{
   await consent();
+  const consentGrantSha256=await bindArchivePilot(env,channel,env.archiveConsentGrantId);
+  await consent();
   await gh.claim(branch);
-  const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc};
+  const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc,consentGrantSha256};
   await consent();
   const rid=await gh.create(meta);
   await quotaCall(env,"/started",{operationId:a.operation,projectId});
@@ -222,6 +224,13 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   throw e;
  }
 }
-async function purge(gh,now,force=false){const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY)return {purged:false,reason:"not_due"};const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases()).length===0,"release_list_absence_unverified");return {purged:true}}
-export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock());await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
+async function purge(gh,now,force=false,env){const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY){
+ if(!m.consentGrantSha256||!env)return {purged:false,reason:"not_due"};
+ const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256);
+ // A missing or unavailable binding cannot renew a maintenance heartbeat.
+ // Expiry and an explicit owner purge remain independent of this lookup.
+ need(state!=="missing","archive_pilot_consent_binding_unverified");
+ if(state!=="revoked")return {purged:false,reason:"not_due"};
+}const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases()).length===0,"release_list_absence_unverified");return {purged:true}}
+export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock(),false,env);await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
 export {MARK,CRON,HEART,TAG};

@@ -16,13 +16,18 @@ on:
       - 'projects/youtube-archive-worker/worker.mjs'
       - 'projects/youtube-archive-worker/worker.test.mjs'
       - 'projects/youtube-archive-worker/oauth-diagnostics.mjs'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/youtube-archive-worker-oauth.yml'
+      - 'projects/youtube-archive-worker/**'
 permissions:
   contents: read
 concurrency:
-  group: youtube-archive-worker-create
+  group: ${{ github.event_name == 'push' && 'youtube-archive-worker-create' || format('youtube-archive-worker-pr-{0}', github.event.pull_request.number) }}
   cancel-in-progress: false
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -34,6 +39,18 @@ jobs:
           node-version: '24'
       - name: Offline owner, consent, quota and archive tests
         run: node --test projects/youtube-archive-worker/*.test.mjs
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Bundle pinned Cloudflare OAuth provider
         working-directory: projects/youtube-archive-worker
         run: |

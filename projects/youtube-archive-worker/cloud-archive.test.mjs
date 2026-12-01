@@ -229,3 +229,30 @@ test("dispatch rejects Worker/coordinator project mismatch without upstream writ
  assert.equal(f.stats().writes,0);
  assert.equal(f.quota.status().chargedUnits,0);
 });
+
+test("confirmed grant revocation triggers scheduled deletion of its exact pilot without Google",async()=>{
+ const f=fixture();await observeQuota(f);await run(f,await args());
+ const meta=JSON.parse(f.stats().release.body);
+ assert.equal(meta.consentGrantSha256,await hash(channel+"/"+grantId));
+ assert.ok(!f.stats().release.body.includes(grantId));
+ await revokeArchiveConsent(f.env,channel,grantId);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(f.stats().asset,null);assert.equal(f.stats().release,null);
+ assert.equal(f.stats().yt,4);
+});
+test("revoking a different grant does not delete the bound pilot",async()=>{
+ const f=fixture();await observeQuota(f);await run(f,await args());
+ await revokeArchiveConsent(f.env,channel,"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.ok(f.stats().asset);assert.ok(f.stats().release);
+ assert.equal(f.stats().yt,4);
+});
+test("consent storage failure does not renew maintenance; expiry still purges",async()=>{
+ const f=fixture();await observeQuota(f);await run(f,await args());
+ f.env.ARCHIVE_CONSENT={idFromName:x=>x,get:()=>({fetch:async()=>new Response(null,{status:503})})};
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+1000),/archive_consent_unavailable/);
+ assert.ok(f.stats().release);
+ assert.equal(await f.env.OAUTH_KV.get(HEART),String(now));
+ await maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+30*86400000);
+ assert.equal(f.stats().release,null);assert.equal(f.stats().asset,null);
+});

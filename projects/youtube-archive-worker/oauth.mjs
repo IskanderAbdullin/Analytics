@@ -3,7 +3,7 @@ import core from "./worker.mjs";
 import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
-import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy} from "./archive-consent.mjs";
+import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy,revokeArchiveConsent} from "./archive-consent.mjs";
 import {ARCHIVE_NOTICE_PATH,archiveNoticeResponse,verifiedArchivePublication} from "./archive-policy-publication.mjs";
 export {ArchiveConsent} from "./archive-consent-do.mjs";
 export {QuotaCoordinator} from "./quota-coordinator-do.mjs";
@@ -87,6 +87,12 @@ const defaultHandler={async fetch(req,env){
  }
  return errorPage("Not found",404);
 }};
+// Only Google's explicit invalid_grant token response is a positive
+// revocation/invalidity signal; transport failures are not consent revocations.
+async function revokeOnConfirmedGoogleInvalidGrant(env,props,e){
+ if(e?.diagnosticStage!=="google_token_invalid_grant"||!props?.archiveConsentGrantId||props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)return;
+ try{await revokeArchiveConsent(env,props.channelId,props.archiveConsentGrantId)}catch{}
+}
 const apiHandler={async fetch(req,env,ctx){
  if(!configured(env)||!ctx.props||ctx.props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)return reply({error:"access_denied"},403);
  if(!ctx.auth?.scope?.includes(READ)){await mark(env,ctx.props.diagnostic,"mcp_scope_denied");return reply({error:"access_denied"},403)}
@@ -98,7 +104,7 @@ const apiHandler={async fetch(req,env,ctx){
   try{
    const current=props.expiresAt<Date.now()+60000?await refresh(env,props):props;
    return "Bearer "+current.accessToken;
-  }catch{return null}
+  }catch(e){await revokeOnConfirmedGoogleInvalidGrant(env,props,e);return null}
  };
  const publication=await verifiedArchivePublication(env);
  const archiveEnv={...await prepareArchiveEnv(env)};
@@ -119,6 +125,7 @@ const provider = new OAuthProvider({
   }
   if(grantType!=="refresh_token")return;
   try{return {newProps:await refresh(env,props)}}catch(e){
+   await revokeOnConfirmedGoogleInvalidGrant(env,props,e);
    if(e.message==="invalid_grant")throw new OAuthError("invalid_grant",{description:"Google authorization expired or was revoked"});
    throw new OAuthError("temporarily_unavailable",{description:"Google authorization unavailable",statusCode:503});
   }

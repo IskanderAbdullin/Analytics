@@ -57,7 +57,12 @@ async function check(mf,restarted){
   assert.equal(ok.status,200);assert.equal((await ok.json()).accepted,true);
   const record=(await (await read()).json()).record;
   assert.equal(record.state,"accepted");assert.equal(record.sha256,sha256);
+  const bind=await post(stub,"https://archive-consent.internal","/bind-pilot",{channel,grantId});
+  assert.equal(bind.status,200);const receipt=await bind.json();assert.match(receipt.grantSha256,/^[a-f0-9]{64}$/);
+  assert.equal((await (await post(stub,"https://archive-consent.internal","/pilot-state",{channel,grantSha256:receipt.grantSha256})).json()).state,"accepted");
   const revoke=await post(stub,"https://archive-consent.internal","/revoke",{channel,grantId});
+  assert.equal((await (await post(stub,"https://archive-consent.internal","/pilot-state",{channel,grantSha256:receipt.grantSha256})).json()).state,"revoked");
+  checks.push("pilot grant digest binding and revocation")
   assert.equal((await revoke.json()).revoked,true);
   assert.equal((await post(stub,"https://archive-consent.internal","/accept",accept)).status,409);
   checks.push("consent accept/read/revoke/tombstone");

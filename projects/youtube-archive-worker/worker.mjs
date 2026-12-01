@@ -87,7 +87,7 @@ export default {async fetch(req,env={}){
  if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  let msg;try{const body=await req.text();if(body.length>16384)return json({error:"body_too_large"},413);msg=JSON.parse(body)}catch{return error(null,-32700,"Parse error")}
  if(!msg||Array.isArray(msg)||msg.jsonrpc!=="2.0")return error(null,-32600,"Invalid request");
- if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.5"}});
+ if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.6"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
  if(msg.method==="tools/list")return rpc(msg.id,{tools:env.cloudArchiveEnv?[...tools,...archiveTools]:tools});
@@ -96,12 +96,12 @@ export default {async fetch(req,env={}){
   const name=msg.params?.name,args=msg.params?.arguments??{};
   if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("Invalid arguments");
   const serverAuthenticated=typeof env.getGoogleBearer==="function";
-  const localOptOut=serverAuthenticated&&name==="youtube_cloud_archive_consent_revoke";
+  const localArchiveControl=serverAuthenticated&&["youtube_cloud_archive_consent_revoke","youtube_cloud_archive_status","youtube_cloud_archive_purge","youtube_cloud_archive_quota_observe"].includes(name);
   if(serverAuthenticated&&name==="youtube_cloud_archive_one"){
    await verifyArchiveConsent(env.cloudArchiveEnv,env.allowedChannel,env.cloudArchiveEnv?.archiveConsentGrantId);
   }
   let token="";
-  if(!localOptOut){
+  if(!localArchiveControl){
    token=serverAuthenticated?await env.getGoogleBearer():req.headers.get("authorization")??"";
    if(!token&&serverAuthenticated)return json({error:"reauthorization_required"},401);
    if(!/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(token))return json({error:"Google OAuth bearer token required"},401);

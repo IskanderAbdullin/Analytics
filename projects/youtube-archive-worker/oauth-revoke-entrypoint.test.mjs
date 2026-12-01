@@ -74,3 +74,30 @@ test("accepted grant with a changed or unavailable public notice blocks dispatch
  assert.deepEqual(JSON.parse((await revoked.json()).result.content[0].text),{revoked:true});
  assert.equal(open(),0);
 }));
+
+test("authenticated status and explicit scoped purge do not require Google refresh",()=>withUnavailableOAuth(async open=>{
+ const {env,ctx}=await setup();
+ const status=await call(env,ctx,"youtube_cloud_archive_status",{});
+ assert.equal(status.status,200);
+ assert.deepEqual(JSON.parse((await status.json()).result.content[0].text),{configured:false,dispatch:false});
+ // This synthetic environment has no archive destination; purge stops locally.
+ const purge=await call(env,ctx,"youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"});
+ assert.equal(purge.status,200);
+ assert.equal((await purge.json()).result.content[0].text,"archive_not_configured");
+ assert.equal(open(),0);
+}));
+test("positive Google invalid_grant tombstones the cloud consent; network failure does not",async()=>{
+ const {env,ctx}=await setup();
+ const previous=globalThis.fetch;
+ try{
+  globalThis.fetch=async()=>{throw Error("synthetic network failure")};
+  assert.equal((await call(env,ctx,"youtube_owner_channels",{})).status,401);
+  assert.equal(await verifyArchiveConsent(env,channel,gid),true);
+  globalThis.fetch=async(u,o)=>{
+   assert.equal(String(u),"https://oauth2.googleapis.com/token");assert.equal(o.redirect,"manual");
+   return Response.json({error:"invalid_grant"},{status:400});
+  };
+  assert.equal((await call(env,ctx,"youtube_owner_channels",{})).status,401);
+  await assert.rejects(()=>verifyArchiveConsent(env,channel,gid),/owner_consent_required/);
+ }finally{globalThis.fetch=previous}
+});
