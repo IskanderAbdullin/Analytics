@@ -62,6 +62,8 @@ def _case_segments_and_events(case):
         type(exposure) is not ABIDESPublicFullWindowExposure or
         screen.unit!=UNIT or exposure.unit!=UNIT):
         raise Abstain("MIXED_SOURCE_CLOCK_OR_SOURCE_FAMILY_EXPOSURE")
+    if type(screen.source_run_id) is not str or screen.source_run_id!=case.source_run_label:
+        raise Abstain("ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH")
     regenerated=qualify_abides_full_window_l2_exposure(
         screen,start_ns=case.start_ns,end_ns=case.end_ns,
     )

@@ -185,5 +185,68 @@ class ABIDESM0M1V4NegativeSourceFreeTests(unittest.TestCase):
             zero("zero-stale-book",34222,34226,(book(34210),))
 
 
+    def test_declared_source_label_is_retained_but_not_exported(self):
+        a=low()
+        self.assertEqual(a.public_execution_quote_screen.source_run_id,a.source_run_label)
+        result=evaluate(fit((a,high())),ev())
+        for aggregate in (a.public_execution_quote_screen.safe_aggregate,
+                          a.full_window_exposure.safe_aggregate,result):
+            self.assertNotIn("source_run_id",aggregate)
+            self.assertNotIn("source_run_label",aggregate)
+            self.assertNotIn(a.source_run_label,repr(aggregate))
+        self.assertFalse(result["independent_original_source_worlds_verified"])
+
+    def test_split_nonempty_training_source_cannot_be_relabelled(self):
+        a=low()
+        b=build(a.source_run_label,34212,34216,
+                (trade(34212.5),trade(34214.25)),(book(34210,104),book(34213)))
+        with self.assertRaisesRegex(Abstain,"ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH"):
+            fit((replace(a,source_run_label="alias-a"),replace(b,source_run_label="alias-b")))
+        with self.assertRaisesRegex(Abstain,"ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH"):
+            fit((a,replace(b,source_run_label="alias-b")))
+
+    def test_nonempty_heldout_split_source_alias_abstains(self):
+        m=fit((low(),high()))
+        e=build(low().source_run_label,34222,34226,(trade(34222.5),),
+                (book(34220),book(34222.5,104),book(34223)))
+        with self.assertRaisesRegex(Abstain,"ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH"):
+            evaluate(m,replace(e,source_run_label="new-heldout-alias"))
+        with self.assertRaisesRegex(Abstain,"TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP"):
+            evaluate(m,e)
+
+    def test_zero_heldout_split_source_alias_abstains(self):
+        m=fit((low(),high()))
+        z=zero(low().source_run_label,34222,34226,
+               (book(34220),book(34222.5,104),book(34223)))
+        with self.assertRaisesRegex(Abstain,"ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH"):
+            evaluate(m,replace(z,source_run_label="new-zero-alias"))
+        with self.assertRaisesRegex(Abstain,"TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP"):
+            evaluate(m,z)
+
+    def test_zero_training_split_source_alias_abstains(self):
+        a=low()
+        z=zero(a.source_run_label,34222,34226,
+               (book(34220),book(34222.5,104),book(34223)))
+        with self.assertRaisesRegex(Abstain,"ABIDES_DECLARED_SOURCE_RUN_LABEL_MISMATCH"):
+            fit((a,high(),replace(z,source_run_label="new-zero-train-alias")))
+
+    def test_matching_declared_duplicate_source_still_abstains(self):
+        a=low()
+        b=build(a.source_run_label,34212,34216,
+                (trade(34212.5),trade(34214.25)),(book(34210,104),book(34213)))
+        with self.assertRaisesRegex(Abstain,"REPLAY_OR_DEPENDENT_ABIDES_ORIGINAL_TRAINING_SOURCE"):
+            fit((a,b))
+
+    def test_identical_projection_with_different_matching_labels_still_abstains(self):
+        a=low()
+        replay=build("other-declared-source",34202,34206,
+                     (trade(34202.5),trade(34203.5),trade(34204.25)),
+                     (book(34200),book(34203,104)))
+        with self.assertRaisesRegex(Abstain,"REPLAY_OR_DEPENDENT_ABIDES_ORIGINAL_TRAINING_SOURCE"):
+            fit((a,replay))
+        with self.assertRaisesRegex(Abstain,"TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP"):
+            evaluate(fit((a,high())),replay)
+
+
 if __name__=="__main__":
     unittest.main()

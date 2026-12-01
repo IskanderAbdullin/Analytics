@@ -164,7 +164,7 @@
     "id": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17",
     "status": "IN_PROGRESS",
     "title": "Reconcile exact capture-window binding and complete zero-execution support before any further model use",
-    "why_next": "The #103/#104 fixes were implemented at b4332dc, followed by documentation-only commits to 3a8fb82. Both original CI runs succeeded; independent exact-head Windows 11 / Python 3.13.17 source-free suite passed 508/508. Official pinned Lab Control record and validate succeeded (16 events). Reconcile acceptance and independently assess the corrected input-integrity path before any new source use; retain the frozen negative study. Independent source-free audit at dc9e138 found same declared source-run labels discarded by screen and replaced by case aliases; issue #108 reproduces the split-run failure. Local minimal candidate passed 12 focused checks; shared source remains unchanged.",
+    "why_next": "The #103/#104 fixes were implemented at b4332dc, followed by documentation-only commits to 3a8fb82. Both original CI runs succeeded; independent exact-head Windows 11 / Python 3.13.17 source-free suite passed 508/508. Official pinned Lab Control record and validate succeeded (16 events). Reconcile acceptance and independently assess the corrected input-integrity path before any new source use; retain the frozen negative study. Independent source-free audit at dc9e138 found same declared source-run labels discarded by screen and replaced by case aliases; issue #108 reproduces the split-run failure. Local minimal candidate passed 12 focused checks; shared source remains unchanged. The exact candidate and seven new tests were independently reconstructed and verified: original 16/16, expanded original 18 pass/4 fail/1 error, patched 23/23. Full suite and Lab/independent acceptance pending.",
     "inputs": [
       "docs/MASTER_RESEARCH_PLAN.md",
       "docs/RESEARCH_SYNTHESIS_20261130.md",
@@ -245,8 +245,8 @@
     },
     {
       "scope": "Declared source-run identity across ABIDES train/heldout",
-      "status": "CONFIRMED_INTERNAL_BINDING_DEFECT_ISSUE_108",
-      "safe_workaround": "No new source use until local candidate is integrated and full regression/independent acceptance verified; prior negative results unchanged."
+      "status": "CANDIDATE_FOCUSED_VERIFIED_FULL_ACCEPTANCE_PENDING_ISSUE_108",
+      "safe_workaround": "No new source use until exact full source-free suite, pinned Lab and independent acceptance verified; prior negative results unchanged."
     }
   ],
   "operational_constraints": {
@@ -260,8 +260,8 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17: first reconcile #108 (declared screen run ID discarded; distinct projected windows under different outer labels can pass train and zero/nonempty evaluation). Reproduce using docs/ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md; review all construction sites/date/revision/allocation, integrate the local candidate and regression checks, full suite/CI and official pinned Lab record/validate. Do not close #104 until split/replay acceptance is verified. Keep #72/#97 open; no new source acquisition, seeds or trading.",
-  "last_session_result": "2026-12-01 source-free independent audit at dc9e138: five exact source blobs verified, six original control/counterexample executions; same declared source can be split by case-label mismatch. Local candidate 12/12 focused tests passed; not integrated; full suite/new CI/Lab event not run. Issue #108, docs/ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md. Prior exact 508/508 and 16-event Lab verification are historical for original implementation.",
+  "resume_instruction": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17: #108 candidate is integrated with exact-blob 23/23 focused red/green regression. Verify current commit readback and exact full source-free CI, review all construction sites/date/revision/allocation, perform official pinned Lab record/validate and independent review. Do not close #108/#104 until split/replay acceptance is verified. Keep #72/#97 open; no new source acquisition, seeds or trading.",
+  "last_session_result": "2026-12-01 #108 repair: exact 5 original modules and 16-test source verified; original 16/16, expanded old 18 pass/4 fail/1 error, patched 23/23 in Python 3.13.5; integration patch accompanying this state. Complete clone blocked by DNS; full suite/current CI/Lab/independent acceptance pending. Prior 508/508 historical, not new verification.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "started_utc": "2026-11-30T19:26:15.6544818Z",
@@ -432,5 +432,33 @@
     "independent_new_source_runs": 0,
     "official_lab_status": "PENDING_LOCAL_GITHUB_DNS_UNAVAILABLE",
     "scope": "Retrospective spent-manifest arithmetic only. No original study changes or eligibility reclassification; keep canonical #108 continuation."
+  },
+  "source_label_binding_candidate_20261201": {
+    "status": "FOCUSED_RED_GREEN_VERIFIED_FULL_SUITE_PENDING",
+    "base_commit": "5abd5c96fb8324573a403875f2dd1af5eb4be2ae",
+    "observed_utc": "2026-12-01T18:02:53Z",
+    "python": "3.13.5",
+    "command": "python -m unittest discover -s tests -p 'test_public_abides_m0_m1v4_ll.py'",
+    "original_tests_passed": 16,
+    "expanded_original": {
+      "pass": 18,
+      "fail": 4,
+      "error": 1,
+      "exit": 1
+    },
+    "candidate": {
+      "pass": 23,
+      "fail": 0,
+      "error": 0,
+      "exit": 0,
+      "elapsed_test_seconds": 0.012,
+      "screen_blob": "f98b5467f68f0f0b599809920d34a6b1f761510e",
+      "ll_blob": "ea69dbe76f61ace9baa922b3e4f9aed22a2b962d",
+      "test_blob": "68d5c67f7b7dceb8f277e8aa8d85bde7981847cd"
+    },
+    "full_repository_tested": false,
+    "lab_event_created": false,
+    "new_source_runs": 0,
+    "evidence": "docs/ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md"
   }
 }

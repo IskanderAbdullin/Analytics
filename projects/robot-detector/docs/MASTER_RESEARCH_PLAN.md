@@ -1,5 +1,11 @@
 # Market Robot Detector — единый живой научный план и техническое задание
 
+## 2026-12-01 — #108 declared source-run consistency repair, focused regression verified
+
+At 18:02:53 UTC, exact production blobs from `5abd5c96fb8324573a403875f2dd1af5eb4be2ae` and the original test module were reconstructed and hash-verified. The previously proposed minimal source-ID binding patch now has a red/green regression: 16/16 original tests passed, with seven additional tests old code fails four and errors once; the candidate passes **23/23** (Python 3.13.5, exit 0, 0.012 s). Exact two production and one test blob IDs are recorded in [the binding audit](ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md). This rejects split-source aliases for both zero/nonempty train and heldout windows while keeping projection replay protection and safe aggregates. It does not prove external identity, independent source worlds or real market quality.
+
+Next: confirm published commit and run full exact-head source-free CI/independent verification, official pinned Lab Control record/validate, then reconcile #108/#104 acceptance. DNS prevented full local Git clone; focused result is not full-suite verification. No source reruns, no new seeds, no trades, no change to the frozen negative study or release gate.
+
 ## 2026-12-01 — exact-head independent engineering verification and Lab Control
 
 The implementation at [b4332dc](https://github.com/IskanderAbdullin/Analytics/commit/b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11) remains unchanged. Actual clean checkout [3a8fb82](https://github.com/IskanderAbdullin/Analytics/commit/3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca) is two documentation-only commits ahead. On Windows 11/Python 3.13.17, `py -3.13 -m unittest discover -s tests -p test_*.py` returned **508/508 PASS**, exit 0 (7.352s unittest runtime), UTC 17:22:33–17:22:42. GitHub [run 46500055771](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055771) independently confirmed both Python 3.11 and 3.13 matrix jobs successful at b4332dc; [46500055796](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055796) is the separate successful source-free intensity workflow. No new GitHub CI is claimed at 3a8fb82.

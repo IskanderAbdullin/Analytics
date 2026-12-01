@@ -23,6 +23,7 @@ _ALLOWED_QUOTE=frozenset(("epoch_ns","bid_cents","ask_cents","depth_complete"))
 @dataclass(frozen=True)
 class PublicABIDESSparseL2Eligibility:
     unit: str
+    source_run_id: str
     capture_start_ns: int
     capture_end_ns: int
     public_trade_times_ns: tuple
@@ -148,7 +149,7 @@ def screen_abides_public_execution_sparse_l2(
         raise Abstain("UNRECONCILED_ABIDES_PUBLIC_EXECUTION_ELIGIBILITY")
     distinct=len(set(trade_times))
     return PublicABIDESSparseL2Eligibility(
-        UNIT,window_start_ns,window_end_ns,trade_times,tuple(selected),tuple(grouped),
+        UNIT,source_run_id,window_start_ns,window_end_ns,trade_times,tuple(selected),tuple(grouped),
         {
             "status":"SOURCE_FREE_ABIDES_PUBLIC_ONLY_CAUSAL_SCREEN_NOT_MARKET_VALIDATION",
             "source_family":"ABIDES_SIMULATOR",

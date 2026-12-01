@@ -178,4 +178,20 @@ Observed candidate result: 12 tests, 0 failures, 0.005 s, OK. These are not the 
 3. Preserve original 660-attempt study, 516 scored/144 abstained, infinity threshold, zero flags; no new data or independent-world claim.
 4. Existing project identity was not confirmed as a formal stable project_id; do not invent it for a v3 task record. Issue #108 plus this evidence and canonical checkpoint preserve the task pending identity resolution.
 
-Observed session start from launch metadata 17:38 UTC (minute precision), defect/candidate tests executed by 17:42 UTC, issue creation 17:42:50 UTC; clock sample 17:43:14 UTC. Active time not measured separately. Candidate changes are not committed to the production source. 
+Observed session start from launch metadata 17:38 UTC (minute precision), defect/candidate tests executed by 17:42 UTC, issue creation 17:42:50 UTC; clock sample 17:43:14 UTC. Active time not measured separately. Candidate changes are not committed to the production source.
+
+## 2026-12-01 follow-up: exact-blob regression and candidate integration
+
+At 18:02:53 UTC, using isolated Python 3.13.5, the five exact original modules and the existing 16-test module were reconstructed from immutable HEAD `5abd5c96fb8324573a403875f2dd1af5eb4be2ae` and verified with `git hash-object`. The environment could not resolve github.com for a complete clone. One manual transcription omitted the clock microsecond line; the blob check caught it and it was restored before any test execution.
+
+Command from the isolated project root: `python -m unittest discover -s tests -p 'test_public_abides_m0_m1v4_ll.py'`.
+
+| Source | Tests | Result |
+|---|---:|---|
+| Original production + original tests | 16 | 16 PASS |
+| Original production + seven new regression tests | 23 | 18 PASS, 4 FAIL, 1 ERROR (missing retained source ID), exit 1 |
+| Candidate production + same 23 tests | 23 | **23 PASS**, exit 0, 0.012 s |
+
+The exact candidate blobs are screen `f98b5467f68f0f0b599809920d34a6b1f761510e`, LL `ea69dbe76f61ace9baa922b3e4f9aed22a2b962d`, regression suite `68d5c67f7b7dceb8f277e8aa8d85bde7981847cd`. Seven tests cover declared ID retention/non-export; nonempty split-source alias in train; nonempty and zero heldout mismatches; zero training alias; matching duplicate source IDs; and identical public projection under differing matching IDs. Existing exact zero LL (-0.375), exposure and no-owner/no-FDR controls passed. The prior original test failure is a software regression control, not a new market experiment. No changes to normalization, capture interval, feature or rate formula. Declared consistency does not authenticate source identity; different actual days or captures cannot be certified independent by caller labels alone.
+
+The patch is carried with this report; verify actual branch readback and full source-free Python matrix CI on its commit, then complete official Lab Control record/validate using the pinned module and independent review. Full repository test suite, Windows verification, new Lab event, exhaustive construction-site audit, and final scientific acceptance were NOT run locally in this isolated session. #108 and #104 remain open until those checks and independent assessment; #72/#97 remain open. No new seeds, data acquisition, trades or frozen study changes.
