@@ -5,7 +5,7 @@ ABIDES simulated-UTC public EXEC, never LOBSTER visible type4 or owners.
 No original simulator jobs, independent source calibration or market FDR.
 """
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from hashlib import sha256
 from math import isfinite, fsum, log
@@ -26,6 +26,8 @@ class ABIDESPublicOriginalCase:
     end_ns: int
     public_execution_quote_screen: PublicABIDESSparseL2Eligibility
     full_window_exposure: ABIDESPublicFullWindowExposure
+    # Known full capture identity from the adapter; None for source-free toys.
+    full_public_capture_sha256: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,11 @@ class ABIDESPublicTrainOnlyIntensity:
     train_high_unique_clusters: int
     train_low_exposure_ns: int
     train_high_exposure_ns: int
+    train_full_public_capture_sha256s: tuple = field(default=(), repr=False)
+
+
+def _is_full_public_capture_digest(value):
+    return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
 def _source_fingerprint(case):
@@ -56,6 +63,9 @@ def _case_segments_and_events(case):
         raise Abstain("MISSING_TYPED_PUBLIC_ABIDES_ORIGINAL_SOURCE_CASE")
     if type(case.source_run_label) is not str or re.fullmatch(r"[A-Za-z0-9_.-]{1,128}",case.source_run_label) is None:
         raise Abstain("INVALID_OR_SENSITIVE_ABIDES_SOURCE_LABEL")
+    if (case.full_public_capture_sha256 is not None and
+        not _is_full_public_capture_digest(case.full_public_capture_sha256)):
+        raise Abstain("INVALID_FULL_PUBLIC_CAPTURE_DIGEST")
     screen=case.public_execution_quote_screen
     exposure=case.full_window_exposure
     if (type(screen) is not PublicABIDESSparseL2Eligibility or
@@ -102,11 +112,23 @@ def fit_abides_public_m0_m1v4_train_only(cases):
     records=[]
     ids=set()
     fps=set()
+    capture_digests=set()
+    capture_bound=None
     weighted=[]
     total_count=total_exposure=0
     for case in cases:
         segs,times=_case_segments_and_events(case)
         fingerprint=_source_fingerprint(case)
+        digest=case.full_public_capture_sha256
+        bound=digest is not None
+        if capture_bound is None:
+            capture_bound=bound
+        elif capture_bound!=bound:
+            raise Abstain("MIXED_FULL_PUBLIC_CAPTURE_PROVENANCE_IN_TRAINING")
+        if bound:
+            if digest in capture_digests:
+                raise Abstain("REUSED_FULL_PUBLIC_CAPTURE_IN_TRAINING")
+            capture_digests.add(digest)
         if case.source_run_label in ids or fingerprint in fps:
             raise Abstain("REPLAY_OR_DEPENDENT_ABIDES_ORIGINAL_TRAINING_SOURCE")
         ids.add(case.source_run_label)
@@ -147,6 +169,7 @@ def fit_abides_public_m0_m1v4_train_only(cases):
         median.numerator,median.denominator,
         tuple(sorted(ids)),tuple(sorted(fps)),
         counts[0],counts[1],duration[0],duration[1],
+        tuple(sorted(capture_digests)),
     )
 
 
@@ -160,6 +183,17 @@ def evaluate_abides_public_fixed_m0_m1v4(model, heldout):
         raise Abstain("INVALID_ABIDES_PUBLIC_TRAINED_RATES")
     median=Fraction(model.median_spread_numerator,model.median_spread_denominator)
     segs,clusters=_case_segments_and_events(heldout)
+    digests=model.train_full_public_capture_sha256s
+    if (type(digests) is not tuple or
+        any(not _is_full_public_capture_digest(d) for d in digests) or
+        (digests and (len(digests)!=len(set(digests)) or
+                      len(digests)!=len(model.train_original_run_labels)))):
+        raise Abstain("INVALID_TRAINED_FULL_PUBLIC_CAPTURE_PROVENANCE")
+    heldout_digest=heldout.full_public_capture_sha256
+    if bool(digests)!=(heldout_digest is not None):
+        raise Abstain("MIXED_FULL_PUBLIC_CAPTURE_PROVENANCE_IN_EVALUATION")
+    if heldout_digest in digests:
+        raise Abstain("TRAIN_EVALUATION_FULL_PUBLIC_CAPTURE_OVERLAP")
     if (heldout.source_run_label in model.train_original_run_labels or
         _source_fingerprint(heldout) in model.train_internal_public_fingerprints):
         raise Abstain("TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP")

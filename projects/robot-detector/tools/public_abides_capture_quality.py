@@ -108,6 +108,10 @@ def as_intensity_case(capture, *, source_run_label, start_ns, end_ns):
     from tools.public_abides_full_window_exposure import qualify_abides_full_window_l2_exposure
     from tools.public_abides_m0_m1v4_ll import ABIDESPublicOriginalCase
 
+    if type(capture) is not PublicCapture:
+        raise CaptureError("TYPED_PUBLIC_CAPTURE_REQUIRED")
+    # Use the same validated full payload for identity and projected rows.
+    capture = capture_from_payload(capture.payload())
     audit = audit_capture_window(capture, start_ns=start_ns, end_ns=end_ns)
     if not audit["full_time_coverage_qualified"] or not audit["model_has_execution_sample"]:
         raise Abstain("CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE")
@@ -131,4 +135,10 @@ def as_intensity_case(capture, *, source_run_label, start_ns, end_ns):
         simulation_date=capture.simulation_date,
         window_start_ns=start_ns, window_end_ns=end_ns)
     exposure = qualify_abides_full_window_l2_exposure(screen, start_ns=start_ns, end_ns=end_ns)
-    return ABIDESPublicOriginalCase(source_run_label, start_ns, end_ns, screen, exposure)
+    # Carry the original full-capture digest, not the per-window feature hash.
+    # A matching digest rejects known reuse; a different digest is not proof of
+    # independent original worlds, authentication, or actual source completeness.
+    return ABIDESPublicOriginalCase(
+        source_run_label, start_ns, end_ns, screen, exposure,
+        full_public_capture_sha256=audit["full_public_tape_sha256"],
+    )
