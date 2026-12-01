@@ -1,0 +1,128 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "99badad6-3f34-4e13-86a7-55d60d5314a7",
+    "occurred_at": "2026-12-01T18:31:16.203557+00:00",
+    "type": "testing",
+    "title": "Market Robot Detector: independent exact-head public row allocation verification",
+    "summary": "Independent focused 13/13 and full 528/528 pass on clean exact published head; no new source runs or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "a3f9eca683e8df070e27e643abefbaf20b2e3f38"
+  },
+  "changes": [],
+  "checks": [
+    {
+      "id": "rd110-focused-independent",
+      "title": "Independent exact-head allocation tests",
+      "kind": "regression",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_public_abides_capture*allocation.py -v",
+      "exit_code": 0,
+      "tested_commit": "a3f9eca683e8df070e27e643abefbaf20b2e3f38",
+      "counts": {
+        "passed": 13,
+        "failed": 0
+      },
+      "summary": "Windows Python 3.13.17; 13 tests in 0.037s, clean source checkout",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/a3f9eca683e8df070e27e643abefbaf20b2e3f38"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_CAPTURE_ROWS_INDEPENDENT_VERIFICATION_20261201.md"
+        },
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/110"
+        }
+      ]
+    },
+    {
+      "id": "rd110-full-independent",
+      "title": "Independent exact-head full source-free suite",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "a3f9eca683e8df070e27e643abefbaf20b2e3f38",
+      "counts": {
+        "passed": 528,
+        "failed": 0
+      },
+      "summary": "Windows Python 3.13.17, 8.023s, UTC 18:29:53.915–18:30:04.246, clean checkout; fixture failure messages expected",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/a3f9eca683e8df070e27e643abefbaf20b2e3f38"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_CAPTURE_ROWS_INDEPENDENT_VERIFICATION_20261201.md"
+        },
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/110"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "110",
+      "title": "RD-ABIDES-CAPTURE-ROWS-ALLOCATION",
+      "state": "mitigated",
+      "severity": "high",
+      "description": "Requested depth metadata alone previously distinguished otherwise identical full ordered public rows.",
+      "resolution": "Exact published-head independent source-free regressions and full suite pass; formal acceptance and scientific source-independence gate not claimed.",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/a3f9eca683e8df070e27e643abefbaf20b2e3f38"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_CAPTURE_ROWS_INDEPENDENT_VERIFICATION_20261201.md"
+        },
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/110"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd110-reconcile",
+      "title": "Reconcile #110/#109/#108/#104 and review source interval allocation",
+      "state": "todo",
+      "priority": "high",
+      "notes": "No new seeds or sources until gates are reconciled; distinct digests are not attestation."
+    }
+  ],
+  "limitations": [
+    "Source-free engineering only; no real-source authentication or physical owner claims.",
+    "Frozen 660-attempt negative study unchanged, no new source worlds or market FDR.",
+    "Formal acceptance remains separate."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/a3f9eca683e8df070e27e643abefbaf20b2e3f38"
+    },
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/docs/ABIDES_CAPTURE_ROWS_INDEPENDENT_VERIFICATION_20261201.md"
+    },
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/110"
+    }
+  ]
+}
