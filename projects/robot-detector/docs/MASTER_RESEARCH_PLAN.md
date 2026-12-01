@@ -1,6 +1,12 @@
 # Market Robot Detector — единый живой научный план и техническое задание
 
-## Active route — 2026-11-30
+## 2026-12-01 — exact-head independent engineering verification and Lab Control
+
+The implementation at [b4332dc](https://github.com/IskanderAbdullin/Analytics/commit/b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11) remains unchanged. Actual clean checkout [3a8fb82](https://github.com/IskanderAbdullin/Analytics/commit/3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca) is two documentation-only commits ahead. On Windows 11/Python 3.13.17, `py -3.13 -m unittest discover -s tests -p test_*.py` returned **508/508 PASS**, exit 0 (7.352s unittest runtime), UTC 17:22:33–17:22:42. GitHub [run 46500055771](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055771) independently confirmed both Python 3.11 and 3.13 matrix jobs successful at b4332dc; [46500055796](https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055796) is the separate successful source-free intensity workflow. No new GitHub CI is claimed at 3a8fb82.
+
+The pinned Robots/osengine-lab@41479a1114a3a55670017dad33ff5bc6e72f2434 module and schemas were verified against their exact Git blob hashes. Official `record` and `validate` succeeded (15 existing events, then 16 including new event). [Detailed test report](ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md) and [Lab event](https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/reports/osengine-lab/events/20261201T172340168026Z-18adf9d1-d37f-42c7-9980-ba4d82ec9853.json). The engineering evidence gate for #103/#104 is now available; independent acceptance remains to be reconciled. No new source runs, no modified frozen study, no owner/FDR inference. #72 and #97 stay open. Canonical next action: [autonomy_state.json](../research/autonomy_state.json).
+
+## Historical route — 2026-11-30 (superseded by verification above)
 
 The registered 119-seed-block public recurrence study is complete and its negative result is immutable: 660 attempts, 516 scored, 144 stale-book abstentions, infinity calibration threshold, zero flags across all cohorts including all 180 intended positives; the scientific usefulness gate fails. See [full source result](PUBLIC_RECURRENCE_SOURCE_RESULT_20261130.md) and the exact public bundle at commit 7ef91012c9137d2b4bac3ac53eaebdcd8133f414. Do not rerun or reinterpret those spent worlds as independent validation.
 

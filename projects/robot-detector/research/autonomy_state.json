@@ -1,13 +1,13 @@
 {
   "schema_version": "robot-detector-autonomous-state-v1",
-  "updated_utc_date": "2026-11-30",
+  "updated_utc_date": "2026-12-01",
   "repository": "IskanderAbdullin/Analytics",
   "project_root": "projects/robot-detector",
   "branch": "agent/robot-detector-l2-binphase-20261121",
   "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
   "research_contract": "docs/AUTONOMOUS_RESEARCH_TZ.md",
   "status": "ACTIVE_RESEARCH_NOT_RELEASED",
-  "last_verified_base_commit": "5fbf48d37295e855893fa77e94f5552ba97a1d74",
+  "last_verified_base_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca",
   "last_known_verified_results": [
     {
       "stage_id": "RD-PUBLIC-SOURCE-STUDY-16F",
@@ -164,7 +164,7 @@
     "id": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17",
     "status": "IN_PROGRESS",
     "title": "Reconcile exact capture-window binding and complete zero-execution support before any further model use",
-    "why_next": "The source-code baseline 7ef91012c9137d2b4bac3ac53eaebdcd8133f414 (the current implementation before two documentation/checkpoint-only commits) still contains two independently demonstrated source-free defects: the typed public screen loses its declared capture-window bounds, and the ABIDES screen/clock/LL path rejects empty execution windows. Both can distort exposure accounting. Separate unmerged candidate findings are now tracked as #103 and #104. Fixes must be reconciled with replay and coverage contracts; no new source worlds are justified until the original negative study and input-integrity defects are addressed.",
+    "why_next": "The #103/#104 fixes were implemented at b4332dc, followed by documentation-only commits to 3a8fb82. Both original CI runs succeeded; independent exact-head Windows 11 / Python 3.13.17 source-free suite passed 508/508. Official pinned Lab Control record and validate succeeded (16 events). Reconcile acceptance and independently assess the corrected input-integrity path before any new source use; retain the frozen negative study.",
     "inputs": [
       "docs/MASTER_RESEARCH_PLAN.md",
       "docs/RESEARCH_SYNTHESIS_20261130.md",
@@ -253,8 +253,8 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "Resume RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17. Infra fixes: LF checkout attributes (98e6881), portable POSIX/Windows locks (a75b506); Windows 11/Python 3.13: 498/498 tests PASS; .NET CLI build clean, SelfTests 134/134 PASS; GitHub Python 3.11/3.13 CI 46497973287 PASS. Next implement #103 exact capture-window binding and #104 complete zero-execution windows, keeping default ABSTAIN and independent coverage requirements. No seed runs or changes to the frozen negative study. Verify Lab Control and exact CI after implementation.",
-  "last_session_result": "Fixed Windows hash-stability and runner-lock portability (#105/#106): commits 98e6881/a75b506. Windows 11/Python 3.13: 498/498 PASS; .NET CLI build clean; SelfTests 134/134 PASS. Python 3.11/3.13 GitHub CI 46497973287 PASS. Next: #103/#104; no new source runs or seeds.",
+  "resume_instruction": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17: implementation, exact-head source-free tests and pinned Lab record/validate are verified. Reconcile #103/#104 acceptance with docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md and assess the corrected public-only path with preregistered source-free controls; keep #72/#97 scientific gates open. Do not repeat the implementation or rerun spent seeds; no new source acquisition or trading.",
+  "last_session_result": "2026-12-01: reproduced 508/508 deterministic source-free tests on 3a8fb82 (7.352s, exit 0); verified CI at b4332dc; pinned Lab Control record/validate passed, 16 events. No new seeds/source data; prior negative preserved. Report: docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "started_utc": "2026-11-30T19:26:15.6544818Z",
@@ -269,9 +269,9 @@
   "next_action_canonical": "resume_instruction",
   "history_gap": "Full ChatGPT transcript is not preserved in GitHub; audit via existing research plan, issues, commits and evidence, not imagined verbatim history.",
   "last_confirmed_source_free_ci": {
-    "sha": "72717a29c09dc946e5d39376691bd656158f1272",
-    "workflow_run": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46469448097",
-    "result": "437 exact public Python tests, success"
+    "sha": "b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11",
+    "workflow_run": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055771",
+    "result": "Both Python 3.11 and 3.13 matrix jobs success; separate source-free intensity run 46500055796 also success. Later HEAD 3a8fb82 verified locally: 508/508."
   },
   "last_confirmed_ci_at_base": {
     "sha": "8bd5a83b7198bf148b96ff97f6836ec36a76bf0e",

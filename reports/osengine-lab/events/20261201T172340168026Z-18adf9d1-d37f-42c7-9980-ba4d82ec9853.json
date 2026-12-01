@@ -1,0 +1,148 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "18adf9d1-d37f-42c7-9980-ba4d82ec9853",
+    "occurred_at": "2026-12-01T17:23:40.110173+00:00",
+    "type": "testing",
+    "title": "Robot Detector public-input integrity exact-head verification",
+    "summary": "Independently reviewed prior implementation and executed 508 source-free tests on the current working branch; frozen scientific result unchanged.",
+    "basis": "observed_by_agent",
+    "source_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_sparse_l2_screen.py",
+      "action": "reviewed",
+      "summary": "Reviewed the already committed exact capture-window binding and opt-in complete zero-execution screen; no source changes made by this run.",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11",
+          "source_commit": "b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11"
+        }
+      ]
+    },
+    {
+      "path": "projects/robot-detector/tools/public_abides_full_window_exposure.py",
+      "action": "reviewed",
+      "summary": "Verified source-free suite on the branch head containing the full-window causal exposure guard."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_abides_m0_m1v4_ll.py",
+      "action": "reviewed",
+      "summary": "Verified source-free suite on the branch head containing zero-count likelihood support."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-input-integrity-exact-head-windows-20261201",
+      "title": "Complete deterministic Python source-free suite, Windows 11 / Python 3.13.17",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca",
+      "counts": {
+        "passed": 508,
+        "failed": 0
+      },
+      "summary": "Observed 2026-12-01T17:22:33.3061841Z through 17:22:42.5547571Z; unittest reported Ran 508 tests in 7.352s, OK. Separate isolated checkout; no new original source simulation.",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md",
+          "source_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca"
+        },
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055771",
+          "source_commit": "b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11",
+          "detail": "Prior exact implementation commit matrix Python 3.11/3.13 both completed successfully; independently queried workflow jobs."
+        },
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/46500055796",
+          "source_commit": "b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11",
+          "detail": "Prior source-free intensity workflow completed successfully; not a new run."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "103",
+      "title": "Bind public L2 exposure to the exact captured interval",
+      "state": "mitigated",
+      "description": "Implementation and source-free verification observed; typed consistency is not source authentication.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/103"
+        }
+      ]
+    },
+    {
+      "id": "104",
+      "title": "Explicit opt-in complete zero-execution window",
+      "state": "mitigated",
+      "description": "Implementation and source-free verification observed; complete coverage remains a source assertion.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/104"
+        }
+      ]
+    },
+    {
+      "id": "72",
+      "title": "Independent scientific release gate",
+      "state": "open",
+      "description": "Physical owner identification and real-market FDR remain unknown; prior frozen negative result immutable.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/72"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-integrity-acceptance",
+      "title": "Reconcile stage evidence and assess the corrected input-integrity path independently",
+      "state": "todo",
+      "notes": "Do not rerun spent seeds or authorize new source acquisition based solely on software tests; preserve #72 and #97 scientific gates."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca",
+      "source_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca"
+    },
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11",
+      "source_commit": "b4332dc9a9c3566c8ca9bb90bc372ee31afbfb11"
+    },
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md",
+      "source_commit": "3a8fb82ffa47c97d2d6db1f2ed0e11412c30a8ca"
+    }
+  ],
+  "limitations": [
+    "Engineering verification only; no market-level scientific calibration or physical owner inference.",
+    "The frozen 660-attempt study remains negative: 516 scored, 144 abstentions, infinite threshold, zero flags including 180 intended positives.",
+    "No new original source runs, seeds, market-data acquisition or orders.",
+    "The prior implementation was completed by other work; this event records only the present independent evidence review and test execution."
+  ],
+  "notes": [
+    "Pinned Lab Control universal v2 module and both schemas verified byte-for-byte against Robots@41479a1114a3a55670017dad33ff5bc6e72f2434."
+  ]
+}
