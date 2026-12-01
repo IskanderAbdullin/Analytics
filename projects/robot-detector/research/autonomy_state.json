@@ -414,5 +414,23 @@
     "source_wall_seconds": 1358.929205,
     "separately_measured_agent_active_seconds": null,
     "reason_active_time_unavailable": "Tool waiting and active analysis were not tracked separately; elapsed is not relabelled as active work."
+  },
+  "paired_coverage_retrospective_audit_20261201": {
+    "status": "PUBLISHED_AGGREGATE_DIAGNOSTIC_LAB_PENDING",
+    "evidence_commit": "16b575b5ea2d1db21a45c3dbfb791ed5604f7268",
+    "evidence_path": "projects/robot-detector/docs/PUBLIC_RECURRENCE_PAIRED_COVERAGE_AUDIT_20261201.md",
+    "source_manifest_blob": "f1b4bdd450b3f643a3d5944e1318d7d921c86b70",
+    "calibration_complete_blocks": 4,
+    "calibration_blocks_total": 59,
+    "calibration_abstentions": 58,
+    "calibration_incomplete_blocks": 55,
+    "hypothetical_fixed20_only_remaining_incomplete_blocks": 5,
+    "evaluation_complete_all_blocks": 6,
+    "evaluation_blocks_total": 60,
+    "minimum_additional_evaluation_eligibilities_for_coverage_gate": 68,
+    "primary_sensitivity_ceiling_with_observed_coverage": 0.8666666666666667,
+    "independent_new_source_runs": 0,
+    "official_lab_status": "PENDING_LOCAL_GITHUB_DNS_UNAVAILABLE",
+    "scope": "Retrospective spent-manifest arithmetic only. No original study changes or eligibility reclassification; keep canonical #108 continuation."
   }
 }
