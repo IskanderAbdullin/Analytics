@@ -26,6 +26,18 @@ function pacificDay(ms) {
   }).format(new Date(ms));
 }
 
+function nextPacificMidnight(now) {
+  const day = pacificDay(now);
+  let before = now, after = now + 27 * 60 * 60 * 1000;
+  // The next local date change is at most 25h away with daylight transitions.
+  // Find it without assuming a fixed UTC offset at either end of the day.
+  while (after - before > 1) {
+    const mid = before + Math.floor((after - before) / 2);
+    if (pacificDay(mid) === day) before = mid; else after = mid;
+  }
+  return after;
+}
+
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -197,6 +209,7 @@ export class QuotaCoordinator {
           const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
           need(projectShape(projectId), "quota_project_identity_unconfigured");
           need(projectId === body.projectId && projectId === existing.project_id, "quota_project_id_mismatch");
+          need(existing.pacific_day === day, "quota_day_changed");
           need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
         }
         // Replays return the durable state; the caller must only dispatch when status is reserved.
@@ -218,7 +231,7 @@ export class QuotaCoordinator {
       need(!active, "shared_executor_lease_busy");
 
       const reservedUtc = new Date(now).toISOString();
-      const expiresUtc = new Date(Math.min(observed + SNAPSHOT_MAX_AGE_MS, now + SNAPSHOT_MAX_AGE_MS)).toISOString();
+      const expiresUtc = new Date(Math.min(observed + SNAPSHOT_MAX_AGE_MS, now + SNAPSHOT_MAX_AGE_MS, nextPacificMidnight(now))).toISOString();
       this.sql.exec(
         `INSERT INTO quota_operations
           (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id)
@@ -270,6 +283,7 @@ export class QuotaCoordinator {
         const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
         need(projectShape(projectId), "quota_project_identity_unconfigured");
         need(projectId === body.projectId && projectId === row.project_id, "quota_project_id_mismatch");
+        need(row.pacific_day === pacificDay(now), "quota_day_changed");
         need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
         this.sql.exec("UPDATE quota_operations SET status='started', started_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
       } else if (target === "success") {

@@ -87,11 +87,17 @@ const defaultHandler={async fetch(req,env){
 const apiHandler={async fetch(req,env,ctx){
  if(!configured(env)||!ctx.props||ctx.props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)return reply({error:"access_denied"},403);
  if(!ctx.auth?.scope?.includes(READ)){await mark(env,ctx.props.diagnostic,"mcp_scope_denied");return reply({error:"access_denied"},403)}
- let props=ctx.props;
- if(props.expiresAt<Date.now()+60000){try{props=await refresh(env,props)}catch{return reply({error:"reauthorization_required"},401)}}
- await mark(env,ctx.props.diagnostic,"mcp_authenticated");
- const headers=new Headers(req.headers);headers.set("authorization","Bearer "+props.accessToken);
- return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId,cloudArchiveEnv:{...await prepareArchiveEnv(env),archiveConsentGrantId:props.archiveConsentGrantId}});
+ const props=ctx.props;
+ await mark(env,props.diagnostic,"mcp_authenticated");
+ // The provider has already authenticated this MCP grant. Google OAuth is
+ // needed lazily for data operations, not to record a local consent opt-out.
+ const getGoogleBearer=async()=>{
+  try{
+   const current=props.expiresAt<Date.now()+60000?await refresh(env,props):props;
+   return "Bearer "+current.accessToken;
+  }catch{return null}
+ };
+ return core.fetch(req,{getGoogleBearer,allowedChannel:props.channelId,cloudArchiveEnv:{...await prepareArchiveEnv(env),archiveConsentGrantId:props.archiveConsentGrantId}});
 }};
 const provider = new OAuthProvider({
  apiRoute:"/mcp",apiHandler,defaultHandler,authorizeEndpoint:"/authorize",tokenEndpoint:"/oauth/token",

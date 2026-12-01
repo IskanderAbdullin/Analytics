@@ -431,3 +431,28 @@ test("unbound legacy reserved lease cannot gain dispatch authority after migrati
  assert.equal(upgraded.status().activeLease.operationId,id);
  assert.equal(upgraded.status().chargedUnits,291);
 });
+
+test("new reservation is clipped at Pacific midnight in standard and daylight time",()=>{
+ for(const cut of ["2026-12-01T08:00:00.000Z","2026-07-01T07:00:00.000Z",
+                   "2026-03-09T07:00:00.000Z","2026-11-02T08:00:00.000Z"]){
+  const now=Date.parse(cut)-5000,f=fixture(now);
+  f.observe();
+  const ticket=f.reserve("p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaa9f01");
+  assert.equal(ticket.expiresUtc,cut);
+ }
+});
+test("old restricted lease does not cross midnight; history and charge remain",()=>{
+ const cut=Date.parse("2026-12-01T08:00:00.000Z");
+ const f=fixture(cut-5000),id="p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaa9f02";
+ f.observe();
+ f.reserve(id);
+ // Simulate a pre-fix record whose expiry was not clipped at the day boundary.
+ f.storage.db.prepare("UPDATE quota_operations SET expires_utc=? WHERE operation_id=?").run(new Date(cut+30000).toISOString(),id);
+ const next=new QuotaCoordinator({storage:f.storage},{CLOCK:()=>cut,YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project"});
+ const args={operationId:id,clientId:"youtube-archive-owner",units:291,projectId:"test-youtube-project"};
+ assert.throws(()=>next.reserve(args),/quota_day_changed/);
+ assert.throws(()=>next.transition(args,"started"),/quota_day_changed/);
+ assert.equal(next.status().activeLease.operationId,id);
+ assert.equal(next.status().activeLease.status,"reserved");
+ assert.equal(f.coordinator.status().chargedUnits,291);
+});
