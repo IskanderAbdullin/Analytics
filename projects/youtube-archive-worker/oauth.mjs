@@ -3,7 +3,7 @@ import core from "./worker.mjs";
 import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
-import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance} from "./archive-consent.mjs";
+import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy} from "./archive-consent.mjs";
 export {ArchiveConsent} from "./archive-consent-do.mjs";
 export {QuotaCoordinator} from "./quota-coordinator-do.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -16,7 +16,7 @@ const defaultHandler={async fetch(req,env){
   let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
   try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
   try{legacyErrorRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",body:"grant_type=diagnostic"}).redirect==="error"}catch{}
-  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.5",cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,quotaCoordinatorConfigured:!!env.QUOTA_COORDINATOR,quotaDispatchEnabled:env.QUOTA_DISPATCH_ENABLED==="true",quotaProjectConfigured:typeof env.YOUTUBE_QUOTA_PROJECT_ID==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.YOUTUBE_QUOTA_PROJECT_ID),captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
+  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:"0.2.6",cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,archiveConsentConfigured:!!env.ARCHIVE_CONSENT,archivePolicyConfigured:!!configuredArchivePolicy(env),quotaCoordinatorConfigured:!!env.QUOTA_COORDINATOR,quotaDispatchEnabled:env.QUOTA_DISPATCH_ENABLED==="true",quotaProjectConfigured:typeof env.YOUTUBE_QUOTA_PROJECT_ID==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.YOUTUBE_QUOTA_PROJECT_ID),captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
  }
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);
