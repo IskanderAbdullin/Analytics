@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {ARCHIVE_NOTICE_URL} from "./archive-policy-publication.mjs";
 import {registerHooks} from "node:module";
 const data=code=>"data:text/javascript,"+encodeURIComponent(code);
 registerHooks({resolve(spec,ctx,next){
@@ -11,7 +13,7 @@ const {default:worker}=await import("./oauth.mjs");
 const {ArchiveConsentStore,configuredArchivePolicy,recordArchiveAcceptance,verifyArchiveConsent}=await import("./archive-consent.mjs");
 const channel="UC"+"a".repeat(22),gid="12345678-1234-4123-8123-123456789abc";
 async function setup(accepted=true){
- const env={GOOGLE_CLIENT_ID:"example.apps.googleusercontent.com",GOOGLE_CLIENT_SECRET:"synthetic",YOUTUBE_OWNER_CHANNEL_ID:channel,ARCHIVE_CONSENT_POLICY_VERSION:"fixture-1",ARCHIVE_CONSENT_POLICY_SHA256:"a".repeat(64),ARCHIVE_CONSENT_POLICY_URL:"https://fixture.invalid/privacy",OAUTH_KV:{put:async()=>{}}};
+ const env={GOOGLE_CLIENT_ID:"example.apps.googleusercontent.com",GOOGLE_CLIENT_SECRET:"synthetic",YOUTUBE_OWNER_CHANNEL_ID:channel,ARCHIVE_CONSENT_POLICY_VERSION:"fixture-1",ARCHIVE_CONSENT_POLICY_SHA256:createHash("sha256").update("Synthetic notice\n").digest("hex"),ARCHIVE_CONSENT_POLICY_URL:ARCHIVE_NOTICE_URL,ARCHIVE_CONSENT_POLICY_TEXT:"Synthetic notice\n",OAUTH_KV:{put:async()=>{}}};
  const data=new Map,storage={get:async k=>data.get(k),put:async(k,v)=>{data.set(k,v)},transaction:async fn=>fn(storage)};
  const internal=new ArchiveConsentStore(storage,env);
  env.ARCHIVE_CONSENT={idFromName:x=>x,get:()=>({fetch:r=>internal.fetch(r)})};
@@ -58,4 +60,17 @@ test("upstream-dependent legacy query still reports failed refresh as unauthoriz
  assert.equal(res.status,401);
  assert.equal((await res.json()).error,"reauthorization_required");
  assert.equal(open(),1);
+}));
+
+test("accepted grant with a changed or unavailable public notice blocks dispatch before Google refresh",()=>withUnavailableOAuth(async open=>{
+ const {env,ctx}=await setup();
+ env.ARCHIVE_CONSENT_POLICY_TEXT+="changed";
+ const res=await call(env,ctx,"youtube_cloud_archive_one",{});
+ assert.equal(res.status,200);
+ assert.equal((await res.json()).result.content[0].text,"owner_consent_required");
+ assert.equal(open(),0);
+ // A missing notice must not prevent local opt-out.
+ const revoked=await call(env,ctx,revoke,confirm);
+ assert.deepEqual(JSON.parse((await revoked.json()).result.content[0].text),{revoked:true});
+ assert.equal(open(),0);
 }));

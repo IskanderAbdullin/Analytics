@@ -5,15 +5,18 @@ import { join } from "node:path";
 import { build, version as esbuildVersion } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { ARCHIVE_NOTICE_URL } from "./archive-policy-publication.mjs";
 const require=createRequire(import.meta.url);
 const projectId="test-youtube-project", channel="UC"+"a".repeat(22);
 const grantId="12345678-1234-4123-8123-123456789abc";
-const version="fixture-1",sha256="a".repeat(64),policyUrl="https://fixture.invalid/privacy";
+const noticeText="Synthetic public notice.\n";
+const version="fixture-1",sha256=createHash("sha256").update(noticeText).digest("hex"),policyUrl=ARCHIVE_NOTICE_URL;
 const binding={
  GOOGLE_CLIENT_ID:"example.apps.googleusercontent.com",GOOGLE_CLIENT_SECRET:"synthetic-only",
  YOUTUBE_OWNER_CHANNEL_ID:channel,YOUTUBE_QUOTA_PROJECT_ID:projectId,QUOTA_DISPATCH_ENABLED:"false",
  ARCHIVE_CONSENT_POLICY_VERSION:version,ARCHIVE_CONSENT_POLICY_SHA256:sha256,
- ARCHIVE_CONSENT_POLICY_URL:policyUrl
+ ARCHIVE_CONSENT_POLICY_URL:policyUrl,ARCHIVE_CONSENT_POLICY_TEXT:noticeText
 };
 const fixtureDir=mkdtempSync(join(tmpdir(),"archive-runtime-fixture-"));
 const bundlePath=join(fixtureDir,"runtime-bundle.mjs");
@@ -34,6 +37,10 @@ async function check(mf,restarted){
  assert.equal(health.version,"0.2.6");
  assert.equal(health.archiveConsentConfigured,true);
  assert.equal(health.archivePolicyConfigured,true);
+ assert.equal(health.archivePolicyPublished,true);
+ const notice=await mf.dispatchFetch("http://localhost/privacy");
+ assert.equal(notice.status,200);assert.equal(await notice.text(),noticeText);
+ checks.push(restarted?"restart notice bytes":"public notice bytes");
  assert.equal(health.quotaCoordinatorConfigured,true);
  assert.equal(health.quotaProjectConfigured,true);
  assert.equal(health.quotaDispatchEnabled,false);
@@ -80,12 +87,12 @@ let mf=new Miniflare(convertV4MiniflareOptions({...settings,host:"127.0.0.1",cf:
 try{await check(mf,false)}finally{await mf.dispose()}
 mf=new Miniflare(convertV4MiniflareOptions({...settings,host:"127.0.0.1",cf:false,telemetry:{enabled:false}}));
 try{await check(mf,true)}finally{await mf.dispose()}
-const absent=new Miniflare(convertV4MiniflareOptions({...settings,host:"127.0.0.1",cf:false,telemetry:{enabled:false},durableObjects:undefined,resourcePersistencePath:undefined,bindings:{...binding,ARCHIVE_CONSENT_POLICY_VERSION:"",ARCHIVE_CONSENT_POLICY_SHA256:"",ARCHIVE_CONSENT_POLICY_URL:""}}));
+const absent=new Miniflare(convertV4MiniflareOptions({...settings,host:"127.0.0.1",cf:false,telemetry:{enabled:false},durableObjects:undefined,resourcePersistencePath:undefined,bindings:{...binding,ARCHIVE_CONSENT_POLICY_VERSION:"",ARCHIVE_CONSENT_POLICY_SHA256:"",ARCHIVE_CONSENT_POLICY_URL:"",ARCHIVE_CONSENT_POLICY_TEXT:""}}));
 try{
  const r=await absent.dispatchFetch("http://localhost/healthz");
  assert.equal(r.status,200);
  const h=await r.json();
- assert.equal(h.archiveConsentConfigured,false);assert.equal(h.archivePolicyConfigured,false);assert.equal(h.quotaCoordinatorConfigured,false);assert.equal(h.quotaDispatchEnabled,false);
+ assert.equal(h.archiveConsentConfigured,false);assert.equal(h.archivePolicyConfigured,false);assert.equal(h.archivePolicyPublished,false);assert.equal((await absent.dispatchFetch("http://localhost/privacy")).status,404);assert.equal(h.quotaCoordinatorConfigured,false);assert.equal(h.quotaDispatchEnabled,false);
  checks.push("no-bindings fail-closed health");
 }finally{await absent.dispose()}
 console.log(JSON.stringify({ok:true,esbuildVersion,wranglerVersion:require("wrangler/package.json").version,checks}));

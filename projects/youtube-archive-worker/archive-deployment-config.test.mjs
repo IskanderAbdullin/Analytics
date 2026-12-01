@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { ARCHIVE_NOTICE_URL } from "./archive-policy-publication.mjs";
 import { readFileSync } from "node:fs";
 import { archiveDeploymentConfig, POLICY_KEYS } from "./archive-deployment-config.mjs";
 import { archivePolicyForForm } from "./archive-consent.mjs";
+const noticeText="Synthetic notice for local tests only.\n";
 const policy = {
   ARCHIVE_CONSENT_POLICY_VERSION: "fixture-1",
-  ARCHIVE_CONSENT_POLICY_SHA256: "a".repeat(64),
-  ARCHIVE_CONSENT_POLICY_URL: "https://fixture.invalid/privacy",
+  ARCHIVE_CONSENT_POLICY_SHA256: createHash("sha256").update(noticeText).digest("hex"),
+  ARCHIVE_CONSENT_POLICY_URL: ARCHIVE_NOTICE_URL,
+  ARCHIVE_CONSENT_POLICY_TEXT: noticeText,
 };
 const quota = {quotaNamespace: "YES", projectId: "test-youtube-project"};
 const consent = {consentNamespace: "YES", policy};
@@ -61,12 +65,12 @@ test("reject partial or malformed policy and half-configured consent",()=>{
 });
 test("reject ambiguous/mismatched/cross-Worker namespaces and policy changes",()=>{
   assert.throws(()=>archiveDeploymentConfig([...old,old[0]]),/consent_policy_binding_ambiguous/);
-  assert.throws(()=>archiveDeploymentConfig([...old,old[3]]),/consent_namespace_binding_ambiguous/);
+  assert.throws(()=>archiveDeploymentConfig([...old,old[4]]),/consent_namespace_binding_ambiguous/);
   assert.throws(()=>archiveDeploymentConfig(old,{policy:{...policy,ARCHIVE_CONSENT_POLICY_VERSION:"v2"}}),/consent_policy_binding_mismatch/);
   assert.throws(()=>archiveDeploymentConfig([doBinding("ARCHIVE_CONSENT","Wrong")]),/consent_namespace_binding_mismatch/);
-  assert.throws(()=>archiveDeploymentConfig([{...old[3],script_name:"different-worker"}]),/archive_external_namespace_binding/);
-  assert.throws(()=>archiveDeploymentConfig([{...old[4],environment:"production"}]),/archive_external_namespace_binding/);
-  assert.throws(()=>archiveDeploymentConfig([old[0],old[3]]),/consent_policy_incomplete/);
+  assert.throws(()=>archiveDeploymentConfig([{...old[4],script_name:"different-worker"}]),/archive_external_namespace_binding/);
+  assert.throws(()=>archiveDeploymentConfig([{...old[5],environment:"production"}]),/archive_external_namespace_binding/);
+  assert.throws(()=>archiveDeploymentConfig([old[0],old[4]]),/consent_policy_incomplete/);
 });
 test("deployment entrypoint uses combined bindings, explicit exports and safe health checks",()=>{
   const deploy=readFileSync(new URL("./deploy-oauth.mjs",import.meta.url),"utf8");
@@ -79,4 +83,5 @@ test("deployment entrypoint uses combined bindings, explicit exports and safe he
   assert.ok(deploy.includes("h.quotaDispatchEnabled!==false"));
   assert.ok(oauth.includes('export {ArchiveConsent} from "./archive-consent-do.mjs"'));
   assert.ok(oauth.includes("archivePolicyConfigured:!!configuredArchivePolicy(env)"));
+  assert.ok(deploy.includes("h.archivePolicyPublished!==archiveConfig.policyConfigured"));
 });

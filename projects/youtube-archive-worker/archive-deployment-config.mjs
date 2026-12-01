@@ -1,10 +1,12 @@
-import { configuredArchivePolicy } from "./archive-consent.mjs";
+import { createHash } from "node:crypto";
+import { archivePublicationShape } from "./archive-policy-publication.mjs";
 import { quotaDeploymentConfig } from "./quota-deployment-config.mjs";
 
 export const POLICY_KEYS = [
   "ARCHIVE_CONSENT_POLICY_VERSION",
   "ARCHIVE_CONSENT_POLICY_SHA256",
   "ARCHIVE_CONSENT_POLICY_URL",
+  "ARCHIVE_CONSENT_POLICY_TEXT",
 ];
 const NAME = "youtube-archive-owner";
 const need = (ok, code) => { if (!ok) throw new Error(code); };
@@ -48,8 +50,9 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
   need(oldCount === 0 || oldCount === POLICY_KEYS.length, "consent_policy_incomplete");
   for (const candidate of [oldCount ? old : null, provided.length ? supplied : null]) {
     if (!candidate) continue;
-    const parsed = configuredArchivePolicy(candidate);
-    need(parsed && parsed.url === candidate.ARCHIVE_CONSENT_POLICY_URL,
+    const publication = archivePublicationShape(candidate);
+    need(publication && publication.policy.url === candidate.ARCHIVE_CONSENT_POLICY_URL &&
+      createHash("sha256").update(publication.bytes).digest("hex") === publication.policy.sha256,
       "consent_policy_invalid");
   }
   if (oldCount && provided.length) {
