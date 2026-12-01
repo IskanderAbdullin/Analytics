@@ -164,7 +164,7 @@
     "id": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17",
     "status": "IN_PROGRESS",
     "title": "Reconcile exact capture-window binding and complete zero-execution support before any further model use",
-    "why_next": "The #103/#104 fixes were implemented at b4332dc, followed by documentation-only commits to 3a8fb82. Both original CI runs succeeded; independent exact-head Windows 11 / Python 3.13.17 source-free suite passed 508/508. Official pinned Lab Control record and validate succeeded (16 events). Reconcile acceptance and independently assess the corrected input-integrity path before any new source use; retain the frozen negative study.",
+    "why_next": "The #103/#104 fixes were implemented at b4332dc, followed by documentation-only commits to 3a8fb82. Both original CI runs succeeded; independent exact-head Windows 11 / Python 3.13.17 source-free suite passed 508/508. Official pinned Lab Control record and validate succeeded (16 events). Reconcile acceptance and independently assess the corrected input-integrity path before any new source use; retain the frozen negative study. Independent source-free audit at dc9e138 found same declared source-run labels discarded by screen and replaced by case aliases; issue #108 reproduces the split-run failure. Local minimal candidate passed 12 focused checks; shared source remains unchanged.",
     "inputs": [
       "docs/MASTER_RESEARCH_PLAN.md",
       "docs/RESEARCH_SYNTHESIS_20261130.md",
@@ -193,7 +193,8 @@
       "Focused adversarial tests, full source-free suite, exact commit CI and Lab Control record/validate on the resulting SHA",
       "No new simulator seeds or source study reruns until integrity defects are repaired and independently assessed",
       "Cross-platform nonblocking runner locks for Windows and POSIX, preserving fail-closed concurrency semantics",
-      "Project-scoped LF checkout attributes so frozen source/protocol hashes remain byte-stable on Windows"
+      "Project-scoped LF checkout attributes so frozen source/protocol hashes remain byte-stable on Windows",
+      "Resolve #108 declared source-run label mismatch; preserve projection replay, empty-window and capture-window controls; full suite, exact CI and pinned Lab Control before acceptance."
     ],
     "acceptance": [
       "Original capture-window extension counterexample is rejected for both start and end extension; valid contained windows remain bounded by exact captured interval",
@@ -209,7 +210,8 @@
     "issue_url": "https://github.com/IskanderAbdullin/Analytics/issues/97",
     "child_issues": [
       "https://github.com/IskanderAbdullin/Analytics/issues/103",
-      "https://github.com/IskanderAbdullin/Analytics/issues/104"
+      "https://github.com/IskanderAbdullin/Analytics/issues/104",
+      "https://github.com/IskanderAbdullin/Analytics/issues/108"
     ],
     "supporting_issues": [
       "https://github.com/IskanderAbdullin/Analytics/issues/105",
@@ -240,6 +242,11 @@
       "scope": "Further paid/vendor market datasets",
       "status": "REQUIRES_SEPARATE_SOURCE_ACCESS_RIGHTS",
       "safe_workaround": "Use openly offered sample for noncommercial scientific study, never redistribute original vendor files"
+    },
+    {
+      "scope": "Declared source-run identity across ABIDES train/heldout",
+      "status": "CONFIRMED_INTERNAL_BINDING_DEFECT_ISSUE_108",
+      "safe_workaround": "No new source use until local candidate is integrated and full regression/independent acceptance verified; prior negative results unchanged."
     }
   ],
   "operational_constraints": {
@@ -253,8 +260,8 @@
     "pc_agent_only_with_explicit_user_approval": true,
     "do_not_close_master_issue_after_single_stage": true
   },
-  "resume_instruction": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17: implementation, exact-head source-free tests and pinned Lab record/validate are verified. Reconcile #103/#104 acceptance with docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md and assess the corrected public-only path with preregistered source-free controls; keep #72/#97 scientific gates open. Do not repeat the implementation or rerun spent seeds; no new source acquisition or trading.",
-  "last_session_result": "2026-12-01: reproduced 508/508 deterministic source-free tests on 3a8fb82 (7.352s, exit 0); verified CI at b4332dc; pinned Lab Control record/validate passed, 16 events. No new seeds/source data; prior negative preserved. Report: docs/ABIDES_PUBLIC_INPUT_INTEGRITY_VALIDATION_20261201.md.",
+  "resume_instruction": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17: first reconcile #108 (declared screen run ID discarded; distinct projected windows under different outer labels can pass train and zero/nonempty evaluation). Reproduce using docs/ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md; review all construction sites/date/revision/allocation, integrate the local candidate and regression checks, full suite/CI and official pinned Lab record/validate. Do not close #104 until split/replay acceptance is verified. Keep #72/#97 open; no new source acquisition, seeds or trading.",
+  "last_session_result": "2026-12-01 source-free independent audit at dc9e138: five exact source blobs verified, six original control/counterexample executions; same declared source can be split by case-label mismatch. Local candidate 12/12 focused tests passed; not integrated; full suite/new CI/Lab event not run. Issue #108, docs/ABIDES_DECLARED_SOURCE_LABEL_BINDING_AUDIT_20261201.md. Prior exact 508/508 and 16-event Lab verification are historical for original implementation.",
   "master_research_plan": "docs/MASTER_RESEARCH_PLAN.md",
   "active_run_time_log": {
     "started_utc": "2026-11-30T19:26:15.6544818Z",
