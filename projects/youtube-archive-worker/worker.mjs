@@ -1,3 +1,4 @@
+import {verifyArchiveConsent} from "./archive-consent.mjs";
 import {archiveTools,ready as cloudReady,cloudCall} from "./cloud-archive.mjs";
 const ROOT = "https://www.googleapis.com/youtube/v3/";
 const tools = [
@@ -86,13 +87,30 @@ export default {async fetch(req,env={}){
  if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  let msg;try{const body=await req.text();if(body.length>16384)return json({error:"body_too_large"},413);msg=JSON.parse(body)}catch{return error(null,-32700,"Parse error")}
  if(!msg||Array.isArray(msg)||msg.jsonrpc!=="2.0")return error(null,-32600,"Invalid request");
- if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.5"}});
+ if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.6"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
  if(msg.method==="tools/list")return rpc(msg.id,{tools:env.cloudArchiveEnv?[...tools,...archiveTools]:tools});
  if(msg.method!=="tools/call")return error(msg.id,-32601,"Method not found");
- const token=req.headers.get("authorization")??"";
- if(!/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(token))return json({error:"Google OAuth bearer token required"},401);
- try{const name=msg.params?.name,args=msg.params?.arguments??{};if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("Invalid arguments");let result;if(archiveTools.some(t=>t.name===name)){if(!env.cloudArchiveEnv)throw new Error("Cloud archive unavailable");try{result=await cloudCall(name,args,token,env.allowedChannel,env.cloudArchiveEnv)}catch(e){throw new Error(/^[a-z_]+(?:_\d{3})?$/.test(e?.message??"")?e.message:"cloud_operation_stopped_reconcile_before_retry")}}else{if(cloudReady(env.cloudArchiveEnv))throw new Error("Legacy YouTube calls paused while cloud archive is configured");result=await call(name,args,token,env.allowedChannel)}return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]})}
+ try{
+  const name=msg.params?.name,args=msg.params?.arguments??{};
+  if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("Invalid arguments");
+  const serverAuthenticated=typeof env.getGoogleBearer==="function";
+  if(name==="youtube_cloud_archive_authorization_revoke"){
+   if(!serverAuthenticated||typeof env.revokeGoogleAuthorization!=="function")throw new Error("owner_grant_required");
+   if(Object.keys(args).length!==1||args.confirm!=="revoke-google-project-authorization")throw new Error("project_revocation_confirmation_required");
+   const result=await env.revokeGoogleAuthorization();return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]});
+  }
+  const localArchiveControl=serverAuthenticated&&["youtube_cloud_archive_consent_revoke","youtube_cloud_archive_status","youtube_cloud_archive_purge","youtube_cloud_archive_quota_observe"].includes(name);
+  if(serverAuthenticated&&name==="youtube_cloud_archive_one"){
+   await verifyArchiveConsent(env.cloudArchiveEnv,env.allowedChannel,env.cloudArchiveEnv?.archiveConsentGrantId);
+  }
+  let token="";
+  if(!localArchiveControl){
+   token=serverAuthenticated?await env.getGoogleBearer({requireFresh:name==="youtube_cloud_archive_one"}):req.headers.get("authorization")??"";
+   if(!token&&serverAuthenticated)return json({error:"reauthorization_required"},401);
+   if(!/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(token))return json({error:"Google OAuth bearer token required"},401);
+  }
+  let result;if(archiveTools.some(t=>t.name===name)){if(!env.cloudArchiveEnv)throw new Error("Cloud archive unavailable");try{result=await cloudCall(name,args,token,env.allowedChannel,env.cloudArchiveEnv)}catch(e){throw new Error(/^[a-z_]+(?:_\d{3})?$/.test(e?.message??"")?e.message:"cloud_operation_stopped_reconcile_before_retry")}}else{if(cloudReady(env.cloudArchiveEnv))throw new Error("Legacy YouTube calls paused while cloud archive is configured");result=await call(name,args,token,env.allowedChannel)}return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]})}
  catch(e){return rpc(msg.id,{isError:true,content:[{type:"text",text:e instanceof Error?e.message:"YouTube request failed"}]})}
 }};

@@ -1,0 +1,367 @@
+const VERSION = "youtube-quota-coordinator-v2";
+const PACIFIC = "America/Los_Angeles";
+const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
+const DAILY_RESERVE = 1000;
+const LOCAL_CAP = 9000;
+// Only the Worker is integrated today. Desktop and legacy local callers stay unregistered until they share this lease.
+const ALLOWED_CLIENTS = new Set(["youtube-archive-owner"]);
+
+function need(condition, code) {
+  if (!condition) throw new Error(code);
+}
+
+function isoTime(value, code) {
+  need(typeof value === "string", code);
+  const parsed = Date.parse(value);
+  need(Number.isFinite(parsed), code);
+  return parsed;
+}
+
+function pacificDay(ms) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: PACIFIC,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(ms));
+}
+
+function nextPacificMidnight(now) {
+  const day = pacificDay(now);
+  let before = now, after = now + 27 * 60 * 60 * 1000;
+  // The next local date change is at most 25h away with daylight transitions.
+  // Find it without assuming a fixed UTC offset at either end of the day.
+  while (after - before > 1) {
+    const mid = before + Math.floor((after - before) / 2);
+    if (pacificDay(mid) === day) before = mid; else after = mid;
+  }
+  return after;
+}
+
+function json(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+function operationShape(value) {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(value);
+}
+
+const projectShape = value => typeof value === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(value);
+
+function clientShape(value) {
+  return typeof value === "string" && /^[a-z][a-z0-9-]{2,63}$/.test(value);
+}
+
+function ledgerTotal(sql, day) {
+  const row = sql.exec(
+    "SELECT COALESCE(SUM(units), 0) AS units FROM quota_operations WHERE pacific_day = ? AND status IN ('reserved', 'started', 'success', 'unknown')",
+    day,
+  ).one();
+  return Number(row.units);
+}
+
+export class QuotaCoordinator {
+  constructor(ctx, env = {}) {
+    this.ctx = ctx;
+    this.env = env;
+    this.sql = ctx.storage.sql;
+    need(typeof ctx.storage.transactionSync === "function", "sqlite_transaction_sync_required");
+    ctx.storage.transactionSync(() => {
+      this.sql.exec(`
+        CREATE TABLE IF NOT EXISTS quota_snapshots (
+          pacific_day TEXT PRIMARY KEY,
+          observed_utc TEXT NOT NULL,
+          limit_units INTEGER NOT NULL CHECK(limit_units > 0),
+          console_used INTEGER NOT NULL CHECK(console_used >= 0),
+          effective_used INTEGER NOT NULL CHECK(effective_used >= 0),
+          ledger_total_at_observation INTEGER NOT NULL CHECK(ledger_total_at_observation >= 0),
+          source TEXT NOT NULL,
+          owner_principal TEXT NOT NULL,
+          project_id TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS quota_operations (
+          operation_id TEXT PRIMARY KEY,
+          pacific_day TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          units INTEGER NOT NULL CHECK(units > 0),
+          status TEXT NOT NULL CHECK(status IN ('reserved', 'started', 'success', 'unknown', 'closed_unused')),
+          request_hash TEXT NOT NULL,
+          reserved_utc TEXT NOT NULL,
+          expires_utc TEXT NOT NULL,
+          snapshot_observed_utc TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          started_utc TEXT,
+          settled_utc TEXT
+        );
+        CREATE TABLE IF NOT EXISTS quota_active_lease (
+          singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+          operation_id TEXT NOT NULL UNIQUE,
+          created_utc TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS quota_operations_by_day
+          ON quota_operations(pacific_day, status);
+      `);
+      const snapshotColumns = this.sql.exec("PRAGMA table_info(quota_snapshots)").toArray();
+      if (!snapshotColumns.some(column => column.name === "project_id")) {
+        this.sql.exec("ALTER TABLE quota_snapshots ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
+      }
+      const operationColumns = this.sql.exec("PRAGMA table_info(quota_operations)").toArray();
+      if (!operationColumns.some(column => column.name === "project_id")) {
+        // Do not guess which GCP project hosted previously reserved operations.
+        this.sql.exec("ALTER TABLE quota_operations ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
+      }
+      // Preserve idempotent replay when upgrading records written by coordinator v1.
+      this.sql.exec(
+        "UPDATE quota_operations SET request_hash = replace(request_hash, 'youtube-quota-coordinator-v1|', ?) WHERE request_hash LIKE 'youtube-quota-coordinator-v1|%'",
+        VERSION + "|",
+      );
+    });
+  }
+
+  now() {
+    return typeof this.env.CLOCK === "function" ? this.env.CLOCK() : Date.now();
+  }
+
+  observe(body) {
+    const now = this.now();
+    const observed = isoTime(body.observedUtc, "invalid_observation_time");
+    const limit = body.limitUnits;
+    const used = body.usedUnits;
+    const owner = body.ownerPrincipal;
+    const source = body.source;
+    const projectId = body.projectId;
+    const configuredProjectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+    need(body.ownerVerification === "owner_grant_verified", "owner_verification_required");
+    need(typeof configuredProjectId === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(configuredProjectId), "quota_project_identity_unconfigured");
+    need(projectId === configuredProjectId, "quota_project_id_mismatch");
+    need(typeof owner === "string" && /^UC[A-Za-z0-9_-]{22}$/.test(owner), "owner_principal_required");
+    need(source === "google_cloud_console", "unsupported_quota_source");
+    need(Number.isSafeInteger(limit) && limit > 0, "invalid_quota_limit");
+    need(Number.isSafeInteger(used) && used >= 0 && used <= limit, "invalid_quota_usage");
+    need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
+    const day = pacificDay(observed);
+    need(day === pacificDay(now), "quota_day_mismatch");
+
+    return this.ctx.storage.transactionSync(() => {
+      const previous = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
+      const currentLedger = ledgerTotal(this.sql, day);
+      let effectiveUsed = used;
+      if (previous) {
+        need(observed > isoTime(previous.observed_utc, "stored_snapshot_invalid"), "quota_observation_not_newer");
+        const ledgerDelta = Math.max(0, currentLedger - Number(previous.ledger_total_at_observation));
+        const previousEffective = Number(previous.effective_used) + ledgerDelta;
+        effectiveUsed = Math.max(used, previousEffective);
+      } else {
+        const anyOperation = this.sql.exec("SELECT 1 AS found FROM quota_operations WHERE pacific_day = ? LIMIT 1", day).toArray().length > 0;
+        need(!anyOperation, "quota_snapshot_required_before_first_operation");
+      }
+      need(effectiveUsed <= limit, "quota_usage_exceeds_limit");
+      this.sql.exec(
+        `INSERT INTO quota_snapshots
+          (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal, project_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(pacific_day) DO UPDATE SET
+          observed_utc=excluded.observed_utc,
+          limit_units=excluded.limit_units,
+          console_used=excluded.console_used,
+          effective_used=excluded.effective_used,
+          ledger_total_at_observation=excluded.ledger_total_at_observation,
+          source=excluded.source,
+          owner_principal=excluded.owner_principal,
+          project_id=excluded.project_id`,
+        day, new Date(observed).toISOString(), limit, used, effectiveUsed, currentLedger, source, owner, projectId,
+      );
+      return {
+        stored: true,
+        pacificDay: day,
+        observedUtc: new Date(observed).toISOString(),
+        limitUnits: limit,
+        consoleUsedUnits: used,
+        effectiveUsedUnits: effectiveUsed,
+        ledgerUnitsAtObservation: currentLedger,
+        projectId,
+        projectIdentityMatches: true,
+      };
+    });
+  }
+
+  reserve(body) {
+    const now = this.now();
+    const operationId = body.operationId;
+    const clientId = body.clientId;
+    const units = body.units;
+    need(operationShape(operationId), "invalid_operation_id");
+    need(clientShape(clientId), "invalid_client_id");
+    need(ALLOWED_CLIENTS.has(clientId), "client_not_registered");
+    need(Number.isSafeInteger(units) && units > 0 && units <= LOCAL_CAP, "invalid_reservation_units");
+    const day = pacificDay(now);
+    // Operation identity and request shape remain stable across Pacific quota-day boundaries.
+    const requestHash = `${VERSION}|${clientId}|${units}`;
+
+    return this.ctx.storage.transactionSync(() => {
+      const existing = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", operationId).toArray()[0];
+      if (existing) {
+        need(existing.request_hash === requestHash, "operation_replay_mismatch");
+        if (existing.status === "reserved") {
+          const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+          need(projectShape(projectId), "quota_project_identity_unconfigured");
+          need(projectId === body.projectId && projectId === existing.project_id, "quota_project_id_mismatch");
+          need(existing.pacific_day === day, "quota_day_changed");
+          need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+        }
+        // Replays return the durable state; the caller must only dispatch when status is reserved.
+        return this.ticket(existing);
+      }
+
+      const snapshot = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
+      need(snapshot, "fresh_quota_observation_required");
+      const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+      need(projectShape(projectId), "quota_project_identity_unconfigured");
+      need(snapshot.project_id === projectId && body.projectId === projectId, "quota_project_id_mismatch");
+      const observed = isoTime(snapshot.observed_utc, "stored_snapshot_invalid");
+      need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
+      const total = ledgerTotal(this.sql, day);
+      const effectiveUsed = Number(snapshot.effective_used) + Math.max(0, total - Number(snapshot.ledger_total_at_observation));
+      const cap = Math.min(LOCAL_CAP, Number(snapshot.limit_units) - DAILY_RESERVE);
+      need(cap > 0 && effectiveUsed + units <= cap, "quota_allocation_insufficient");
+      const active = this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton = 1").toArray()[0];
+      need(!active, "shared_executor_lease_busy");
+
+      const reservedUtc = new Date(now).toISOString();
+      const expiresUtc = new Date(Math.min(observed + SNAPSHOT_MAX_AGE_MS, now + SNAPSHOT_MAX_AGE_MS, nextPacificMidnight(now))).toISOString();
+      this.sql.exec(
+        `INSERT INTO quota_operations
+          (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id)
+         VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)`,
+        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshot.observed_utc, projectId,
+      );
+      this.sql.exec("INSERT INTO quota_active_lease (singleton, operation_id, created_utc) VALUES (1, ?, ?)", operationId, reservedUtc);
+      return this.ticket({
+        operation_id: operationId,
+        pacific_day: day,
+        client_id: clientId,
+        units,
+        status: "reserved",
+        reserved_utc: reservedUtc,
+        expires_utc: expiresUtc,
+        snapshot_observed_utc: snapshot.observed_utc,
+        project_id: projectId,
+      });
+    });
+  }
+
+  ticket(row) {
+    return {
+      schema: VERSION,
+      operationId: row.operation_id,
+      clientId: row.client_id,
+      pacificDay: row.pacific_day,
+      reservedUnits: Number(row.units),
+      status: row.status,
+      reservedUtc: row.reserved_utc,
+      expiresUtc: row.expires_utc,
+      snapshotObservedUtc: row.snapshot_observed_utc,
+      projectId: row.project_id || null,
+    };
+  }
+
+  transition(body, target) {
+    const now = this.now();
+    need(operationShape(body.operationId), "invalid_operation_id");
+    return this.ctx.storage.transactionSync(() => {
+      const row = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", body.operationId).toArray()[0];
+      need(row, "operation_not_found");
+      // A repeated identical transition is a read of the committed result, not a second mutation.
+      if (row.status === target) {
+        return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units) };
+      }
+      if (target === "started") {
+        need(row.status === "reserved", "operation_not_reservable");
+        const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+        need(projectShape(projectId), "quota_project_identity_unconfigured");
+        need(projectId === body.projectId && projectId === row.project_id, "quota_project_id_mismatch");
+        need(row.pacific_day === pacificDay(now), "quota_day_changed");
+        need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+        this.sql.exec("UPDATE quota_operations SET status='started', started_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
+      } else if (target === "success") {
+        need(row.status === "started", "operation_not_started");
+        this.sql.exec("UPDATE quota_operations SET status='success', settled_utc=? WHERE operation_id=? AND status='started'", new Date(now).toISOString(), body.operationId);
+        this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?", body.operationId);
+      } else if (target === "unknown") {
+        need(row.status === "reserved" || row.status === "started", "operation_not_open");
+        this.sql.exec("UPDATE quota_operations SET status='unknown', settled_utc=? WHERE operation_id=? AND status IN ('reserved','started')", new Date(now).toISOString(), body.operationId);
+      } else if (target === "closed_unused") {
+        need(row.status === "reserved", "unused_close_requires_unstarted_operation");
+        need(body.proof === "source_not_started", "unused_close_proof_required");
+        this.sql.exec("UPDATE quota_operations SET status='closed_unused', settled_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
+        this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?", body.operationId);
+      } else {
+        throw new Error("invalid_transition");
+      }
+      return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units) };
+    });
+  }
+
+  status() {
+    const now = this.now();
+    const day = pacificDay(now);
+    const snapshot = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0] ?? null;
+    const operations = this.sql.exec(
+      "SELECT operation_id, client_id, units, status, reserved_utc, expires_utc, started_utc, settled_utc FROM quota_operations WHERE pacific_day = ? ORDER BY reserved_utc",
+      day,
+    ).toArray();
+    const activeLease = this.sql.exec(
+      "SELECT l.operation_id, o.status, o.pacific_day, o.client_id FROM quota_active_lease l JOIN quota_operations o ON o.operation_id = l.operation_id WHERE l.singleton = 1",
+    ).toArray()[0] ?? null;
+    const total = ledgerTotal(this.sql, day);
+    let effectiveUsed = null;
+    if (snapshot) effectiveUsed = Number(snapshot.effective_used) + Math.max(0, total - Number(snapshot.ledger_total_at_observation));
+    return {
+      schema: VERSION,
+      pacificDay: day,
+      snapshot: snapshot ? {
+        observedUtc: snapshot.observed_utc,
+        limitUnits: Number(snapshot.limit_units),
+        consoleUsedUnits: Number(snapshot.console_used),
+        effectiveUsedUnits: effectiveUsed,
+        source: snapshot.source,
+        ownerPrincipal: snapshot.owner_principal,
+        projectId: snapshot.project_id,
+        projectIdentityMatches: snapshot.project_id === this.env.YOUTUBE_QUOTA_PROJECT_ID,
+      } : null,
+      projectConfigured: typeof this.env.YOUTUBE_QUOTA_PROJECT_ID === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(this.env.YOUTUBE_QUOTA_PROJECT_ID),
+      chargedUnits: total,
+      activeLease: activeLease ? {
+        operationId: activeLease.operation_id,
+        status: activeLease.status,
+        pacificDay: activeLease.pacific_day,
+        clientId: activeLease.client_id,
+      } : null,
+      operations,
+    };
+  }
+
+  async fetch(request) {
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/status" && request.method === "GET") return json(this.status());
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      const body = await request.json();
+      let result;
+      if (url.pathname === "/observe") result = this.observe(body);
+      else if (url.pathname === "/reserve") result = this.reserve(body);
+      else if (url.pathname === "/started") result = this.transition(body, "started");
+      else if (url.pathname === "/success") result = this.transition(body, "success");
+      else if (url.pathname === "/unknown") result = this.transition(body, "unknown");
+      else if (url.pathname === "/close-unused") result = this.transition(body, "closed_unused");
+      else return json({ error: "not_found" }, 404);
+      return json(result);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "coordinator_failed";
+      return json({ error: /^[a-z0-9_]+$/.test(code) ? code : "coordinator_failed" }, 409);
+    }
+  }
+}
