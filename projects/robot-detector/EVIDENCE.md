@@ -1,5 +1,10 @@
 # Evidence index — границы подтверждённого (2026-12-01)
 
+## 2026-12-01 — calibration availability sensitivity
+
+[Diagnostic](docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md): exact BigInt arithmetic and seven published assertions reproduced on Windows Node v24.21.0 at commit 43133e2; [official pinned Lab event](https://github.com/IskanderAbdullin/Analytics/blob/f141a8f5cf6464af48d776e0e67501263e92d82b/reports/osengine-lab/events/20261201T184433451253Z-aa1ee15e-4396-4b24-ba72-bbff1a720c09.json) (record/validate exit 0, 19 events). Hypothetical design sensitivity only; no new sources, production change or scientific release.
+
+
 Это **индекс**, а не копия исходных результатов. Канонические численные факты и неизменяемые протоколы — в [MASTER_RESEARCH_PLAN.md](docs/MASTER_RESEARCH_PLAN.md), `research/` и оригинальных GitHub Actions.
 
 
