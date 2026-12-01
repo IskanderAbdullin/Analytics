@@ -56,7 +56,10 @@ async function check(mf,restarted){
   const ok=await post(stub,"https://archive-consent.internal","/accept",accept);
   assert.equal(ok.status,200);assert.equal((await ok.json()).accepted,true);
   const record=(await (await read()).json()).record;
-  assert.equal(record.state,"accepted");assert.equal(record.sha256,sha256);
+  assert.equal(record.state,"accepted");assert.equal(record.sha256,sha256);assert.equal(record.verifiedAt,accept.acceptedAt);
+  const validity=await post(stub,"https://archive-consent.internal","/google-valid",{channel,grantId,verifiedAt:Date.now()-100});
+  assert.equal(validity.status,200);assert.equal((await validity.json()).recorded,true);
+  checks.push("server validity receipt without token storage");
   const bind=await post(stub,"https://archive-consent.internal","/bind-pilot",{channel,grantId});
   assert.equal(bind.status,200);const receipt=await bind.json();assert.match(receipt.grantSha256,/^[a-f0-9]{64}$/);
   assert.equal((await (await post(stub,"https://archive-consent.internal","/pilot-state",{channel,grantSha256:receipt.grantSha256})).json()).state,"accepted");
@@ -65,9 +68,18 @@ async function check(mf,restarted){
   checks.push("pilot grant digest binding and revocation")
   assert.equal((await revoke.json()).revoked,true);
   assert.equal((await post(stub,"https://archive-consent.internal","/accept",accept)).status,409);
+  const projectOp="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const claim=await post(stub,"https://archive-consent.internal","/project-revoke-begin",{channel,grantId,operation:projectOp,requestedAt:Date.now()});
+  assert.equal((await claim.json()).started,true);
+  const finish=await post(stub,"https://archive-consent.internal","/project-revoke-finish",{channel,operation:projectOp,state:"unknown"});
+  assert.equal((await finish.json()).state,"unknown");
+  checks.push("project-wide stop and unknown outcome");
   checks.push("consent accept/read/revoke/tombstone");
  }else{
   assert.equal((await (await read()).json()).record.state,"revoked");
+  const repeat=await post(stub,"https://archive-consent.internal","/project-revoke-begin",{channel,grantId,operation:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",requestedAt:Date.now()});
+  assert.deepEqual(await repeat.json(),{started:false,state:"unknown"});
+  checks.push("project revocation ambiguity persists across restart");
   checks.push("consent revocation persists");
  }
  const qns=await mf.getDurableObjectNamespace("QUOTA_COORDINATOR");

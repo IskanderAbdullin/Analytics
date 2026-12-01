@@ -53,6 +53,7 @@ export const archiveTools=[
  {name:"youtube_cloud_archive_quota_observe",description:"Record a fresh owner-entered YouTube Data API quota observation copied from Google Cloud Console. Enter the exact configured Google Cloud project ID, observation time, daily limit and current usage. The project ID must match the Worker-side YOUTUBE_QUOTA_PROJECT_ID binding. This separate owner action does not make YouTube API calls. Cloud Monitoring input is not enabled until its exact metric is verified.",inputSchema:{type:"object",properties:{projectId:{type:"string"},observedUtc:{type:"string"},limitUnits:{type:"integer"},usedUnits:{type:"integer"},confirm:{type:"string",enum:["owner-observed-google-cloud-console"]}},required:["projectId","observedUtc","limitUnits","usedUnits","confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}},
  {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh quota snapshot already stored in the shared project coordinator, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"}},required:["videoId","trackSha256","operation","sourceExpiresUtc"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
  {name:"youtube_cloud_archive_consent_revoke",description:"Revoke this owner grant’s consent to cloud-caption transfer. Stops new transfers and causes scheduled cleanup of the pilot bound to this grant. Does not revoke Google OAuth; use the separate scoped purge for immediate deletion.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-cloud-transfer-consent"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}},
+ {name:"youtube_cloud_archive_authorization_revoke",description:"Only on an explicit owner request to revoke Google authorization for the shared Google Cloud project. This can revoke other registered clients, including T-Invest. Stops new archive transfers and schedules deletion of the bound pilot. Does not delete YouTube videos. An uncertain Google result is reported, not retried.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-google-project-authorization"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}},
  {name:"youtube_cloud_archive_purge",description:"Delete only the verified identity of this cloud pilot's draft release and caption asset, not the YouTube video. Owner deletion request only.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["delete-cloud-pilot"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}}
 ];
 async function bytes(res,max=LIMIT){
@@ -118,7 +119,7 @@ export function validateRequest(a,now){
  need(a&&Object.keys(a).length===4&&validId(a.videoId)&&hex(a.trackSha256)&&/^p3-download-[a-f0-9]{32}$/.test(a.operation),"invalid_archive_request");
  const sourceExpiry=Date.parse(a.sourceExpiresUtc);
  need(Number.isFinite(sourceExpiry)&&sourceExpiry>now+DAY,"source_evidence_expired");
- return {expiresUtc:new Date(Math.min(sourceExpiry,now+29*DAY)).toISOString()};
+ return {expiresUtc:new Date(Math.min(sourceExpiry,now+7*DAY)).toISOString()};
 }
 export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Date.now){
  need(/^UC[A-Za-z0-9_-]{22}$/.test(channel??""),"owner_grant_required");
@@ -197,6 +198,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  try{
   await consent();
   const consentGrantSha256=await bindArchivePilot(env,channel,env.archiveConsentGrantId);
+  need(await archivePilotConsentState(env,channel,consentGrantSha256,clock)==="accepted","archive_google_verification_required");
   await consent();
   await gh.claim(branch);
   const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc,consentGrantSha256};
@@ -226,11 +228,11 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
 }
 async function purge(gh,now,force=false,env){const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY){
  if(!m.consentGrantSha256||!env)return {purged:false,reason:"not_due"};
- const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256);
+ const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now);
  // A missing or unavailable binding cannot renew a maintenance heartbeat.
  // Expiry and an explicit owner purge remain independent of this lookup.
  need(state!=="missing","archive_pilot_consent_binding_unverified");
- if(state!=="revoked")return {purged:false,reason:"not_due"};
+ if(state!=="revoked"&&state!=="verification_expired")return {purged:false,reason:"not_due"};
 }const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases()).length===0,"release_list_absence_unverified");return {purged:true}}
 export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock(),false,env);await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
 export {MARK,CRON,HEART,TAG};

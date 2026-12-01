@@ -62,3 +62,17 @@ export async function refresh(env,props){
  if(!configured(env)||props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)throw new Error("invalid_grant");
  return {...await googleToken(env,{grant_type:"refresh_token",refresh_token:props.refreshToken},props),archiveConsentGrantId:props.archiveConsentGrantId};
 }
+
+// Explicit authorization revocation only, after a durable local stop.
+// Never log or return the token or arbitrary provider responses.
+export async function revokeGoogleToken(env,props){
+ if(!configured(env)||props?.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID||
+    typeof props.refreshToken!=="string"||!props.refreshToken)return "unknown";
+ try{
+  const response=await fetch("https://oauth2.googleapis.com/revoke",{
+    method:"POST",redirect:"manual",headers:{"content-type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({token:props.refreshToken})
+  });
+  return response.status===200?"confirmed":"unknown";
+ }catch{return "unknown"}
+}

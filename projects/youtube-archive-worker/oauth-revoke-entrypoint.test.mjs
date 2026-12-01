@@ -101,3 +101,72 @@ test("positive Google invalid_grant tombstones the cloud consent; network failur
   await assert.rejects(()=>verifyArchiveConsent(env,channel,gid),/owner_consent_required/);
  }finally{globalThis.fetch=previous}
 });
+
+test("full project revocation requires owner confirmation and never repeats an ambiguous Google call",async()=>{
+ const {env,ctx}=await setup();const previous=globalThis.fetch;let upstream=0;
+ try{
+  globalThis.fetch=async(u,o)=>{upstream++;assert.equal(String(u),"https://oauth2.googleapis.com/revoke");
+   assert.equal(o.method,"POST");assert.equal(o.redirect,"manual");
+   assert.equal(o.body.get("token"),"synthetic");
+   throw Error("synthetic network failure");
+  };
+  const name="youtube_cloud_archive_authorization_revoke";
+  assert.equal((await (await call(env,ctx,name,{})).json()).result.isError,true);
+  assert.equal((await call(env,{...ctx,auth:{scope:[]}},name,{confirm:"revoke-google-project-authorization"})).status,403);
+  assert.equal(upstream,0);
+  const args={confirm:"revoke-google-project-authorization"};
+  const first=JSON.parse((await (await call(env,ctx,name,args)).json()).result.content[0].text);
+  assert.deepEqual(first,{localBlocked:true,googleRevocation:"unknown",attempted:true});
+  const repeat=JSON.parse((await (await call(env,ctx,name,args)).json()).result.content[0].text);
+  assert.deepEqual(repeat,{localBlocked:true,googleRevocation:"unknown",attempted:false});
+  assert.equal(upstream,1);
+  await assert.rejects(()=>verifyArchiveConsent(env,channel,gid),/owner_consent_required/);
+ }finally{globalThis.fetch=previous}
+});
+test("successful upstream revocation stops local authorization before network and confirms once",async()=>{
+ const {env,ctx}=await setup();const previous=globalThis.fetch;let upstream=0;
+ try{
+  globalThis.fetch=async(u,o)=>{upstream++;assert.equal(String(u),"https://oauth2.googleapis.com/revoke");
+   await assert.rejects(()=>verifyArchiveConsent(env,channel,gid),/owner_consent_required/);
+   return new Response(null,{status:200});
+  };
+  const name="youtube_cloud_archive_authorization_revoke",args={confirm:"revoke-google-project-authorization"};
+  const first=JSON.parse((await (await call(env,ctx,name,args)).json()).result.content[0].text);
+  assert.deepEqual(first,{localBlocked:true,googleRevocation:"confirmed",attempted:true});
+  assert.equal(upstream,1);
+ }finally{globalThis.fetch=previous}
+});
+
+test("fresh authorization after confirmed project revoke can be accepted and revoked separately",async()=>{
+ const {env,ctx}=await setup();const previous=globalThis.fetch;let upstream=0;
+ try{
+  globalThis.fetch=async(u,o)=>{upstream++;assert.equal(String(u),"https://oauth2.googleapis.com/revoke");return new Response(null,{status:200})};
+  const name="youtube_cloud_archive_authorization_revoke",args={confirm:"revoke-google-project-authorization"};
+  assert.equal(JSON.parse((await (await call(env,ctx,name,args)).json()).result.content[0].text).googleRevocation,"confirmed");
+  await new Promise(resolve=>setTimeout(resolve,5));
+  const next="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  await recordArchiveAcceptance(env,channel,next,configuredArchivePolicy(env));
+  assert.equal(await verifyArchiveConsent(env,channel,next),true);
+  await assert.rejects(()=>verifyArchiveConsent(env,channel,gid),/owner_consent_required/);
+  const fresh={...ctx,props:{...ctx.props,archiveConsentGrantId:next}};
+  assert.equal(JSON.parse((await (await call(env,fresh,name,args)).json()).result.content[0].text).googleRevocation,"confirmed");
+  assert.equal(upstream,2);
+ }finally{globalThis.fetch=previous}
+});
+test("one-shot forces Google refresh even with a still-valid cached access token",async()=>{
+ const {env,ctx}=await setup();const previous=globalThis.fetch;let upstream=0;
+ const read=()=>env.ARCHIVE_CONSENT.get().fetch(new Request("https://archive-consent.internal/read",{method:"POST",body:JSON.stringify({channel,grantId:gid})})).then(r=>r.json());
+ const before=(await read()).record.verifiedAt;
+ ctx.props.expiresAt=Date.now()+3600000;
+ try{
+  globalThis.fetch=async(u,o)=>{upstream++;assert.equal(String(u),"https://oauth2.googleapis.com/token");
+   assert.equal(o.body.get("grant_type"),"refresh_token");
+   return Response.json({access_token:"synthetic-fresh-access-token",expires_in:3600,scope:"https://www.googleapis.com/auth/youtube.force-ssl"})
+  };
+  const res=await call(env,ctx,"youtube_cloud_archive_one",{});
+  assert.equal(res.status,200);
+  assert.equal((await res.json()).result.content[0].text,"archive_not_configured");
+  assert.equal(upstream,1);
+  assert.ok((await read()).record.verifiedAt>=before);
+ }finally{globalThis.fetch=previous}
+});

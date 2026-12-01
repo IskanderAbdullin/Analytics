@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
-import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent} from "./archive-consent.mjs";
+import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
 const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
 const now=Date.parse("2026-11-30T18:00:00Z"),clock=()=>now,videoId="a1234567890",channel="UC"+"a".repeat(22),track="fixture_track";
@@ -36,7 +36,7 @@ function fakeConsentNamespace(env,seed=true){
  const map=new Map(), storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v)},transaction:async f=>f(storage)};
  const s=new ArchiveConsentStore(storage,env);
  const policy=configuredArchivePolicy(env);
- if(seed)map.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:now-1});
+ if(seed)map.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:now-1,verifiedAt:now-1});
  return {idFromName:x=>x,get:()=>({fetch:r=>s.fetch(r)}),map};
 }
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,gh=0,heart=now;
@@ -255,4 +255,32 @@ test("consent storage failure does not renew maintenance; expiry still purges",a
  assert.equal(await f.env.OAUTH_KV.get(HEART),String(now));
  await maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+30*86400000);
  assert.equal(f.stats().release,null);assert.equal(f.stats().asset,null);
+});
+
+test("pilot hard retention is seven days at most; cleanup begins one day earlier",async()=>{
+ const f=fixture();await observeQuota(f);const r=await run(f,await args());
+ assert.equal(Date.parse(r.expiresUtc),now+7*86400000);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+6*86400000);
+ assert.equal(f.stats().asset,null);assert.equal(f.stats().release,null);
+ assert.equal(f.stats().yt,4);
+});
+test("missing or stale Google validity cannot create a pilot",async()=>{
+ const f=fixture();await observeQuota(f);
+ const c=f.env.ARCHIVE_CONSENT.map.get(channel+"/"+grantId);
+ f.env.ARCHIVE_CONSENT.map.set(channel+"/"+grantId,{...c,verifiedAt:now-8*86400000});
+ await assert.rejects(async()=>run(f,await args()),/archive_google_verification_required/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
+});
+test("project-wide stop blocks every existing grant and purges bound pilot after unknown outcome",async()=>{
+ const f=fixture();await observeQuota(f);await run(f,await args());
+ const another="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ await recordArchiveAcceptance(f.env,channel,another,configuredArchivePolicy(f.env),()=>now-1);
+ const first=await beginArchiveProjectRevocation(f.env,channel,grantId,clock);
+ assert.equal(first.started,true);
+ assert.deepEqual(await beginArchiveProjectRevocation(f.env,channel,another,clock),{started:false,state:"pending"});
+ await finishArchiveProjectRevocation(f.env,channel,first.operation,"unknown");
+ await assert.rejects(()=>recordArchiveGoogleValidity(f.env,channel,another,clock),/archive_consent_unavailable/);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(f.stats().asset,null);assert.equal(f.stats().release,null);
+ assert.equal(f.stats().yt,4);
 });

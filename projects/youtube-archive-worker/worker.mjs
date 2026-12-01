@@ -96,13 +96,18 @@ export default {async fetch(req,env={}){
   const name=msg.params?.name,args=msg.params?.arguments??{};
   if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("Invalid arguments");
   const serverAuthenticated=typeof env.getGoogleBearer==="function";
+  if(name==="youtube_cloud_archive_authorization_revoke"){
+   if(!serverAuthenticated||typeof env.revokeGoogleAuthorization!=="function")throw new Error("owner_grant_required");
+   if(Object.keys(args).length!==1||args.confirm!=="revoke-google-project-authorization")throw new Error("project_revocation_confirmation_required");
+   const result=await env.revokeGoogleAuthorization();return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]});
+  }
   const localArchiveControl=serverAuthenticated&&["youtube_cloud_archive_consent_revoke","youtube_cloud_archive_status","youtube_cloud_archive_purge","youtube_cloud_archive_quota_observe"].includes(name);
   if(serverAuthenticated&&name==="youtube_cloud_archive_one"){
    await verifyArchiveConsent(env.cloudArchiveEnv,env.allowedChannel,env.cloudArchiveEnv?.archiveConsentGrantId);
   }
   let token="";
   if(!localArchiveControl){
-   token=serverAuthenticated?await env.getGoogleBearer():req.headers.get("authorization")??"";
+   token=serverAuthenticated?await env.getGoogleBearer({requireFresh:name==="youtube_cloud_archive_one"}):req.headers.get("authorization")??"";
    if(!token&&serverAuthenticated)return json({error:"reauthorization_required"},401);
    if(!/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(token))return json({error:"Google OAuth bearer token required"},401);
   }

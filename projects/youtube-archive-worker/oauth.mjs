@@ -1,9 +1,9 @@
 import {OAuthProvider,OAuthError,authorizationErrorRedirect} from "@cloudflare/workers-oauth-provider";
 import core from "./worker.mjs";
 import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
-import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
+import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh,revokeGoogleToken} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
-import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy,revokeArchiveConsent} from "./archive-consent.mjs";
+import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
 import {ARCHIVE_NOTICE_PATH,archiveNoticeResponse,verifiedArchivePublication} from "./archive-policy-publication.mjs";
 export {ArchiveConsent} from "./archive-consent-do.mjs";
 export {QuotaCoordinator} from "./quota-coordinator-do.mjs";
@@ -100,9 +100,15 @@ const apiHandler={async fetch(req,env,ctx){
  await mark(env,props.diagnostic,"mcp_authenticated");
  // The provider has already authenticated this MCP grant. Google OAuth is
  // needed lazily for data operations, not to record a local consent opt-out.
- const getGoogleBearer=async()=>{
+ const getGoogleBearer=async({requireFresh=false}={})=>{
   try{
-   const current=props.expiresAt<Date.now()+60000?await refresh(env,props):props;
+   const refreshNeeded=requireFresh||props.expiresAt<Date.now()+60000;
+   const current=refreshNeeded?await refresh(env,props):props;
+   if(refreshNeeded&&props.archiveConsentGrantId){
+    try{await recordArchiveGoogleValidity(env,props.channelId,props.archiveConsentGrantId)}
+    catch(e){if(requireFresh)throw e}
+   }
+   if(requireFresh&&!props.archiveConsentGrantId)return null;
    return "Bearer "+current.accessToken;
   }catch(e){await revokeOnConfirmedGoogleInvalidGrant(env,props,e);return null}
  };
@@ -111,7 +117,15 @@ const apiHandler={async fetch(req,env,ctx){
  // Invalid/missing published bytes cannot authorize a transfer. Keep the
  // grant ID and consent store available for local revocation.
  if(!publication)archiveEnv.ARCHIVE_CONSENT_POLICY_VERSION=undefined;
- return core.fetch(req,{getGoogleBearer,allowedChannel:props.channelId,cloudArchiveEnv:{...archiveEnv,archiveConsentGrantId:props.archiveConsentGrantId}});
+ const revokeGoogleAuthorization=async()=>{
+  const claim=await beginArchiveProjectRevocation(env,props.channelId,props.archiveConsentGrantId??null);
+  if(!claim.started)return {localBlocked:true,googleRevocation:claim.state,attempted:false};
+  const state=await revokeGoogleToken(env,props);
+  try{await finishArchiveProjectRevocation(env,props.channelId,claim.operation,state)}
+  catch{return {localBlocked:true,googleRevocation:"unknown",attempted:true}}
+  return {localBlocked:true,googleRevocation:state,attempted:true};
+ };
+ return core.fetch(req,{getGoogleBearer,revokeGoogleAuthorization,allowedChannel:props.channelId,cloudArchiveEnv:{...archiveEnv,archiveConsentGrantId:props.archiveConsentGrantId}});
 }};
 const provider = new OAuthProvider({
  apiRoute:"/mcp",apiHandler,defaultHandler,authorizeEndpoint:"/authorize",tokenEndpoint:"/oauth/token",
@@ -124,7 +138,11 @@ const provider = new OAuthProvider({
    return;
   }
   if(grantType!=="refresh_token")return;
-  try{return {newProps:await refresh(env,props)}}catch(e){
+  try{
+   const current=await refresh(env,props);
+   if(props.archiveConsentGrantId){try{await recordArchiveGoogleValidity(env,props.channelId,props.archiveConsentGrantId)}catch{}}
+   return {newProps:current};
+  }catch(e){
    await revokeOnConfirmedGoogleInvalidGrant(env,props,e);
    if(e.message==="invalid_grant")throw new OAuthError("invalid_grant",{description:"Google authorization expired or was revoked"});
    throw new OAuthError("temporarily_unavailable",{description:"Google authorization unavailable",statusCode:503});
