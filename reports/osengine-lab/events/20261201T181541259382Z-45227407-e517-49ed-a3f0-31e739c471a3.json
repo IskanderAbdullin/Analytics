@@ -1,0 +1,155 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "45227407-e517-49ed-a3f0-31e739c471a3",
+    "occurred_at": "2026-12-01T18:15:41.150045+00:00",
+    "type": "bugfix",
+    "title": "Market Robot Detector: full capture allocation integrity",
+    "summary": "Independent reproduction of source allocation defect and verified minimal repair; source-free 522 tests pass on published commit, independent acceptance pending.",
+    "basis": "observed_by_agent",
+    "source_commit": "90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_capture_quality.py",
+      "action": "modified",
+      "summary": "Bind validated full capture SHA-256 to the typed intensity case, using the same validated capture for rows and identity."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_abides_m0_m1v4_ll.py",
+      "action": "modified",
+      "summary": "Reject repeated full-capture identities across train/heldout and mixed capture-bound and unbound cases; preserve original source label and projection guards."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_abides_capture_allocation.py",
+      "action": "added",
+      "summary": "Seven constructed source-free tests for split aliases, distinct capture rates, digest format/mixing, date/revision, no export and unchanged zero-event abstention."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd109-before",
+      "title": "New allocation regressions on original code",
+      "kind": "regression",
+      "status": "failed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_public_abides_capture_allocation.py",
+      "exit_code": 1,
+      "tested_commit": "a45331b4caae1cf1f57658d59851d9ad6ee83bc4",
+      "summary": "Ran 7 test methods with newly added external test file: 2 failing assertions, 8 errors including subtests (missing digest fields). The two split aliases scored instead of abstaining.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/109"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_FULL_CAPTURE_ALLOCATION_AUDIT_20261201.md"
+        }
+      ]
+    },
+    {
+      "id": "rd109-focused",
+      "title": "Exact published-head capture allocation regression",
+      "kind": "regression",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_public_abides_capture_allocation.py",
+      "exit_code": 0,
+      "tested_commit": "90bfded82bc9f11ad137489fb9b06f2328dd11cf",
+      "counts": {
+        "passed": 7,
+        "failed": 0
+      },
+      "summary": "Windows Python 3.13.17; 7 tests in 0.028s; UTC 2026-12-01T18:14:30Z onward in clean clone.",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_FULL_CAPTURE_ALLOCATION_AUDIT_20261201.md",
+          "source_commit": "90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+        },
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+        }
+      ]
+    },
+    {
+      "id": "rd109-full",
+      "title": "Exact published-head full source-free suite",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "90bfded82bc9f11ad137489fb9b06f2328dd11cf",
+      "counts": {
+        "passed": 522,
+        "failed": 0
+      },
+      "summary": "Windows Python 3.13.17; 522 tests in 8.117s; exact clean published SHA; suite finished by 2026-12-01T18:14:40.894Z.",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_FULL_CAPTURE_ALLOCATION_AUDIT_20261201.md",
+          "source_commit": "90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+        },
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "109",
+      "title": "RD-ABIDES-CAPTURE-ALLOCATION",
+      "state": "mitigated",
+      "severity": "high",
+      "description": "Same complete validated capture can be rebranded as different time-slice sources through adapter.",
+      "root_cause": "The adapter discarded full public capture identity; LL checked only run label and projected slice.",
+      "resolution": "Known identical full capture digest rejected internally; tested, published; independent acceptance pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/109"
+        },
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd109-acceptance",
+      "title": "Independent acceptance of full-capture allocation repair and exact-head CI; reconcile #108/#104",
+      "state": "todo",
+      "priority": "high",
+      "notes": "No new source seeds or market data; do not claim source authentication, independence, real FDR or scientific release."
+    }
+  ],
+  "limitations": [
+    "A distinct full capture digest does not authenticate source independence; content may be incomplete or altered. The direct source-free toy path has no full capture identity.",
+    "The adapter still abstains on empty execution slices without an independently represented complete capture interval. The lower-level explicit zero window contract is unchanged.",
+    "Frozen 660-attempt study, scientific usefulness FAIL and master release gate are unchanged. No new simulation seeds, raw vendor data or orders."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/90bfded82bc9f11ad137489fb9b06f2328dd11cf"
+    },
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/109"
+    },
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/docs/ABIDES_FULL_CAPTURE_ALLOCATION_AUDIT_20261201.md"
+    }
+  ]
+}
