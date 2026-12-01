@@ -28,6 +28,7 @@ class ABIDESPublicOriginalCase:
     full_window_exposure: ABIDESPublicFullWindowExposure
     # Known full capture identity from the adapter; None for source-free toys.
     full_public_capture_sha256: str | None = field(default=None, repr=False)
+    public_rows_sha256: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class ABIDESPublicTrainOnlyIntensity:
     train_low_exposure_ns: int
     train_high_exposure_ns: int
     train_full_public_capture_sha256s: tuple = field(default=(), repr=False)
+    train_public_rows_sha256s: tuple = field(default=(), repr=False)
 
 
 def _is_full_public_capture_digest(value):
@@ -66,6 +68,11 @@ def _case_segments_and_events(case):
     if (case.full_public_capture_sha256 is not None and
         not _is_full_public_capture_digest(case.full_public_capture_sha256)):
         raise Abstain("INVALID_FULL_PUBLIC_CAPTURE_DIGEST")
+    if (case.public_rows_sha256 is not None and
+        not _is_full_public_capture_digest(case.public_rows_sha256)):
+        raise Abstain("INVALID_FULL_PUBLIC_CAPTURE_ROWS_DIGEST")
+    if (case.full_public_capture_sha256 is None)!=(case.public_rows_sha256 is None):
+        raise Abstain("INCOMPLETE_FULL_PUBLIC_CAPTURE_PROVENANCE_PAIR")
     screen=case.public_execution_quote_screen
     exposure=case.full_window_exposure
     if (type(screen) is not PublicABIDESSparseL2Eligibility or
@@ -113,6 +120,7 @@ def fit_abides_public_m0_m1v4_train_only(cases):
     ids=set()
     fps=set()
     capture_digests=set()
+    rows_digests=set()
     capture_bound=None
     weighted=[]
     total_count=total_exposure=0
@@ -128,7 +136,10 @@ def fit_abides_public_m0_m1v4_train_only(cases):
         if bound:
             if digest in capture_digests:
                 raise Abstain("REUSED_FULL_PUBLIC_CAPTURE_IN_TRAINING")
+            if case.public_rows_sha256 in rows_digests:
+                raise Abstain("REUSED_FULL_PUBLIC_CAPTURE_ROWS_IN_TRAINING")
             capture_digests.add(digest)
+            rows_digests.add(case.public_rows_sha256)
         if case.source_run_label in ids or fingerprint in fps:
             raise Abstain("REPLAY_OR_DEPENDENT_ABIDES_ORIGINAL_TRAINING_SOURCE")
         ids.add(case.source_run_label)
@@ -169,7 +180,7 @@ def fit_abides_public_m0_m1v4_train_only(cases):
         median.numerator,median.denominator,
         tuple(sorted(ids)),tuple(sorted(fps)),
         counts[0],counts[1],duration[0],duration[1],
-        tuple(sorted(capture_digests)),
+        tuple(sorted(capture_digests)),tuple(sorted(rows_digests)),
     )
 
 
@@ -189,11 +200,18 @@ def evaluate_abides_public_fixed_m0_m1v4(model, heldout):
         (digests and (len(digests)!=len(set(digests)) or
                       len(digests)!=len(model.train_original_run_labels)))):
         raise Abstain("INVALID_TRAINED_FULL_PUBLIC_CAPTURE_PROVENANCE")
+    rows_digests=model.train_public_rows_sha256s
+    if (type(rows_digests) is not tuple or
+        any(not _is_full_public_capture_digest(d) for d in rows_digests) or
+        len(rows_digests)!=len(digests) or len(rows_digests)!=len(set(rows_digests))):
+        raise Abstain("INVALID_TRAINED_FULL_PUBLIC_CAPTURE_ROWS_PROVENANCE")
     heldout_digest=heldout.full_public_capture_sha256
     if bool(digests)!=(heldout_digest is not None):
         raise Abstain("MIXED_FULL_PUBLIC_CAPTURE_PROVENANCE_IN_EVALUATION")
     if heldout_digest in digests:
         raise Abstain("TRAIN_EVALUATION_FULL_PUBLIC_CAPTURE_OVERLAP")
+    if heldout.public_rows_sha256 in rows_digests:
+        raise Abstain("TRAIN_EVALUATION_FULL_PUBLIC_CAPTURE_ROWS_OVERLAP")
     if (heldout.source_run_label in model.train_original_run_labels or
         _source_fingerprint(heldout) in model.train_internal_public_fingerprints):
         raise Abstain("TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP")

@@ -141,4 +141,5 @@ def as_intensity_case(capture, *, source_run_label, start_ns, end_ns):
     return ABIDESPublicOriginalCase(
         source_run_label, start_ns, end_ns, screen, exposure,
         full_public_capture_sha256=audit["full_public_tape_sha256"],
+        public_rows_sha256=capture.public_rows_sha256,
     )

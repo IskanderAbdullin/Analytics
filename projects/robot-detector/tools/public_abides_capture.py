@@ -101,6 +101,21 @@ class PublicCapture:
     def content_sha256(self):
         return sha256(self.canonical_bytes()).hexdigest()
 
+    @property
+    def public_rows_sha256(self):
+        """Conservative equality guard for complete observed rows, not source ID.
+
+        Keep date, revision, instrument, semantics and every ordered row. The
+        requested depth is an acquisition setting, not a row: two valid depth
+        declarations can have exactly the same observed executions and books.
+        The existing canonical artifact bytes and SHA-256 remain unchanged.
+        """
+        payload = self.payload()
+        del payload["requested_depth_per_side"]
+        raw = (json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=True, allow_nan=False) + "\n").encode("ascii")
+        return sha256(raw).hexdigest()
+
     def summary(self):
         ts = [x.epoch_ns for x in self.executions]
         qs = [x.epoch_ns for x in self.books]

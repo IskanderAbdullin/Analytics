@@ -94,8 +94,8 @@ class FullCaptureAllocationTests(unittest.TestCase):
         bound = fit((aa, bb))
         with self.assertRaisesRegex(Abstain, "FULL_PUBLIC_CAPTURE"):
             evaluate(bound, replace(ee, full_public_capture_sha256=None))
-        unbound = fit((replace(aa, full_public_capture_sha256=None),
-                       replace(bb, full_public_capture_sha256=None)))
+        unbound = fit((replace(aa, full_public_capture_sha256=None, public_rows_sha256=None),
+                       replace(bb, full_public_capture_sha256=None, public_rows_sha256=None)))
         with self.assertRaisesRegex(Abstain, "FULL_PUBLIC_CAPTURE"):
             evaluate(unbound, ee)
         for invalid in ((a.content_sha256,), (a.content_sha256, a.content_sha256),
