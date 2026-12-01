@@ -37,6 +37,8 @@ function operationShape(value) {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(value);
 }
 
+const projectShape = value => typeof value === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(value);
+
 function clientShape(value) {
   return typeof value === "string" && /^[a-z][a-z0-9-]{2,63}$/.test(value);
 }
@@ -78,6 +80,7 @@ export class QuotaCoordinator {
           reserved_utc TEXT NOT NULL,
           expires_utc TEXT NOT NULL,
           snapshot_observed_utc TEXT NOT NULL,
+          project_id TEXT NOT NULL,
           started_utc TEXT,
           settled_utc TEXT
         );
@@ -92,6 +95,11 @@ export class QuotaCoordinator {
       const snapshotColumns = this.sql.exec("PRAGMA table_info(quota_snapshots)").toArray();
       if (!snapshotColumns.some(column => column.name === "project_id")) {
         this.sql.exec("ALTER TABLE quota_snapshots ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
+      }
+      const operationColumns = this.sql.exec("PRAGMA table_info(quota_operations)").toArray();
+      if (!operationColumns.some(column => column.name === "project_id")) {
+        // Do not guess which GCP project hosted previously reserved operations.
+        this.sql.exec("ALTER TABLE quota_operations ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
       }
       // Preserve idempotent replay when upgrading records written by coordinator v1.
       this.sql.exec(
@@ -186,6 +194,9 @@ export class QuotaCoordinator {
       if (existing) {
         need(existing.request_hash === requestHash, "operation_replay_mismatch");
         if (existing.status === "reserved") {
+          const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+          need(projectShape(projectId), "quota_project_identity_unconfigured");
+          need(projectId === body.projectId && projectId === existing.project_id, "quota_project_id_mismatch");
           need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
         }
         // Replays return the durable state; the caller must only dispatch when status is reserved.
@@ -194,8 +205,9 @@ export class QuotaCoordinator {
 
       const snapshot = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
       need(snapshot, "fresh_quota_observation_required");
-      need(typeof this.env.YOUTUBE_QUOTA_PROJECT_ID === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(this.env.YOUTUBE_QUOTA_PROJECT_ID), "quota_project_identity_unconfigured");
-      need(snapshot.project_id === this.env.YOUTUBE_QUOTA_PROJECT_ID, "quota_project_id_mismatch");
+      const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+      need(projectShape(projectId), "quota_project_identity_unconfigured");
+      need(snapshot.project_id === projectId && body.projectId === projectId, "quota_project_id_mismatch");
       const observed = isoTime(snapshot.observed_utc, "stored_snapshot_invalid");
       need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
       const total = ledgerTotal(this.sql, day);
@@ -209,9 +221,9 @@ export class QuotaCoordinator {
       const expiresUtc = new Date(Math.min(observed + SNAPSHOT_MAX_AGE_MS, now + SNAPSHOT_MAX_AGE_MS)).toISOString();
       this.sql.exec(
         `INSERT INTO quota_operations
-          (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc)
-         VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?)`,
-        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshot.observed_utc,
+          (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id)
+         VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)`,
+        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshot.observed_utc, projectId,
       );
       this.sql.exec("INSERT INTO quota_active_lease (singleton, operation_id, created_utc) VALUES (1, ?, ?)", operationId, reservedUtc);
       return this.ticket({
@@ -223,6 +235,7 @@ export class QuotaCoordinator {
         reserved_utc: reservedUtc,
         expires_utc: expiresUtc,
         snapshot_observed_utc: snapshot.observed_utc,
+        project_id: projectId,
       });
     });
   }
@@ -238,6 +251,7 @@ export class QuotaCoordinator {
       reservedUtc: row.reserved_utc,
       expiresUtc: row.expires_utc,
       snapshotObservedUtc: row.snapshot_observed_utc,
+      projectId: row.project_id || null,
     };
   }
 
@@ -253,6 +267,9 @@ export class QuotaCoordinator {
       }
       if (target === "started") {
         need(row.status === "reserved", "operation_not_reservable");
+        const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
+        need(projectShape(projectId), "quota_project_identity_unconfigured");
+        need(projectId === body.projectId && projectId === row.project_id, "quota_project_id_mismatch");
         need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
         this.sql.exec("UPDATE quota_operations SET status='started', started_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
       } else if (target === "success") {

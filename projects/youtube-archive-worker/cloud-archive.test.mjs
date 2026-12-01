@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
+import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent} from "./archive-consent.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
 const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
 const now=Date.parse("2026-11-30T18:00:00Z"),clock=()=>now,videoId="a1234567890",channel="UC"+"a".repeat(22),track="fixture_track";
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",typeof s==="string"?new TextEncoder().encode(s):s)),x=>x.toString(16).padStart(2,"0")).join("");
-const args=async()=>({videoId,trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString(),consent:MARK});
+const args=async()=>({videoId,trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString()});
 class FakeSql {
  constructor(db){this.db=db}
  exec(query,...params){
@@ -29,11 +30,21 @@ function fakeQuotaNamespace(){
  const stub={fetch:req=>coordinator.fetch(req)};
  return {idFromName:name=>name,get:id=>stub,coordinator};
 }
-function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,heart=now;
- const env={ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+const grantId="12345678-1234-4123-8123-123456789abc";
+const policyEnv={ARCHIVE_CONSENT_POLICY_VERSION:"synthetic-v1",ARCHIVE_CONSENT_POLICY_SHA256:"a".repeat(64),ARCHIVE_CONSENT_POLICY_URL:"https://fixture.invalid/privacy"};
+function fakeConsentNamespace(env,seed=true){
+ const map=new Map(), storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v)},transaction:async f=>f(storage)};
+ const s=new ArchiveConsentStore(storage,env);
+ const policy=configuredArchivePolicy(env);
+ if(seed)map.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:now-1});
+ return {idFromName:x=>x,get:()=>({fetch:r=>s.fetch(r)}),map};
+}
+function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,gh=0,heart=now;
+ const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ env.ARCHIVE_CONSENT=fakeConsentNamespace(env,!opts.noConsent);
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
-  assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
+  gh++;assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
   if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
@@ -52,7 +63,7 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   if(p.endsWith("/releases/11")&&m==="GET")return release?Response.json(release):new Response(null,{status:404});
   throw Error("unexpected GitHub path "+p);
  };
- return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
+ return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,gh,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
 }
 const observeQuota=(f,patch={})=>cloudCall("youtube_cloud_archive_quota_observe",{projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,confirm:"owner-observed-google-cloud-console",...patch},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 const run=(f,a)=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
@@ -77,7 +88,7 @@ test("download requires separate fresh owner Console observation and no caller q
  const f=fixture();await assert.rejects(async()=>run(f,await args()),/fresh_quota_observation_required/);assert.equal(f.stats().yt,0);
  const g=fixture();await assert.rejects(()=>observeQuota(g,{confirm:""}),/quota_console_confirmation_required/);assert.equal(g.stats().yt,0);
  const h=fixture();await assert.rejects(()=>observeQuota(h,{observedUtc:new Date(now-600001).toISOString()}),/quota_observation_stale/);assert.equal(h.stats().yt,0);
- const j=fixture();await observeQuota(j);const a=await args();a.exclusive=true;await assert.rejects(()=>run(j,a),/owner_consent_required/);assert.equal(j.stats().yt,0);
+ const j=fixture();await observeQuota(j);const a=await args();a.exclusive=true;await assert.rejects(()=>run(j,a),/invalid_archive_request/);assert.equal(j.stats().yt,0);
  assert.equal(archiveTools.find(x=>x.name==="youtube_cloud_archive_one").inputSchema.properties.quotaUsed,undefined);
  assert.equal(archiveTools.find(x=>x.name==="youtube_cloud_archive_one").inputSchema.properties.exclusive,undefined);
 });
@@ -120,7 +131,7 @@ test("status reports stale Console snapshot as not dispatch-ready",async()=>{
 
 
 import core from "./worker.mjs";
-test("cloud RPC is owner-bound, old discovery unchanged when disabled, and exposes no caption",async()=>{const req=(method,params)=>new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const env={allowedChannel:channel,cloudArchiveEnv:{}};let r=await core.fetch(req("tools/list"),env);assert.equal((await r.json()).result.tools.length,9);r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),env);assert.deepEqual(JSON.parse((await r.json()).result.content[0].text),{configured:false,dispatch:false});r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),{cloudArchiveEnv:{}});assert.equal((await r.json()).result.isError,true);r=await core.fetch(req("tools/call",{name:"youtube_owner_channels",arguments:{}}),{allowedChannel:channel,cloudArchiveEnv:fixture().env});assert.equal((await r.json()).result.isError,true)});
+test("cloud RPC is owner-bound, old discovery unchanged when disabled, and exposes no caption",async()=>{const req=(method,params)=>new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const env={allowedChannel:channel,cloudArchiveEnv:{}};let r=await core.fetch(req("tools/list"),env);assert.deepEqual((await r.json()).result.tools.map(t=>t.name).sort(),[...["youtube_owner_channels","youtube_owner_uploads","youtube_owner_captions","youtube_owner_caption_download","youtube_owner_caption_census"],...archiveTools.map(t=>t.name)].sort());r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),env);assert.deepEqual(JSON.parse((await r.json()).result.content[0].text),{configured:false,dispatch:false});r=await core.fetch(req("tools/call",{name:"youtube_cloud_archive_status",arguments:{}}),{cloudArchiveEnv:{}});assert.equal((await r.json()).result.isError,true);r=await core.fetch(req("tools/call",{name:"youtube_owner_channels",arguments:{}}),{allowedChannel:channel,cloudArchiveEnv:fixture().env});assert.equal((await r.json()).result.isError,true)});
 
 test("all-client coverage gate blocks dispatch even with a working coordinator",async()=>{
  const f=fixture();
@@ -147,3 +158,74 @@ test("explicitly mismatched destination stops before any network operation",asyn
 test("token owner must match before requesting private repository",async()=>{const f=fixture({otherOwner:true,failPath:"/repos/owner/fixture"});await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),{message:"github_token_owner_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
 
 test("rename fallback uses only the same verified immutable repository ID",async()=>{for(const otherId of [false,true]){const f=fixture({renamed:true,otherId});f.env.archiveDestinationVerified=true;f.env.archiveDestinationAlternate="owner/fixture-";f.env.archiveRepositoryIdDigest=await hash("12345");const call=()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);if(otherId)await assert.rejects(call,{message:"archive_repository_identity_mismatch"});else assert.equal((await call()).phase,"not_uploaded");assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
+
+
+test("caller marker, missing or wrong grant, absent/changed policy and unavailable consent fail before upstream",async()=>{
+ const a=await args();
+ for(const modify of [
+  f=>{delete f.env.archiveConsentGrantId},
+  f=>{f.env.archiveConsentGrantId="12345678-1234-4123-8123-123456789abd"},
+  f=>{delete f.env.ARCHIVE_CONSENT},
+  f=>{delete f.env.ARCHIVE_CONSENT_POLICY_URL},
+  f=>{f.env.ARCHIVE_CONSENT_POLICY_SHA256="b".repeat(64)},
+  f=>{f.env.ARCHIVE_CONSENT_POLICY_VERSION="synthetic-v2"},
+  f=>{f.env.ARCHIVE_CONSENT_POLICY_URL="https://fixture.invalid/different"},
+  f=>{f.env.YOUTUBE_OWNER_CHANNEL_ID="UC"+"b".repeat(22)},
+  f=>{f.env.ARCHIVE_CONSENT.get=()=>({fetch:async()=>{throw new Error("offline")}})},
+  f=>{f.env.ARCHIVE_CONSENT.map.set(channel+"/"+grantId,{state:"unknown"})},
+ ]){
+  const f=fixture();
+  modify(f);
+  await assert.rejects(()=>run(f,a),/owner_consent_required/);
+  assert.equal(f.stats().yt,0);
+  assert.equal(f.stats().gh,0);
+  assert.equal(f.quota.status().chargedUnits,0);
+ }
+ const f=fixture({noConsent:true});
+ await assert.rejects(()=>run(f,a),/owner_consent_required/);
+ await assert.rejects(()=>run(f,{...a,consent:MARK}),/invalid_archive_request/);
+ assert.equal(f.stats().gh,0);
+});
+test("trusted owner acceptance enables only its grant; revocation keeps that grant blocked",async()=>{
+ const f=fixture({noConsent:true}),a=await args();
+ await recordArchiveAcceptance(f.env,channel,grantId,configuredArchivePolicy(f.env),()=>now-1);
+ await observeQuota(f);
+ const result=await cloudCall("youtube_cloud_archive_consent_revoke",{confirm:"revoke-cloud-transfer-consent"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.deepEqual(result,{revoked:true});
+ await assert.rejects(()=>run(f,a),/owner_consent_required/);
+ await assert.rejects(()=>recordArchiveAcceptance(f.env,channel,grantId,configuredArchivePolicy(f.env),()=>now),/archive_consent_unavailable/);
+ assert.equal(f.stats().yt,0);
+ assert.equal(f.stats().gh,0);
+ assert.equal(f.quota.status().chargedUnits,0);
+});
+test("revocation after source acquisition but before upload stops the transfer boundary",async()=>{
+ const f=fixture(),a=await args();
+ await observeQuota(f);
+ const fetcher=async (url,init)=>{
+  const r=await f.fetcher(url,init);
+  if(String(url).includes("/captions/"+track))await revokeArchiveConsent(f.env,channel,grantId);
+  return r;
+ };
+ await assert.rejects(()=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,fetcher,clock),/owner_consent_required/);
+ assert.equal(f.stats().yt,4);assert.equal(f.stats().asset,null);
+ assert.equal(JSON.parse(f.stats().release.body).phase,"intent");
+});
+
+test("dispatch refuses missing Worker project binding before any new reservation",async()=>{
+ const f=fixture(),a=await args();
+ await observeQuota(f);
+ delete f.env.YOUTUBE_QUOTA_PROJECT_ID;
+ await assert.rejects(()=>run(f,a),/quota_project_identity_unconfigured/);
+ assert.equal(f.stats().yt,0);
+ assert.equal(f.stats().writes,0);
+ assert.equal(f.quota.status().chargedUnits,0);
+});
+test("dispatch rejects Worker/coordinator project mismatch without upstream writes",async()=>{
+ const f=fixture(),a=await args();
+ await observeQuota(f);
+ f.env.YOUTUBE_QUOTA_PROJECT_ID="other-youtube-project";
+ await assert.rejects(()=>run(f,a),/quota_project_id_mismatch/);
+ assert.equal(f.stats().yt,0);
+ assert.equal(f.stats().writes,0);
+ assert.equal(f.quota.status().chargedUnits,0);
+});

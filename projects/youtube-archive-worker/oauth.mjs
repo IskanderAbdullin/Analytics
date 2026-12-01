@@ -3,6 +3,8 @@ import core from "./worker.mjs";
 import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
+import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance} from "./archive-consent.mjs";
+export {ArchiveConsent} from "./archive-consent-do.mjs";
 export {QuotaCoordinator} from "./quota-coordinator-do.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
 const redirect=(headers,location)=>{headers.set("Location",location);return new Response(null,{status:302,headers})};
@@ -24,16 +26,20 @@ const defaultHandler={async fetch(req,env){
     const request=await helper.parseAuthRequest(req);
     if(!permitted(request))return errorPage("Only the verified ChatGPT OAuth client is allowed.",403);
     const consent=await helper.beginConsent(request);
+    const archivePolicy=archivePolicyForForm(env);
+    const archiveOptIn=archivePolicy?'<fieldset><legend>Отдельное согласие на облачный архив</legend><p><a rel="noopener noreferrer" href="'+escape(archivePolicy.url)+'">Уведомление об обработке данных</a> (версия '+escape(archivePolicy.version)+').</p><label><input type="checkbox" name="archive_opt_in" value="accept"> Я прочитал уведомление и разрешаю описанную передачу выбранных субтитров из YouTube через Cloudflare в приватный архив GitHub.</label><input type="hidden" name="archive_policy_version" value="'+escape(archivePolicy.version)+'"><input type="hidden" name="archive_policy_sha256" value="'+escape(archivePolicy.sha256)+'"></fieldset>':'';
     consent.headers.set("content-type","text/html; charset=utf-8");
-    return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Архив стримов</title><h1>Подключить ChatGPT к архиву YouTube?</h1><p>Клиент и адрес возврата: chatgpt.com. Только чтение списка твоих видео и существующих субтитров. Google попросит разрешение youtube.force-ssl; этот сервер не изменяет видео или субтитры YouTube. При отдельном явном согласии владельца облачный архив может сохранить выбранные субтитры в его приватном GitHub и удалить эту копию по сроку либо запросу владельца; не передаёт текст в ChatGPT. Срок хранения не более 30 дней, исходный срок не продлевается при копировании. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Конфиденциальность GitHub</a>.</p><form method="post"><input type="hidden" name="handle" value="'+escape(consent.handle)+'"><button name="decision" value="approve">Продолжить в Google</button> <button name="decision" value="deny">Отмена</button></form></html>',{headers:consent.headers});
+    return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Архив стримов</title><h1>Подключить ChatGPT к архиву YouTube?</h1><p>Клиент и адрес возврата: chatgpt.com. Только чтение списка твоих видео и существующих субтитров. Google попросит разрешение youtube.force-ssl; этот сервер не изменяет видео или субтитры YouTube. При отдельном явном согласии владельца облачный архив может сохранить выбранные субтитры в его приватном GitHub и удалить эту копию по сроку либо запросу владельца; не передаёт текст в ChatGPT. Срок хранения не более 30 дней, исходный срок не продлевается при копировании. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Конфиденциальность GitHub</a>.</p><form method="post"><input type="hidden" name="handle" value="'+escape(consent.handle)+'">'+archiveOptIn+'<button name="decision" value="approve">Продолжить в Google</button> <button name="decision" value="deny">Отмена</button></form></html>',{headers:consent.headers});
    }
    if(url.pathname==="/authorize"&&req.method==="POST"){
     const form=await req.formData(),handle=String(form.get("handle")??"");
     if(form.get("decision")!=="approve"){const result=await helper.denyConsent(req,handle);return new Response(null,{status:302,headers:result.headers})}
+    let archivePolicy;
+    try{archivePolicy=archivePolicyFromForm(form,env);}catch{return errorPage("Уведомление об архиве изменилось. Откройте форму заново.",409)}
     const approved=await helper.approveConsent(req,handle,{scope:[READ,"offline_access"]});
     if(!permitted(approved.request))return errorPage("Client not allowed",403);
     const verifier=crypto.randomUUID()+crypto.randomUUID();
-    const upstream=await helper.beginUpstream(approved.request,{data:{verifier},headers:approved.headers});
+    const upstream=await helper.beginUpstream(approved.request,{data:{verifier,archivePolicy},headers:approved.headers});
     return redirect(upstream.headers,await googleAuthorize(env,upstream.state,verifier));
    }
    if(url.pathname==="/callback"&&req.method==="GET"){
@@ -58,6 +64,12 @@ const defaultHandler={async fetch(req,env){
     await mark(env,diagnostic,owner);
     if(owner!=="owner_verified")return denied(request,headers);
     props={...props,diagnostic};
+    if(data.archivePolicy){
+     const archiveConsentGrantId=crypto.randomUUID();
+     try{await recordArchiveAcceptance(env,props.channelId,archiveConsentGrantId,data.archivePolicy)}
+     catch{return denied(request,headers)}
+     props.archiveConsentGrantId=archiveConsentGrantId;
+    }
     try{
      const {redirectTo}=await helper.completeAuthorization({request,userId:props.channelId,metadata:{label:"YouTube archive owner"},scope:request.scope,props});
      await mark(env,diagnostic,"mcp_grant_completed");
@@ -79,7 +91,7 @@ const apiHandler={async fetch(req,env,ctx){
  if(props.expiresAt<Date.now()+60000){try{props=await refresh(env,props)}catch{return reply({error:"reauthorization_required"},401)}}
  await mark(env,ctx.props.diagnostic,"mcp_authenticated");
  const headers=new Headers(req.headers);headers.set("authorization","Bearer "+props.accessToken);
- return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId,cloudArchiveEnv:await prepareArchiveEnv(env)});
+ return core.fetch(new Request(req,{headers}),{allowedChannel:props.channelId,cloudArchiveEnv:{...await prepareArchiveEnv(env),archiveConsentGrantId:props.archiveConsentGrantId}});
 }};
 const provider = new OAuthProvider({
  apiRoute:"/mcp",apiHandler,defaultHandler,authorizeEndpoint:"/authorize",tokenEndpoint:"/oauth/token",

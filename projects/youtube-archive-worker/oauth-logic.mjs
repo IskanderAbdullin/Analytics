@@ -60,5 +60,5 @@ export async function ownerStatus(env,accessToken){
 export async function checkOwner(env,accessToken){return await ownerStatus(env,accessToken)==="owner_verified"}
 export async function refresh(env,props){
  if(!configured(env)||props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)throw new Error("invalid_grant");
- return googleToken(env,{grant_type:"refresh_token",refresh_token:props.refreshToken},props);
+ return {...await googleToken(env,{grant_type:"refresh_token",refresh_token:props.refreshToken},props),archiveConsentGrantId:props.archiveConsentGrantId};
 }
