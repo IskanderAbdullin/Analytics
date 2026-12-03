@@ -60,11 +60,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Non-secret, explicitly configured deployment inputs; no dispatch-enable input.
+          # Non-secret, explicitly configured inputs; pilot authorization remains unset until independent review.
           CREATE_QUOTA_COORDINATOR_NAMESPACE: ${{ vars.CREATE_QUOTA_COORDINATOR_NAMESPACE }}
           CREATE_ARCHIVE_CONSENT_NAMESPACE: ${{ vars.CREATE_ARCHIVE_CONSENT_NAMESPACE }}
           YOUTUBE_QUOTA_PROJECT_ID: ${{ vars.YOUTUBE_QUOTA_PROJECT_ID }}
           YOUTUBE_QUOTA_CONSOLE_OBSERVATION: ${{ vars.YOUTUBE_QUOTA_CONSOLE_OBSERVATION }}
+          YOUTUBE_QUOTA_PILOT_AUTHORIZATION: ${{ vars.YOUTUBE_QUOTA_PILOT_AUTHORIZATION }}
           ARCHIVE_CONSENT_POLICY_VERSION: ${{ vars.ARCHIVE_CONSENT_POLICY_VERSION }}
           ARCHIVE_CONSENT_POLICY_SHA256: ${{ vars.ARCHIVE_CONSENT_POLICY_SHA256 }}
           ARCHIVE_CONSENT_POLICY_URL: ${{ vars.ARCHIVE_CONSENT_POLICY_URL }}
