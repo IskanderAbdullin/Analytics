@@ -1,0 +1,185 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "cc5dd1cf-b435-4174-ae1f-18cb40c5ee7c",
+    "occurred_at": "2026-12-03T22:17:29.900886+00:00",
+    "type": "development",
+    "title": "RD-118 original-world allocation candidate",
+    "summary": "Pinned prospective roles and complete parent capture projection, 13 new tests; exact CI and Windows 541 tests passed; no source acquisition or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_world_allocation.py",
+      "action": "added",
+      "summary": "Pinned prospective world roles and separate complete parent binding; internal projection only."
+    },
+    {
+      "path": "projects/robot-detector/tests/test_public_abides_world_allocation.py",
+      "action": "added",
+      "summary": "13 deterministic manifest and production adapter tests."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd118-linux-ci",
+      "title": "Exact public CI Python 3.11 and 3.13",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/47215088469",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ],
+      "counts": {
+        "passed": 1082,
+        "failed": 0
+      },
+      "summary": "541/541 on each Python version; checked exact SHA from logs."
+    },
+    {
+      "id": "rd118-win-focused",
+      "title": "Windows 11 focused tests",
+      "kind": "unit",
+      "status": "passed",
+      "command": "Python 3.13.17 -m unittest discover -s tests -p test_public_abides_world_allocation.py -v",
+      "exit_code": 0,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "Observed exact checkout Windows terminal 2026-12-03 UTC",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ],
+      "counts": {
+        "passed": 13,
+        "failed": 0
+      },
+      "summary": "13/13, 0.230s."
+    },
+    {
+      "id": "rd118-win-first",
+      "title": "Windows environment initial failure",
+      "kind": "unit",
+      "status": "failed",
+      "command": "python -m unittest discover -s tests -p test_*.py -q",
+      "exit_code": 1,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "Observed Windows first full suite, 2026-12-03 UTC",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ],
+      "counts": {
+        "passed": 534,
+        "failed": 7
+      },
+      "summary": "Git executable not on process PATH; 7 WinError 2 subprocess errors."
+    },
+    {
+      "id": "rd118-win-full",
+      "title": "Windows full suite with process-local MinGit PATH",
+      "kind": "unit",
+      "status": "passed",
+      "command": "Python 3.13.17 -m unittest discover -s tests -p test_*.py -q",
+      "exit_code": 0,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "Observed Windows exact checkout 2026-12-03T22:16:10.8376514Z",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ],
+      "counts": {
+        "passed": 541,
+        "failed": 0
+      },
+      "summary": "541/541, 5.017s; exit 0; clean checkout."
+    },
+    {
+      "id": "rd118-provenance",
+      "title": "Exact provenance workflow",
+      "kind": "ci",
+      "status": "passed",
+      "command": "Existing Robot Detector research seed provenance audit",
+      "exit_code": 0,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/47215088968",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ]
+    },
+    {
+      "id": "rd118-intensity",
+      "title": "Exact public intensity source tests",
+      "kind": "ci",
+      "status": "passed",
+      "command": "Existing Robot Detector public intensity source tests",
+      "exit_code": 0,
+      "tested_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf",
+      "evidence": [
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/47215088569",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world allocation boundary",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Candidate tested; trusted external binding, runner migration, and independent review pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118",
+          "source_commit": "ab64bb6548517d2bbf75e8bbbe12b67daadce9cf"
+        }
+      ]
+    },
+    {
+      "id": "rd118-windows-path",
+      "title": "Git missing from Windows process PATH",
+      "state": "resolved",
+      "severity": "low",
+      "description": "Initial seven errors; 541/541 rerun.",
+      "resolution": "Existing MinGit added to process PATH only."
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd118-review",
+      "title": "Independent review, trusted parent attestation and source runner migration",
+      "state": "todo",
+      "priority": "high",
+      "notes": "No new source worlds or seeds before acceptance."
+    }
+  ],
+  "limitations": [
+    "Structural manifest integrity is not authenticated original-world independence or source completeness.",
+    "Existing runners not migrated; no new source simulations, no market FDR or owner identification.",
+    "Formal independent acceptance and v3 task identity pending."
+  ]
+}
