@@ -49,7 +49,7 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
  env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify({projectId:"test-youtube-project",quotaObservedUtc:new Date(now-1000).toISOString(),expiresUtc:new Date(now+599000).toISOString(),coverageReviewSha256:"c".repeat(64),requestSha256:sha(pilotRequestCanonical(expected))});
  env.ARCHIVE_CONSENT=fakeConsentNamespace(env,!opts.noConsent);
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
-  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
+  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:opts.emptyTracks?[]:[{id:opts.changedTrack?"fixture_new_track":track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+(opts.changedTrack?"fixture_new_track":track)))return new Response(raw);throw Error("unexpected YouTube path")}
   gh++;assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
@@ -375,4 +375,43 @@ test("pilot activation binds the exact request and expires with its quota observ
  const later=now+599000;f.setHeartbeat(later);
  await assert.rejects(()=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,()=>later),/pilot_authorization_required/);
  assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);assert.equal(f.quota.status().chargedUnits,0);
+});
+
+test("changed track is a charged terminal metadata outcome, with no content request or claim",async()=>{
+ for(const opts of [{changedTrack:true},{emptyTracks:true}]){
+  const f=fixture(opts),a=await args();await observeQuota(f);
+  const receipt=await run(f,a);assert.equal(receipt.verified,false);assert.equal(receipt.sourceOutcome,"selected_track_changed");
+  assert.equal(receipt.unitsAttempted,52);assert.equal(receipt.reservedUnits,291);
+  assert.equal(f.stats().yt,3);assert.equal(f.stats().writes,0);assert.equal(f.stats().claimed,false);
+  assert.equal(f.quota.status().activeLease,null);assert.equal(f.quota.status().chargedUnits,291);
+  assert.equal(f.quota.status().operations[0].status,"terminal_no_content");
+  if(opts.changedTrack){assert.equal(receipt.currentCandidate.trackSha256,await hash("fixture_new_track"));assert.notEqual(receipt.currentCandidate.operation,a.operation)}
+  else assert.equal(receipt.currentCandidate,null);
+  await assert.rejects(()=>run(f,a),/quota_operation_not_reservable/);assert.equal(f.stats().yt,3);
+ }
+});
+test("metadata timeout is still unknown and cannot be relabelled as a terminal mismatch",async()=>{
+ const f=fixture({youtubeThrowPath:"/youtube/v3/captions"}),a=await args();await observeQuota(f);
+ await assert.rejects(()=>run(f,a),/synthetic_timeout/);
+ assert.equal(f.quota.status().activeLease.status,"unknown");assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.stats().writes,0);
+});
+
+test("after a terminal metadata mismatch a separately authorized new operation can transfer once",async()=>{
+ const f=fixture({changedTrack:true}),a=await args();await observeQuota(f);
+ const first=await run(f,a);assert.equal(first.verified,false);assert.equal(f.stats().claimed,false);
+ const next={...a,...first.currentCandidate};
+ const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ auth.requestSha256=createHash("sha256").update(pilotRequestCanonical(next)).digest("hex");
+ f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ const second=await run(f,next);assert.equal(second.verified,true);assert.equal(f.stats().yt,7);
+ assert.equal(f.quota.status().chargedUnits,582);assert.equal(f.quota.status().activeLease,null);
+ assert.equal(f.quota.status().operations.length,2);assert.equal(f.stats().claimed,true);
+ await assert.rejects(()=>run(f,next));assert.equal(f.stats().yt,7);
+});
+test("same-operation competing starts grant exactly one source executor",async()=>{
+ const f=fixture({changedTrack:true}),a=await args();await observeQuota(f);
+ const out=await Promise.allSettled([run(f,a),run(f,a)]);
+ assert.equal(out.filter(x=>x.status==="fulfilled").length,1);
+ assert.equal(f.stats().yt,3);assert.equal(f.quota.status().chargedUnits,291);
+ assert.equal(f.quota.status().activeLease,null);assert.equal(f.stats().writes,0);
 });

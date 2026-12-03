@@ -61,7 +61,7 @@ function clientShape(value) {
 
 function ledgerTotal(sql, day) {
   const row = sql.exec(
-    "SELECT COALESCE(SUM(units), 0) AS units FROM quota_operations WHERE pacific_day = ? AND status IN ('reserved', 'started', 'success', 'unknown')",
+    "SELECT COALESCE(SUM(units), 0) AS units FROM quota_operations WHERE pacific_day = ? AND status IN ('reserved', 'started', 'success', 'unknown', 'terminal_no_content')",
     day,
   ).one();
   return Number(row.units);
@@ -92,7 +92,7 @@ export class QuotaCoordinator {
           pacific_day TEXT NOT NULL,
           client_id TEXT NOT NULL,
           units INTEGER NOT NULL CHECK(units > 0),
-          status TEXT NOT NULL CHECK(status IN ('reserved', 'started', 'success', 'unknown', 'closed_unused')),
+          status TEXT NOT NULL CHECK(status IN ('reserved', 'started', 'success', 'unknown', 'closed_unused', 'terminal_no_content')),
           request_hash TEXT NOT NULL,
           reserved_utc TEXT NOT NULL,
           expires_utc TEXT NOT NULL,
@@ -100,7 +100,9 @@ export class QuotaCoordinator {
           project_id TEXT NOT NULL,
           started_utc TEXT,
           settled_utc TEXT,
-          observation_attested INTEGER NOT NULL DEFAULT 0 CHECK(observation_attested IN (0,1))
+          observation_attested INTEGER NOT NULL DEFAULT 0 CHECK(observation_attested IN (0,1)),
+          terminal_evidence TEXT,
+          CHECK((status = 'terminal_no_content' AND terminal_evidence IS NOT NULL) OR (status != 'terminal_no_content' AND terminal_evidence IS NULL))
         );
         CREATE TABLE IF NOT EXISTS quota_active_lease (
           singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -124,6 +126,36 @@ export class QuotaCoordinator {
       if (!operationColumns.some(column => column.name === "project_id")) {
         // Do not guess which GCP project hosted previously reserved operations.
         this.sql.exec("ALTER TABLE quota_operations ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
+      }
+      // Upgrade the status constraint without changing historical rows or their leases.
+      // The table and index replacement is in the same storage transaction.
+      if (!operationColumns.some(column => column.name === "terminal_evidence")) {
+        this.sql.exec(`
+          CREATE TABLE quota_operations_terminal_v3 (
+          operation_id TEXT PRIMARY KEY,
+          pacific_day TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          units INTEGER NOT NULL CHECK(units > 0),
+          status TEXT NOT NULL CHECK(status IN ('reserved', 'started', 'success', 'unknown', 'closed_unused', 'terminal_no_content')),
+          request_hash TEXT NOT NULL,
+          reserved_utc TEXT NOT NULL,
+          expires_utc TEXT NOT NULL,
+          snapshot_observed_utc TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          started_utc TEXT,
+          settled_utc TEXT,
+          observation_attested INTEGER NOT NULL DEFAULT 0 CHECK(observation_attested IN (0,1)),
+          terminal_evidence TEXT,
+          CHECK((status = 'terminal_no_content' AND terminal_evidence IS NOT NULL) OR (status != 'terminal_no_content' AND terminal_evidence IS NULL))
+        );
+          INSERT INTO quota_operations_terminal_v3
+            (operation_id,pacific_day,client_id,units,status,request_hash,reserved_utc,expires_utc,snapshot_observed_utc,project_id,started_utc,settled_utc,observation_attested,terminal_evidence)
+          SELECT operation_id,pacific_day,client_id,units,status,request_hash,reserved_utc,expires_utc,snapshot_observed_utc,project_id,started_utc,settled_utc,observation_attested,NULL
+          FROM quota_operations;
+          DROP TABLE quota_operations;
+          ALTER TABLE quota_operations_terminal_v3 RENAME TO quota_operations;
+          CREATE INDEX quota_operations_by_day ON quota_operations(pacific_day,status);
+        `);
       }
       // Preserve idempotent replay when upgrading records written by coordinator v1.
       this.sql.exec(
@@ -305,6 +337,42 @@ export class QuotaCoordinator {
     };
   }
 
+  // Only the private Worker-to-Durable-Object boundary may supply this evidence.
+  // No public RPC exposes the transition; no historical unknown row is eligible.
+  terminalNoContent(body) {
+    const now=this.now();
+    need(body&&Object.keys(body).sort().join(",")==="evidence,operationId,projectId"&&operationShape(body.operationId),"invalid_terminal_request");
+    return this.ctx.storage.transactionSync(()=>{
+      const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?",body.operationId).toArray()[0];
+      need(row&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291,"terminal_operation_invalid");
+      need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&body.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID&&row.project_id===body.projectId,"quota_project_id_mismatch");
+      const ev=body.evidence;
+      need(ev&&Object.keys(ev).sort().join(",")==="outcome,steps"&&ev.outcome==="selected_track_changed"&&Array.isArray(ev.steps)&&ev.steps.length>=3&&ev.steps.length<=22,"terminal_evidence_invalid");
+      const opened=isoTime(row.started_utc,"terminal_not_started"),deadline=isoTime(row.expires_utc,"stored_ticket_invalid");
+      let prev=opened,used=0;
+      const normalized=ev.steps.map((step,i)=>{
+        const kind=i<ev.steps.length-2?"channels":i===ev.steps.length-2?"videos":"captions";
+        const units=kind==="captions"?50:1;
+        need(step&&Object.keys(step).sort().join(",")==="completedUtc,httpStatus,kind,startedUtc,units"&&step.kind===kind&&step.units===units&&step.httpStatus===200,"terminal_evidence_invalid");
+        const start=isoTime(step.startedUtc,"terminal_evidence_invalid"),end=isoTime(step.completedUtc,"terminal_evidence_invalid");
+        need(start>=prev&&start<=end&&start<deadline&&end<=now,"terminal_evidence_invalid");
+        prev=end;used+=units;
+        return {kind,units,httpStatus:200,startedUtc:new Date(start).toISOString(),completedUtc:new Date(end).toISOString()};
+      });
+      const evidence=JSON.stringify({outcome:ev.outcome,steps:normalized});
+      if(row.status==="terminal_no_content"){
+        need(row.terminal_evidence===evidence,"terminal_replay_mismatch");
+        return {operationId:body.operationId,status:row.status,chargedUnits:Number(row.units),unitsAttempted:used};
+      }
+      need(row.status==="started"&&Number(row.observation_attested)===1,"terminal_not_started");
+      const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
+      need(lease?.operation_id===body.operationId,"terminal_lease_mismatch");
+      this.sql.exec("UPDATE quota_operations SET status='terminal_no_content', settled_utc=?, terminal_evidence=? WHERE operation_id=? AND status='started'",new Date(now).toISOString(),evidence,body.operationId);
+      this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?",body.operationId);
+      return {operationId:body.operationId,status:"terminal_no_content",chargedUnits:Number(row.units),unitsAttempted:used};
+    });
+  }
+
   transition(body, target) {
     const now = this.now();
     need(operationShape(body.operationId), "invalid_operation_id");
@@ -313,7 +381,7 @@ export class QuotaCoordinator {
       need(row, "operation_not_found");
       // A repeated identical transition is a read of the committed result, not a second mutation.
       if (row.status === target) {
-        return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units) };
+        return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units), ...(target==="started"?{newlyStarted:false}:{}) };
       }
       if (target === "started") {
         need(row.status === "reserved", "operation_not_reservable");
@@ -323,7 +391,10 @@ export class QuotaCoordinator {
         need(row.pacific_day === pacificDay(now), "quota_day_changed");
         need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
         if (row.client_id !== BOOTSTRAP_CLIENT) need(Number(row.observation_attested) === 1, "independent_quota_attestation_required");
+        const active=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
+        need(active?.operation_id===body.operationId,"source_lease_mismatch");
         this.sql.exec("UPDATE quota_operations SET status='started', started_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
+        return {operationId:body.operationId,status:"started",chargedUnits:Number(row.units),newlyStarted:true};
       } else if (target === "success") {
         need(row.status === "started", "operation_not_started");
         this.sql.exec("UPDATE quota_operations SET status='success', settled_utc=? WHERE operation_id=? AND status='started'", new Date(now).toISOString(), body.operationId);
@@ -396,6 +467,7 @@ export class QuotaCoordinator {
       else if (url.pathname === "/started") result = this.transition(body, "started");
       else if (url.pathname === "/success") result = this.transition(body, "success");
       else if (url.pathname === "/unknown") result = this.transition(body, "unknown");
+      else if (url.pathname === "/terminal-no-content") result = this.terminalNoContent(body);
       else if (url.pathname === "/close-unused") result = this.transition(body, "closed_unused");
       else return json({ error: "not_found" }, 404);
       return json(result);

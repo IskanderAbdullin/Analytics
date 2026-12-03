@@ -236,7 +236,8 @@ test("same operation replay is idempotent and returns its durable state", () => 
   assert.deepEqual(replay, first);
   const started = f.coordinator.transition({ operationId: id, projectId: "test-youtube-project" }, "started");
   assert.deepEqual(f.reserve(id), { ...first, status: "started" });
-  assert.deepEqual(f.coordinator.transition({ operationId: id, projectId: "test-youtube-project" }, "started"), started);
+  assert.equal(started.newlyStarted,true);
+  assert.deepEqual(f.coordinator.transition({ operationId: id, projectId: "test-youtube-project" }, "started"), {...started,newlyStarted:false});
   const success = f.coordinator.transition({ operationId: id }, "success");
   assert.deepEqual(f.coordinator.transition({ operationId: id }, "success"), success);
   assert.throws(() => f.reserve(id, { units: 292 }), /operation_replay_mismatch/);
@@ -511,5 +512,30 @@ test("old unattested snapshot and reservation are retained but cannot start",()=
  assert.equal(f.coordinator.status().snapshot.independentlyAttested,false);
  assert.throws(()=>f.reserve(op),/independent_quota_attestation_required/);
  assert.throws(()=>f.coordinator.transition({operationId:op,projectId:"test-youtube-project"},"started"),/independent_quota_attestation_required/);
+ assert.equal(f.coordinator.status().chargedUnits,291);
+});
+
+function terminalEvidence(){
+ const ts="2026-11-30T18:00:00.000Z";
+ return {outcome:"selected_track_changed",steps:[["channels",1],["videos",1],["captions",50]].map(([kind,units])=>({kind,units,httpStatus:200,startedUtc:ts,completedUtc:ts}))};
+}
+test("terminal no-content settlement preserves full charge and is atomic and idempotent",()=>{
+ const f=fixture(),id="p3-download-11111111111111111111111111111111",projectId="test-youtube-project";
+ f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
+ const body={operationId:id,projectId,evidence:terminalEvidence()};
+ const r=f.coordinator.terminalNoContent(body);assert.equal(r.status,"terminal_no_content");assert.equal(r.chargedUnits,291);assert.equal(r.unitsAttempted,52);
+ assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.coordinator.status().chargedUnits,291);
+ assert.deepEqual(f.coordinator.terminalNoContent(body),r);
+ assert.equal(f.reserve(id).status,"terminal_no_content");assert.equal(f.reserve("p3-download-22222222222222222222222222222222").status,"reserved");
+});
+test("unknown, wrong project and malformed source sequence cannot release the lease",()=>{
+ const f=fixture(),id="p3-download-33333333333333333333333333333333",projectId="test-youtube-project";
+ f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
+ const bad=terminalEvidence();bad.steps[2].kind="caption_content";
+ assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId,evidence:bad}),/terminal_evidence_invalid/);
+ assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId:"other-project-id",evidence:terminalEvidence()}),/quota_project_id_mismatch/);
+ f.coordinator.transition({operationId:id},"unknown");
+ assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId,evidence:terminalEvidence()}),/terminal_not_started/);
+ assert.equal(f.coordinator.status().activeLease.status,"unknown");
  assert.equal(f.coordinator.status().chargedUnits,291);
 });
