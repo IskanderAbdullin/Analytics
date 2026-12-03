@@ -14,6 +14,8 @@ const ARCHIVE_DESTINATION_LOWER_SHA256="9fdaae09f6a3388022db356a3bf3ffb18c9f7beb
 const ARCHIVE_RENAMED_SHA256="bf61e74db1a47d5fc0a4fefdd5b3ba05af07f96bacb5e8bd51d2d7788a49bd55";
 const ARCHIVE_RENAMED_LOWER_SHA256="960bb3101ebb7e1b219c52d0ef1a7abadf1ff3890fd8519ad9dc494b1fd6fad4";
 const ARCHIVE_REPOSITORY_ID_SHA256="7c333cffea5a95bbf3e0517e0573bf3d1ccdbe1a1a9a9132eb60783fb6d08623";
+// Exact additional owner-approved collaborator, without publishing the private membership login.
+const ARCHIVE_APPROVED_COLLABORATOR_SHA256="b8e63ff17a2ae7c3ea0935fbf0b6c6eba36936d34fd70d7e7779d6c4e5f21a46";
 export async function normalizeArchiveDestination(value,exactDigest=ARCHIVE_DESTINATION_SHA256,lowerDigest=ARCHIVE_DESTINATION_LOWER_SHA256){
  if(typeof value!=="string"||value.length>200)return null;
  const cleaned=value.trim().replace(/\/+$/,"").replace(/\.git$/i,"");
@@ -88,10 +90,12 @@ function github(env,fetcher){
     name=env.archiveDestinationAlternate;path="/repos/"+name;
     r=await probe("repository",path);
    }
-   need(eq(r?.full_name,name)&&r.private===true&&eq(r.owner?.login,owner)&&r.permissions?.push===true,"private_owner_repository_required");
+   need(eq(r?.full_name,name)&&r.private===true&&eq(r.owner?.login,owner)&&r.permissions?.push===true,"archive_repository_access_mismatch");
    if(env.archiveDestinationVerified===true)need(Number.isSafeInteger(r.id)&&await hash(encoder.encode(String(r.id)))===env.archiveRepositoryIdDigest,"archive_repository_identity_mismatch");
    const c=await probe("collaborators",path+"/collaborators?per_page=100&affiliation=all");
-   need(Array.isArray(c)&&c.length>=1&&c.length<100&&c.some(x=>eq(x.login,owner))&&c.every(x=>eq(x.login,owner)||eq(x.login,"donshoute-lang")),"private_owner_repository_required");
+   need(Array.isArray(c)&&c.length>=1&&c.length<100&&c.some(x=>eq(x?.login,owner)),"archive_collaborator_inventory_invalid");
+    const approved=await Promise.all(c.map(async x=>eq(x?.login,owner)||eq(x?.login,"donshoute-lang")||(typeof x?.login==="string"&&await hash(encoder.encode(x.login.toLowerCase()))===ARCHIVE_APPROVED_COLLABORATOR_SHA256)));
+    need(approved.every(Boolean),"archive_collaborator_not_approved");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
  async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>r.tag_name===TAG)},
  async claim(branch){const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+TAG,sha:r.object.sha});need(made?.ref==="refs/tags/"+TAG&&made.object?.sha===r.object.sha,"claim_unverified")},
