@@ -108,3 +108,8 @@ The pinned Robots/osengine-lab@41479a1114a3a55670017dad33ff5bc6e72f2434 module a
 - #118 original-world allocation boundary: [design and verified result](docs/ABIDES_WORLD_ALLOCATION_20261203.md), [exact executable](https://github.com/IskanderAbdullin/Analytics/commit/ab64bb6548517d2bbf75e8bbbe12b67daadce9cf), [public CI 541/541 on each Python version](https://github.com/IskanderAbdullin/Analytics/actions/runs/47215088469), [official Lab event](https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/reports/osengine-lab/events/20261203T221729948928Z-cc5dd1cf-b435-4174-ae1f-18cb40c5ee7c.json). Source-free structural engineering only; independent acceptance and role-isolated runner migration pending.
 
 - [Role-scoped parent projection candidate, #118](docs/ABIDES_ROLE_PROJECTION_20261203.md): 8 local mocked controls; exact candidate full CI 551/551 each Python 3.11/3.13, provenance/intensity PASS; official Lab pending.
+
+
+- [Phase receipt linkage, #118](docs/ABIDES_PHASE_RECEIPTS_20261203.md): prior exact candidate 87b145fa, 11/11 local and 562/562 each Python 3.11/3.13, intensity PASS; Lab pending.
+
+- [Phase restart reconciliation, #118](docs/ABIDES_PHASE_RESTART_20261203.md): 8/8 local, exhaustive 64 presence patterns; [exact candidate](https://github.com/IskanderAbdullin/Analytics/commit/6839cbf3457acde90577539753ed1fa45e6c345b) [570/570 each Python 3.11/3.13](https://github.com/IskanderAbdullin/Analytics/actions/runs/47223307168), intensity PASS. No execution authorization or semantic validation; Lab and independent acceptance pending.
