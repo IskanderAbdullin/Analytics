@@ -24,9 +24,9 @@ class FakeStorage {
  constructor(){this.db=new DatabaseSync(":memory:");this.sql=new FakeSql(this.db)}
  transactionSync(callback){this.db.exec("BEGIN IMMEDIATE");try{const value=callback();this.db.exec("COMMIT");return value}catch(e){this.db.exec("ROLLBACK");throw e}}
 }
-function fakeQuotaNamespace(){
+function fakeQuotaNamespace(trustedPatch={}){
  const storage=new FakeStorage();
- const coordinator=new QuotaCoordinator({storage},{CLOCK:clock,YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project"});
+ const coordinator=new QuotaCoordinator({storage},{CLOCK:clock,YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,source:"google_cloud_console",...trustedPatch})});
  const stub={fetch:req=>coordinator.fetch(req)};
  return {idFromName:name=>name,get:id=>stub,coordinator};
 }
@@ -40,7 +40,7 @@ function fakeConsentNamespace(env,seed=true){
  return {idFromName:x=>x,get:()=>({fetch:r=>s.fetch(r)}),map};
 }
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,gh=0,heart=now;
- const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(opts.trustedObservation),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  env.ARCHIVE_CONSENT=fakeConsentNamespace(env,!opts.noConsent);
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
@@ -300,7 +300,7 @@ test("project-wide stop blocks every existing grant and purges bound pilot after
 
 
 test("delegated Console observation stores distinct provenance without source calls",async()=>{
- const f=fixture();
+ const f=fixture({trustedObservation:{usedUnits:1,source:"google_cloud_console_owner_authorized_agent"}});
  const result=await observeQuota(f,{confirm:"owner-authorized-agent-observed-google-cloud-console",usedUnits:1});
  assert.equal(result.source,"google_cloud_console_owner_authorized_agent");
  assert.equal(f.quota.status().snapshot.source,result.source);
@@ -332,4 +332,27 @@ test("owner callback ambiguous result blocks retry and retains charged lease",as
  assert.equal(f.quota.status().activeLease.status,"unknown");
  assert.equal(await coordinatedOwnerStatus(f.env,lookup,clock),"owner_api_error");
  assert.equal(calls,1);
+});
+
+test("partial archive configuration cannot bypass the shared bootstrap lease",async()=>{
+ for(const env of [
+  {YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project"},
+  {ARCHIVE_REPOSITORY:"owner/fixture"},
+  {ARCHIVE_GITHUB_TOKEN:"synthetic-only"},
+  {QUOTA_DISPATCH_ENABLED:"true"},
+  {QUOTA_DISPATCH_ENABLED:"false"},
+  {YOUTUBE_QUOTA_CONSOLE_OBSERVATION:"{}"}
+ ]){
+  let calls=0;
+  const result=await coordinatedOwnerStatus(env,async()=>{calls++;return "owner_verified";},clock);
+  assert.equal(result,"owner_api_error");
+  assert.equal(calls,0);
+ }
+});
+test("partial quota configuration keeps legacy source RPC disabled",async()=>{
+ const req=new Request("https://test.invalid/mcp",{method:"POST",headers:{authorization:"Bearer fake_test_token"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"youtube_owner_channels",arguments:{}}})});
+ const res=await core.fetch(req,{allowedChannel:channel,cloudArchiveEnv:{YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project"}});
+ const body=await res.json();
+ assert.equal(body.result.isError,true);
+ assert.match(body.result.content[0].text,/Legacy YouTube calls paused/);
 });

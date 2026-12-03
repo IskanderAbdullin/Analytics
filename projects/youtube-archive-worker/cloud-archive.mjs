@@ -33,6 +33,7 @@ export async function prepareArchiveEnv(env){
  const value=await normalizeArchiveDestination(env.ARCHIVE_REPOSITORY);
  return {...env,archiveDestinationVerified:value!==null,ARCHIVE_REPOSITORY:value??env.ARCHIVE_REPOSITORY,archiveDestinationAlternate:value?(value.endsWith("-")?value.slice(0,-1):value+"-"):null,archiveRepositoryIdDigest:ARCHIVE_REPOSITORY_ID_SHA256};
 }
+export const quotaBoundaryConfigured=e=>!!(e?.QUOTA_COORDINATOR||e?.YOUTUBE_QUOTA_PROJECT_ID||e?.ARCHIVE_GITHUB_TOKEN||e?.ARCHIVE_REPOSITORY||e?.YOUTUBE_QUOTA_CONSOLE_OBSERVATION||e?.QUOTA_DISPATCH_ENABLED!==undefined);
 export const ready=e=>typeof e?.ARCHIVE_GITHUB_TOKEN==="string"&&e.ARCHIVE_GITHUB_TOKEN.length>0&&/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(e.ARCHIVE_REPOSITORY??"");
 function quotaStub(env){
  const ns=env?.QUOTA_COORDINATOR;
@@ -53,7 +54,7 @@ async function quotaCall(env,path,body){
 // Internal OAuth owner-channel lookup shares the same durable executor lease as transfers.
 // The no-snapshot bootstrap exception is limited by the coordinator and never authorizes captions.
 export async function coordinatedOwnerStatus(env,lookup,clock=Date.now){
- if(!ready(env)&&!env?.QUOTA_COORDINATOR)return lookup(Infinity);
+ if(!quotaBoundaryConfigured(env))return lookup(Infinity);
  const operationId="oauth-bootstrap-"+crypto.randomUUID(), projectId=env.YOUTUBE_QUOTA_PROJECT_ID;
  let started=false,reserved=false;
  try{
@@ -72,7 +73,7 @@ export async function coordinatedOwnerStatus(env,lookup,clock=Date.now){
 }
 export const archiveTools=[
  {name:"youtube_cloud_archive_status",description:"Check private archive configuration, maintenance and shared YouTube project quota state; returns no subtitle text.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}},
- {name:"youtube_cloud_archive_quota_observe",description:"Record a fresh YouTube Data API quota observation copied from Google Cloud Console by the owner or an explicitly authorized agent who actually inspected the owner's Console. Record the correct observer provenance; do not invent a value. Enter the exact configured Google Cloud project ID, observation time, daily limit and current usage. The project ID must match the Worker-side YOUTUBE_QUOTA_PROJECT_ID binding. This separate owner-authorized action does not make YouTube API calls. Cloud Monitoring input is not enabled until its exact metric is verified.",inputSchema:{type:"object",properties:{projectId:{type:"string"},observedUtc:{type:"string"},limitUnits:{type:"integer"},usedUnits:{type:"integer"},confirm:{type:"string",enum:["owner-observed-google-cloud-console","owner-authorized-agent-observed-google-cloud-console"]}},required:["projectId","observedUtc","limitUnits","usedUnits","confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}},
+ {name:"youtube_cloud_archive_quota_observe",description:"Record a fresh YouTube Data API quota observation copied from Google Cloud Console by the owner or an explicitly authorized agent who actually inspected the owner's Console. Record the correct observer provenance; the exact observation must also match a separately configured administrative attestation. Do not invent a value. Enter the exact configured Google Cloud project ID, observation time, daily limit and current usage. The project ID must match the Worker-side YOUTUBE_QUOTA_PROJECT_ID binding. This separate owner-authorized action does not make YouTube API calls. Cloud Monitoring input is not enabled until its exact metric is verified.",inputSchema:{type:"object",properties:{projectId:{type:"string"},observedUtc:{type:"string"},limitUnits:{type:"integer"},usedUnits:{type:"integer"},confirm:{type:"string",enum:["owner-observed-google-cloud-console","owner-authorized-agent-observed-google-cloud-console"]}},required:["projectId","observedUtc","limitUnits","usedUnits","confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}},
  {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh quota snapshot already stored in the shared project coordinator, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"}},required:["videoId","trackSha256","operation","sourceExpiresUtc"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
  {name:"youtube_cloud_archive_consent_revoke",description:"Revoke this owner grant’s consent to cloud-caption transfer. Stops new transfers and causes scheduled cleanup of the pilot bound to this grant. Does not revoke Google OAuth; use the separate scoped purge for immediate deletion.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-cloud-transfer-consent"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}},
  {name:"youtube_cloud_archive_authorization_revoke",description:"Only on an explicit owner request to revoke Google authorization for the shared Google Cloud project. This can revoke other registered clients, including T-Invest. Stops new archive transfers and schedules deletion of the bound pilot. Does not delete YouTube videos. An uncertain Google result is reported, not retried.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-google-project-authorization"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}},
@@ -168,7 +169,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   const projectConfigured=typeof env.YOUTUBE_QUOTA_PROJECT_ID==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.YOUTUBE_QUOTA_PROJECT_ID);
   const snapshotProjectMatches=!!snapshot&&snapshot.projectIdentityMatches===true&&snapshot.projectId===env.YOUTUBE_QUOTA_PROJECT_ID;
   const observed=Date.parse(snapshot?.observedUtc??"");
-  const snapshotFresh=!!snapshot&&snapshotProjectMatches&&Number.isFinite(observed)&&observed<=now&&now-observed<=QUOTA_SNAPSHOT_MAX_AGE_MS&&quota.pacificDay===pacificDay(now);
+  const snapshotFresh=!!snapshot&&snapshot.independentlyAttested===true&&snapshotProjectMatches&&Number.isFinite(observed)&&observed<=now&&now-observed<=QUOTA_SNAPSHOT_MAX_AGE_MS&&quota.pacificDay===pacificDay(now);
   return {
    configured:true,
    ownerConsentVerified,
@@ -180,6 +181,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
     pacificDay:quota.pacificDay,
     projectConfigured,
     snapshotProjectMatches,
+    independentlyAttested:snapshot?.independentlyAttested===true,
     observedUtc:snapshot?.observedUtc??null,
     snapshotFresh,
     limitUnits:snapshot?.limitUnits??null,

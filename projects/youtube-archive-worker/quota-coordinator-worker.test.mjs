@@ -47,7 +47,7 @@ class FakeStorage {
 const now = Date.parse("2026-11-30T18:00:00Z");
 const channel = "UC" + "a".repeat(22);
 const namespace = (() => {
-  const coordinator = new QuotaCoordinator({ storage: new FakeStorage() }, { CLOCK: () => now, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
+  const coordinator = new QuotaCoordinator({ storage: new FakeStorage() }, { CLOCK: () => now, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project", YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:100,source:"google_cloud_console"}) });
   const stub = { fetch: request => coordinator.fetch(request) };
   return { coordinator, binding: { idFromName: name => name, get: id => stub } };
 })();
@@ -217,4 +217,13 @@ test("Worker refuses quota observation without the explicit owner confirmation o
   }), { cloudArchiveEnv: env.cloudArchiveEnv })).json();
   assert.equal(unbound.result.isError, true);
   assert.match(unbound.result.content[0].text, /owner_grant_required/);
+});
+
+test("deployment accepts exact separate observation without enabling dispatch",()=>{
+ const record=JSON.stringify({projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:100,source:"google_cloud_console_owner_authorized_agent"});
+ const config=quotaDeploymentConfig([],"YES","test-youtube-project",record);
+ assert.ok(config.bindings.some(b=>b.name==="YOUTUBE_QUOTA_CONSOLE_OBSERVATION"&&b.text===record));
+ assert.ok(config.bindings.some(b=>b.name==="QUOTA_DISPATCH_ENABLED"&&b.text==="false"));
+ assert.throws(()=>quotaDeploymentConfig([],"YES","other-project-id",record),/quota_observation_binding_invalid/);
+ assert.throws(()=>quotaDeploymentConfig([],"","test-youtube-project",record),/quota_observation_binding_invalid/);
 });
