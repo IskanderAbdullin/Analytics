@@ -87,3 +87,38 @@ def reconcile_snapshot(context, *, expected_context_sha256, phase_artifacts, exp
     return {"status": status, "observed_role": observed_role,
             "verified_receipt_roles": verified_roles, "execution_authorized": False,
             "artifact_semantics_verified": False}
+
+
+def _artifact(raw, pin):
+    _require(type(raw) is bytes, "INVALID_COMPLETED_ARTIFACT_BYTES")
+    _require(hashlib.sha256(raw).hexdigest() == pin, "COMPLETED_ARTIFACT_PIN_MISMATCH")
+
+
+def verify_completed_artifacts(context, *, expected_context_sha256, phase_artifacts, expected_pins,
+                               model_bytes, outcome_bytes, calibration_bytes):
+    """Verify exact payload bytes of completed receipts, not artifact semantics.
+
+    Only completed-role payloads belong in this input. Other bytes may exist in
+    storage, especially after an intent-only interruption; their absence is not
+    asserted here. A trusted coherent snapshot and controller remain necessary.
+    """
+    observed = reconcile_snapshot(context, expected_context_sha256=expected_context_sha256,
+                                  phase_artifacts=phase_artifacts, expected_pins=expected_pins)
+    roles = observed["verified_receipt_roles"]
+    _require(type(outcome_bytes) is dict and set(outcome_bytes) == set(roles),
+             "COMPLETED_OUTCOME_SET_MISMATCH")
+    receipts = {role: _read(phase_artifacts[role]["receipt"], expected_pins[role]["receipt"])
+                for role in roles}
+    if roles:
+        _artifact(model_bytes, receipts["train"]["model_sha256"])
+    else:
+        _require(model_bytes is None, "MODEL_WITHOUT_COMPLETED_TRAIN")
+    for role in roles:
+        _artifact(outcome_bytes[role], receipts[role]["outcomes_sha256"])
+    if "calibration" in roles:
+        _artifact(calibration_bytes, receipts["calibration"]["calibration_sha256"])
+    else:
+        _require(calibration_bytes is None, "CALIBRATION_WITHOUT_COMPLETED_RECEIPT")
+    return {**observed, "verified_outcome_byte_roles": list(roles),
+            "frozen_model_bytes_verified": bool(roles),
+            "calibration_bytes_verified": "calibration" in roles}
