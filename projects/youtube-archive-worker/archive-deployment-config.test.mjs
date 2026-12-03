@@ -75,13 +75,16 @@ test("reject ambiguous/mismatched/cross-Worker namespaces and policy changes",()
 test("deployment entrypoint uses combined bindings, explicit exports and safe health checks",()=>{
   const deploy=readFileSync(new URL("./deploy-oauth.mjs",import.meta.url),"utf8");
   const oauth=readFileSync(new URL("./oauth.mjs",import.meta.url),"utf8");
+  const health=readFileSync(new URL("./archive-deployment-health.mjs",import.meta.url),"utf8");
   assert.ok(deploy.includes("archiveDeploymentConfig("));
+  assert.ok(deploy.includes("await waitForArchiveHealth(base,archiveConfig)"));
+  assert.ok(oauth.includes("version:ARCHIVE_WORKER_VERSION"));
   assert.ok(deploy.includes("...archiveConfig.bindings"));
   assert.ok(deploy.includes("exports:archiveConfig.exports"));
-  assert.ok(deploy.includes("h.archiveConsentConfigured!==archiveConfig.consentConfigured"));
-  assert.ok(deploy.includes("h.archivePolicyConfigured!==archiveConfig.policyConfigured"));
-  assert.ok(deploy.includes("h.quotaDispatchEnabled!==archiveConfig.dispatchEnabled"));
+  assert.ok(health.includes("h.archiveConsentConfigured===config.consentConfigured"));
+  assert.ok(health.includes("h.archivePolicyConfigured===config.policyConfigured"));
+  assert.ok(health.includes("h.quotaDispatchEnabled===config.dispatchEnabled"));
   assert.ok(oauth.includes('export {ArchiveConsent} from "./archive-consent-do.mjs"'));
   assert.ok(oauth.includes("archivePolicyConfigured:!!configuredArchivePolicy(env)"));
-  assert.ok(deploy.includes("h.archivePolicyPublished!==archiveConfig.policyConfigured"));
+  assert.ok(health.includes("h.archivePolicyPublished===config.policyConfigured"));
 });

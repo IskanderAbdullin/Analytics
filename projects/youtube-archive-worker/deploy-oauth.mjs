@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { ARCHIVE_NOTICE_URL, MAX_NOTICE_BYTES } from "./archive-policy-publication.mjs";
 import { archiveDeploymentConfig, POLICY_KEYS } from "./archive-deployment-config.mjs";
+import { waitForArchiveHealth } from "./archive-deployment-health.mjs";
 const NAME="youtube-archive-owner",TITLE="youtube-archive-owner-oauth",account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
 if(!account||!token)throw Error("Cloudflare credentials missing");
 const root="https://api.cloudflare.com/client/v4/accounts/"+account;
@@ -66,14 +67,7 @@ const afterList=scheduleList(await cf("GET",schedulePath));
 if(!Array.isArray(afterList)||![...beforeList.map(s=>s.cron),cron].every(c=>afterList.some(s=>s.cron===c)))throw Error("Cloud archive maintenance schedule not verified");
 console.log("Cloud archive maintenance schedule configured; other schedules preserved.");
 const base="https://"+NAME+"."+sub.subdomain+".workers.dev";
-for(let i=0;i<12;i++){
- try{
-  const res=await fetch(base+"/healthz",{redirect:"manual"});if(res.ok&&(await res.json()).version==="0.2.6")break;
- }catch{}
- if(i===11)throw Error("New Worker health did not become ready");
- await new Promise(resolve=>setTimeout(resolve,3000));
-}
-const h=await (await fetch(base+"/healthz")).json();
+const h=await waitForArchiveHealth(base,archiveConfig);
 const protectedRes=await fetch(base+"/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})});
 if(protectedRes.status!==401)throw Error("Unauthenticated MCP unexpectedly accessible: "+protectedRes.status);
 const challenge=protectedRes.headers.get("www-authenticate")??"";
@@ -83,7 +77,6 @@ const resource=await fetch(resourceUrl);if(!resource.ok)throw Error("Protected r
 const meta=await resource.json();if(meta.resource!==base+"/mcp")throw Error("Wrong audience");
 const issuer=await fetch(base+"/.well-known/oauth-authorization-server");if(!issuer.ok)throw Error("Authorization metadata unavailable "+issuer.status);
 const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize"||!auth.code_challenge_methods_supported?.includes("S256"))throw Error("OAuth metadata mismatch");
-if(h.cloudArchivePilot!==true||!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50||h.uploadsCaptionCensus!==true||h.quotaDispatchEnabled!==archiveConfig.dispatchEnabled||h.quotaCoordinatorConfigured!==archiveConfig.quotaConfigured||h.quotaProjectConfigured!==archiveConfig.projectIdConfigured||h.archiveConsentConfigured!==archiveConfig.consentConfigured||h.archivePolicyConfigured!==archiveConfig.policyConfigured||h.archivePolicyPublished!==archiveConfig.policyConfigured)throw Error("Configuration preservation, quota namespace, or dispatch safety gate not verified");
 if(archiveConfig.policyConfigured){
  const expected=(archiveConfig.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256")??bindings.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256"))?.text;
  const notice=await fetch(ARCHIVE_NOTICE_URL,{redirect:"error",headers:{"Accept":"text/plain"}});

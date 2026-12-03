@@ -62,7 +62,8 @@ export async function coordinatedOwnerStatus(env,lookup,clock=Date.now){
   const ticket=await quotaCall(env,"/reserve-bootstrap",{operationId,projectId});
   need(ticket.operationId===operationId&&ticket.clientId==="youtube-archive-oauth-bootstrap"&&ticket.projectId===projectId&&ticket.reservedUnits===20&&ticket.status==="reserved","bootstrap_reservation_invalid");
   reserved=true;const deadline=Date.parse(ticket.expiresUtc);need(Number.isFinite(deadline)&&deadline>clock(),"bootstrap_ticket_expired");
-  await quotaCall(env,"/started",{operationId,projectId});started=true;
+  const start=await quotaCall(env,"/started",{operationId,projectId});
+  need(start.operationId===operationId&&start.status==="started"&&start.newlyStarted===true,"bootstrap_start_not_granted");started=true;
   const result=await lookup(deadline);
   if(result==="owner_api_error")await quotaCall(env,"/unknown",{operationId});
   else await quotaCall(env,"/success",{operationId});
@@ -131,13 +132,30 @@ function github(env,fetcher){
  };
 }
 function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(r.tag_name===TAG&&r.name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256)),"unexpected_pilot_release");return m}
-async function source(fetcher,token,channel,a,deadline,clock,consent){
- let used=0;const get=async(path,params,cost,raw=false)=>{await consent();need(clock()<deadline&&used+cost<=291,"quota_ticket_expired_or_exhausted");used+=cost;const u=new URL(path,"https://www.googleapis.com/youtube/v3/");for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));const r=await fetcher(u,{method:"GET",headers:{authorization:token,accept:raw?"*/*":"application/json","accept-encoding":"identity"},redirect:"manual"});need(r.status===200,"youtube_http_"+r.status);if(raw){need(!/html|json|xml/i.test(r.headers.get("content-type")??""),"unexpected_caption_type");return bytes(r)}return r.json()};
+async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload){
+ let used=0;const steps=[];
+ const get=async(path,params,cost,raw=false)=>{
+  await consent();need(clock()<deadline&&used+cost<=291,"quota_ticket_expired_or_exhausted");
+  const startedUtc=new Date(clock()).toISOString();used+=cost;
+  const u=new URL(path,"https://www.googleapis.com/youtube/v3/");for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));
+  const r=await fetcher(u,{method:"GET",headers:{authorization:token,accept:raw?"*/*":"application/json","accept-encoding":"identity"},redirect:"manual"});
+  need(r.status===200,"youtube_http_"+r.status);
+  if(raw){need(!/html|json|xml/i.test(r.headers.get("content-type")??""),"unexpected_caption_type");return bytes(r)}
+  const body=await r.json();
+  steps.push({kind:path,units:cost,httpStatus:200,startedUtc,completedUtc:new Date(clock()).toISOString()});
+  return body;
+ };
  let pt,owned=false;for(let i=0;i<20;i++){const x=await get("channels",{part:"id",mine:true,maxResults:50,pageToken:pt},1);if(x.items?.some(v=>v.id===channel)){owned=true;break}pt=x.nextPageToken;if(!pt)break}need(owned,"owner_mismatch");
  const v=await get("videos",{part:"snippet,status,contentDetails",id:a.videoId,fields:"items(id,snippet(channelId),status(privacyStatus),contentDetails(duration))"},1);need(v.items?.length===1&&v.items[0].id===a.videoId&&v.items[0].snippet?.channelId===channel&&v.items[0].status?.privacyStatus==="public"&&v.items[0].contentDetails?.duration==="PT18S","public_pilot_video_changed");
  const t=await get("captions",{part:"id,snippet",videoId:a.videoId},50);need(Array.isArray(t.items)&&t.items.length<=1000,"invalid_tracks");const seen=new Set(),found=[];
  for(const x of t.items){const s=x.snippet;need(/^[A-Za-z0-9_-]{1,200}$/.test(x.id)&&!seen.has(x.id)&&s?.videoId===a.videoId&&typeof s.isDraft==="boolean","track_identity");seen.add(x.id);if(s.language==="ru"&&s.trackKind==="ASR"&&s.status==="serving"&&!s.isDraft)found.push(x.id)}
- need(found.length===1&&await hash(encoder.encode(found[0]))===a.trackSha256&&"p3-download-"+(await hash(encoder.encode(a.videoId+":"+found[0]))).slice(0,32)===a.operation,"selected_track_changed");
+ const candidate=found.length===1?{trackSha256:await hash(encoder.encode(found[0])),operation:"p3-download-"+(await hash(encoder.encode(a.videoId+":"+found[0]))).slice(0,32)}:null;
+ if(!candidate||candidate.trackSha256!==a.trackSha256||candidate.operation!==a.operation){
+  // Every attempted metadata response has been fully read and parsed.
+  // No content request or GitHub claim is reached on this branch.
+  return {terminalNoContent:true,evidence:{outcome:"selected_track_changed",steps},candidate,eligibleTrackCount:found.length,used};
+ }
+ await beforeDownload();
  const raw=await get("captions/"+found[0],{tfmt:"srt"},200,true);return {raw,cues:validateSrt(raw),used};
 }
 function pacificDay(t){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t))}
@@ -189,7 +207,10 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
     consoleUsedUnits:snapshot?.consoleUsedUnits??null,
     effectiveUsedUnits:snapshot?.effectiveUsedUnits??null,
     chargedUnits:quota.chargedUnits,
-    activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay}:null
+    activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay,
+     operationSha256:await hash(encoder.encode(quota.activeLease.operationId)),reservedUnits:quota.activeLease.reservedUnits??null,reservedUtc:quota.activeLease.reservedUtc??null,startedUtc:quota.activeLease.startedUtc??null,settledUtc:quota.activeLease.settledUtc??null,expiresUtc:quota.activeLease.expiresUtc??null,
+     evidenceScope:"ledger-transition-times-only"
+    }:null
    }
   };
  }
@@ -233,15 +254,25 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   const consentGrantSha256=await bindArchivePilot(env,channel,env.archiveConsentGrantId);
   need(await archivePilotConsentState(env,channel,consentGrantSha256,clock)==="accepted","archive_google_verification_required");
   await consent();
-  need(clock()<deadline,"pilot_authorization_expired");
-  await gh.claim(branch);
   const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc,consentGrantSha256};
-  await consent();
-  const rid=await gh.create(meta);
+  let rid;
   need(clock()<deadline,"pilot_authorization_expired");
-  await quotaCall(env,"/started",{operationId:a.operation,projectId});
+  const start=await quotaCall(env,"/started",{operationId:a.operation,projectId});
+  need(start.operationId===a.operation&&start.status==="started"&&start.newlyStarted===true,"source_start_not_granted");
   sourceStarted=true;
-  const result=await source(fetcher,token,channel,a,deadline,clock,consent);
+  const result=await source(fetcher,token,channel,a,deadline,clock,consent,async()=>{
+   // Global lease already excludes competitors. Claim only after exact metadata
+   // matches, still before any caption-content GET or upload.
+   await consent();need(clock()<deadline,"pilot_authorization_expired");
+   await gh.claim(branch);
+   await consent();rid=await gh.create(meta);
+   need(clock()<deadline,"pilot_authorization_expired");
+  });
+  if(result.terminalNoContent){
+   const settled=await quotaCall(env,"/terminal-no-content",{operationId:a.operation,projectId,evidence:result.evidence});
+   need(settled.operationId===a.operation&&settled.status==="terminal_no_content"&&settled.chargedUnits===QUOTA_UNITS&&settled.unitsAttempted===result.used,"terminal_settlement_unverified");
+   return {verified:false,sourceOutcome:"selected_track_changed",unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,eligibleTrackCount:result.eligibleTrackCount,currentCandidate:result.candidate};
+  }
   await quotaCall(env,"/success",{operationId:a.operation});
   const digest=await hash(result.raw);
   need(clock()<Date.parse(x.expiresUtc),"source_expired");

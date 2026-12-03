@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ARCHIVE_WORKER_VERSION,waitForArchiveHealth,matchesArchiveHealth} from "./archive-deployment-health.mjs";
+const config={dispatchEnabled:false,quotaConfigured:true,projectIdConfigured:true,consentConfigured:true,policyConfigured:true};
+const good={ok:true,service:"youtube-archive",version:ARCHIVE_WORKER_VERSION,cloudArchivePilot:true,googleOAuthConfigured:true,oauthDiagnostics:"private-stage-v1",manualRedirectSupported:true,captionCensusMaxIds:50,uploadsCaptionCensus:true,quotaDispatchEnabled:false,quotaCoordinatorConfigured:true,quotaProjectConfigured:true,archiveConsentConfigured:true,archivePolicyConfigured:true,archivePolicyPublished:true};
+test("propagation waits past old code and same-version wrong configuration",async()=>{
+ let calls=0,sleeps=0;
+ const values=[{...good,version:"0.2.6"},{...good,quotaDispatchEnabled:true},{...good,archivePolicyPublished:false},good];
+ const h=await waitForArchiveHealth("https://fixture.invalid",config,{fetcher:async(u,o)=>{
+  assert.equal(u,"https://fixture.invalid/healthz");assert.equal(o.redirect,"error");assert.equal(o.cache,"no-store");return Response.json(values[calls++]);
+ },sleep:async()=>{sleeps++}});
+ assert.deepEqual(h,good);assert.equal(calls,4);assert.equal(sleeps,3);
+});
+test("unverified configuration fails closed after the bounded number of reads",async()=>{
+ let calls=0;
+ await assert.rejects(()=>waitForArchiveHealth("https://fixture.invalid",config,{attempts:3,sleep:async()=>{},fetcher:async()=>{calls++;return Response.json({...good,quotaCoordinatorConfigured:false})}}),/expected configuration not verified/);
+ assert.equal(calls,3);
+ assert.equal(matchesArchiveHealth(good,{...config,dispatchEnabled:true}),false);
+ assert.equal(matchesArchiveHealth({...good,quotaDispatchEnabled:true},{...config,dispatchEnabled:true}),true);
+});
+test("transient read and malformed response cannot be accepted as health",async()=>{
+ let calls=0;
+ const h=await waitForArchiveHealth("https://fixture.invalid",config,{attempts:4,sleep:async()=>{},fetcher:async()=>{
+  calls++;if(calls===1)throw Error("synthetic network failure");
+  if(calls===2)return new Response("not json");
+  if(calls===3)return Response.json(good,{status:503});
+  return Response.json(good);
+ }});
+ assert.deepEqual(h,good);assert.equal(calls,4);
+});
