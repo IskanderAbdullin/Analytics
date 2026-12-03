@@ -1,5 +1,10 @@
 # Market Robot Detector — единый живой научный план и техническое задание
 
+## 2026-12-03 — role-scoped parent projection candidate (#118)
+
+New controller preflight and role-only worker interface; exact local dependency verified, 8/8 mocked boundary controls passed. Two actual-adapter tests included; exact-head CI and Lab pending at publication. No phase authority or OS isolation claimed; no frozen runner or source study changes. [Report](ABIDES_ROLE_PROJECTION_20261203.md). Next: exact CI/Lab and prospective write-once phase receipts with independent parent attestation.
+
+
 ## 2026-12-03 — exact-HEAD CI and partial-capture overlap boundary
 
 At `72b22bd341f0d996fd2d4e17dc54c43b26a7a883`, [matrix CI 46718552634](https://github.com/IskanderAbdullin/Analytics/actions/runs/46718552634) logs confirm 528/528 on each Python 3.11 and 3.13; [provenance 46718552462](https://github.com/IskanderAbdullin/Analytics/actions/runs/46718552462) succeeded. No new execution of the original suite by this chat. An independent source-free Python reference calculation of two partial views of the same toy parent has distinct artifact/row digests and unequal projections, yet shares 2/2 heldout clusters with train; delta LL +0.3822169643436162. This illustrates the already stated limit of #110, not a verified production counterexample outside its scope. [Reconciliation, calculation and exact production-path reproducer](ABIDES_PARTIAL_CAPTURE_OVERLAP_AUDIT_20261203.md). Production reproducer and new Lab event pending genuine checkout (local Git DNS unavailable). Formal acceptance and original-world manifest binding remain prerequisites; original frozen 660-attempt result unchanged, no new seeds/data/orders.

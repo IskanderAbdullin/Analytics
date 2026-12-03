@@ -106,3 +106,5 @@ The pinned Robots/osengine-lab@41479a1114a3a55670017dad33ff5bc6e72f2434 module a
 
 
 - #118 original-world allocation boundary: [design and verified result](docs/ABIDES_WORLD_ALLOCATION_20261203.md), [exact executable](https://github.com/IskanderAbdullin/Analytics/commit/ab64bb6548517d2bbf75e8bbbe12b67daadce9cf), [public CI 541/541 on each Python version](https://github.com/IskanderAbdullin/Analytics/actions/runs/47215088469), [official Lab event](https://github.com/IskanderAbdullin/Analytics/blob/agent/robot-detector-l2-binphase-20261121/reports/osengine-lab/events/20261203T221729948928Z-cc5dd1cf-b435-4174-ae1f-18cb40c5ee7c.json). Source-free structural engineering only; independent acceptance and role-isolated runner migration pending.
+
+- [Role-scoped parent projection candidate, #118](docs/ABIDES_ROLE_PROJECTION_20261203.md): 8 local mocked controls; two actual-adapter integration tests included, full CI/Lab pending.
