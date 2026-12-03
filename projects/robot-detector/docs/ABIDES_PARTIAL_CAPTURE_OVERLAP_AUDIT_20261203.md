@@ -65,3 +65,56 @@ assert not r["independent_original_source_worlds_verified"]
 Keep #103/#104/#108/#109/#110 open for the authorized formal acceptance; their narrow regression evidence is available. Before a further source-backed study, run the precise reproducer above on a genuine exact checkout; bind partition allocation to a preregistered original-world manifest (source identity/seed block, role, parent artifact digest, captured interval and externally documented completeness/rights); every derived slice inherits that original identity regardless of depth or crop, never moves into another role, and its projection is reconciled with the parent. A claimed source label or different digest alone cannot confer independence. Coincident timestamps across legitimately independent worlds are not sufficient grounds for rejection. Complete zero-event windows require explicit coverage; the unverified empty capture adapter must stay fail-closed. Existing structural preflight and run-allocation helpers explicitly do not authenticate source worlds; do not make their self-asserted metadata an authorization. No new original source or seeds until this reconciliation and applicable acceptance.
 
 Frozen result remains 660 attempts, 516 scored, 144 abstained, infinite threshold, zero flags including all 180 positives; scientific usefulness FAIL; owner count and market FDR unknown. No prior outcome changed. Local `git ls-remote` at 21:20:35 UTC failed DNS, so no actual repository-production rerun or new official Lab record/validate is claimed. The previously published official event was read back; a new event for this diagnostic is pending genuine checkout/official validator. Start time supplied to minute 21:19 UTC; active time not separately measured.
+
+
+## Follow-up — exact production-path execution, 2026-12-03 21:55 UTC
+
+The previously pending reproducer above was **actually executed**, on the exact seven public production modules plus the original focused test file fetched from immutable HEAD [8fc4aa8aca0cfaad538a6f0334e6f05e046a8f80](https://github.com/IskanderAbdullin/Analytics/commit/8fc4aa8aca0cfaad538a6f0334e6f05e046a8f80). Direct Git checkout and public raw download were unavailable (DNS/access); each file was reconstructed in an isolated local Python 3.13.5 environment, and every `git hash-object` was matched to its GitHub blob SHA before execution:
+
+| File (relative to project) | Verified Git blob |
+| --- | --- |
+| tools/public_intensity_rescaling.py | 899ed4aa9795ccdee0e7f646c53c514e162d4b60 |
+| tools/public_abides_epoch_ns_clock.py | c8d169d9e7a5dc842ee192e60bded03ecb32ae25 |
+| tools/public_abides_full_window_exposure.py | 9da9566fbe635aeafa955e62902d00853b300d48 |
+| tools/public_abides_sparse_l2_screen.py | f98b5467f68f0f0b599809920d34a6b1f761510e |
+| tools/public_abides_m0_m1v4_ll.py | 03a5e9bfe1e633161c69940a062f4faff63126e2 |
+| tools/public_abides_capture.py | 14b5404f0397b0ebd0fa710fd9993778c9887781 |
+| tools/public_abides_capture_quality.py | c52459d6075a9f2ebb8569efa8b9e93cccd0bda5 |
+| tests/test_public_abides_capture_allocation.py | 924c77ff17f3640b1a5fecacdf31ce37e231cbdb |
+
+`python -m unittest discover -s tests -p test_public_abides_capture_allocation.py -q`: **7/7 PASS**, 0.006 s on final run, exit 0. `python -m compileall -q tools tests`: PASS. This is the seven-test file returned for this precise reference, **not** a new claim of the historical 13-test or 528-test integrated results.
+
+Exact production reproduction: both independently decoded public captures have distinct full and ordered-row digests and distinct per-window fingerprints; both heldout clusters already occur in training. Production output rates M0=.75, low=1, high=.5; LL0=-3.5753641449035616, LL1=-3.1931471805599454, delta=+0.3822169643436162. `independent_original_source_worlds_verified=false` remains correct. No simulation or source acquisition.
+
+Additional source-free controls on the same fixture, final script exit 0 at 21:55:37.821241 UTC:
+
+| Check | Observed |
+| --- | --- |
+| Partial-overlap heldout (above) | SCORED; 2/2 already observed |
+| Put the original pair together in train | ABSTAIN: M1V4_ABIDES_TRAINING_SPREAD_STRATUM_UNOBSERVED (not an identity check) |
+| Balanced train windows (34201,34205) and (34203,34207) | SCORED; 5 counted clusters, only 3 unique in union; low/high exposures each 4 s |
+| Disjoint windows from known same constructed parent | SCORED as 2 distinct labels; 0 shared timestamps |
+| Same full artifact under new heldout label | ABSTAIN: TRAIN_EVALUATION_FULL_PUBLIC_CAPTURE_OVERLAP |
+| Same rows, depth-only change | ABSTAIN: TRAIN_EVALUATION_FULL_PUBLIC_CAPTURE_ROWS_OVERLAP |
+| Matching declared run label, different partial capture | ABSTAIN: TRAIN_EVALUATION_SOURCE_OR_REPLAY_OVERLAP |
+| Unverified empty capture adapter | ABSTAIN: CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE |
+
+The first exploratory extra assertion incorrectly expected the original pair to fit; the weighted median leaves an unobserved high stratum. The final script explicitly verified that reason, and tested a balanced window variant without editing production code. This is a fixture adjustment, not a changed frozen study.
+
+Reproduce the two additional positive controls (with `PYTHONPATH=.:tests`, after the exact production reproducer above):
+
+```python
+from test_public_abides_capture_allocation import fixtures
+x2 = case(a, "partial-a", 34201, 34205)
+m2 = fit((x2, y))
+assert m2.train_low_unique_clusters + m2.train_high_unique_clusters == 5
+tx = set(x2.public_execution_quote_screen.public_trade_times_ns)
+ty = set(y.public_execution_quote_screen.public_trade_times_ns)
+assert len(tx | ty) == 3 and len(tx & ty) == 2
+_, q, _ = fixtures()
+w = case(q, "same-parent-disjoint", 34212, 34216)
+assert not set(x.public_execution_quote_screen.public_trade_times_ns) & set(w.public_execution_quote_screen.public_trade_times_ns)
+assert fit((x, w)).train_original_run_labels == ("partial-a", "same-parent-disjoint")
+```
+
+**Decision:** existing exact-equality guards are effective within their documented scope; arbitrary slices from a known single parent require world-level allocation rather than merely checking equal timestamps/digests. Same timestamps in independent worlds must not be automatically rejected. Next: bind original-world/parent identity, preregistered roles, intervals and row reconciliation in the source-allocation boundary; test overlapping and disjoint same-parent slices, coincident independent worlds and unverifiable declarations. Keep #103/#104/#108/#109/#110/#97/#72 open pending applicable acceptance. No new seed/source studies, no changed frozen 660-attempt study, no market accuracy or owner claims. Full repository CI and new official pinned Lab record/validate **not run** in this isolated partial reconstruction; genuine checkout/official validation is a pending operational blocker, not a substitute event. Start supplied to minute 21:49 UTC, final test time observed above; active work duration not separately measured. Evidence publication prepared at 2026-12-03T21:56:50.060Z.
