@@ -47,9 +47,9 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   gh++;assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
-  if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
+  if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:!opts.noPush},default_branch:"main"});
   if(m==="GET"&&p==="/repos/owner/fixture-"&&opts.renamed)return Response.json({id:opts.otherId?99999:12345,full_name:"owner/fixture-",private:true,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
-  if(p.endsWith("/collaborators"))return Response.json([{login:"owner"}]);
+  if(p.endsWith("/collaborators"))return Response.json(opts.collaborators??[{login:"owner"}]);
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
   if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
   if(p.endsWith("/releases")&&m==="GET")return Response.json(release?[release]:[]);
@@ -152,6 +152,19 @@ test("configured archive without coordinator fails closed and reports no dispatc
 });
 test("read-only status reports fixed diagnostic stage without leaking URLs or credentials",async()=>{for(const [failPath,stage] of [["/repos/owner/fixture","repository"],["/user","identity"],["/repos/owner/fixture/collaborators","collaborators"],["/repos/owner/fixture/releases","release_list"]]){const f=fixture({failPath});await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),{message:"github_"+stage+"_404"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)}});
 
+test("destination access diagnostics retain strict private and approved-collaborator gates",async()=>{
+ const status=f=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ for(const opts of [{publicRepo:true},{noPush:true}]){
+  const f=fixture(opts);await assert.rejects(()=>status(f),{message:"archive_repository_access_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0);
+ }
+ for(const collaborators of [[],[{login:"donshoute-lang"}],Array.from({length:100},()=>({login:"owner"}))]){
+  const f=fixture({collaborators});await assert.rejects(()=>status(f),{message:"archive_collaborator_inventory_invalid"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0);
+ }
+ for(const extra of [{login:"unapproved"},null,{login:"donshoute-lang-extra"}]){
+  const f=fixture({collaborators:[{login:"owner"},{login:"donshoute-lang"},extra]});await assert.rejects(()=>status(f),{message:"archive_collaborator_not_approved"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0);
+ }
+ const f=fixture({collaborators:[{login:"OWNER"},{login:"DONSHOUTE-LANG"}]});assert.equal((await status(f)).configured,true);assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0);
+});
 test("destination normalization permits only the exact approved identity and its canonical case",async()=>{const exact=await hash("Owner/Fixture-"),lower=await hash("owner/fixture-");for(const value of ["Owner/Fixture-","Owner/Fixture","owner/fixture"," Owner/Fixture-.git ","Owner/Fixture-/"]){const normalized=await normalizeArchiveDestination(value,exact,lower);assert.equal(normalized.toLowerCase(),"owner/fixture-")}for(const value of ["Owner/Other","Other/Fixture-","https://github.com/Owner/Fixture-","Owner/Fixture--","",null])assert.equal(await normalizeArchiveDestination(value,exact,lower),null)});
 test("explicitly mismatched destination stops before any network operation",async()=>{const f=fixture();f.env.archiveDestinationVerified=false;await assert.rejects(()=>cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,()=>{throw Error("network must not be reached")},clock),{message:"archive_repository_configuration_mismatch"});assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0)});
 
