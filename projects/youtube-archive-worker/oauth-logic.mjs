@@ -40,10 +40,11 @@ export async function googleToken(env,params,old){
  if(typeof refreshToken!=="string"||!refreshToken)throw upstreamFailure("invalid_grant","google_token_refresh_missing");
  return {accessToken:result.access_token,refreshToken,expiresAt:Date.now()+Number(result.expires_in)*1000,channelId:env.YOUTUBE_OWNER_CHANNEL_ID};
 }
-export async function ownerStatus(env,accessToken){
+export async function ownerStatus(env,accessToken,deadline=Infinity){
  let page;
  try{
   for(let i=0;i<20;i++){
+   if(Date.now()>=deadline)return "owner_api_error";
    const url=new URL("https://www.googleapis.com/youtube/v3/channels");
    url.searchParams.set("part","id");url.searchParams.set("mine","true");url.searchParams.set("maxResults","50");if(page)url.searchParams.set("pageToken",page);
    const res=await fetch(url,{method:"GET",redirect:"manual",headers:{authorization:"Bearer "+accessToken}});
