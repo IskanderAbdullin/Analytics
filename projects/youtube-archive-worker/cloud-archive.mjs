@@ -132,17 +132,22 @@ function github(env,fetcher){
  };
 }
 function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(r.tag_name===TAG&&r.name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256)),"unexpected_pilot_release");return m}
-async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload){
+async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload,journal){
  let used=0;const steps=[];
  const get=async(path,params,cost,raw=false)=>{
   await consent();need(clock()<deadline&&used+cost<=291,"quota_ticket_expired_or_exhausted");
-  const startedUtc=new Date(clock()).toISOString();used+=cost;
+  const kind=raw?"caption_content":path,ordinal=steps.length+1;
+  const opened=await journal("/source-open",{kind,ordinal});
+  need(opened.newlyOpened===true&&opened.ordinal===ordinal&&opened.kind===kind&&opened.units===cost,"source_journal_open_unverified");
+  await consent();need(clock()<deadline,"quota_ticket_expired_or_exhausted");used+=cost;
   const u=new URL(path,"https://www.googleapis.com/youtube/v3/");for(const [k,v] of Object.entries(params))if(v!==undefined)u.searchParams.set(k,String(v));
   const r=await fetcher(u,{method:"GET",headers:{authorization:token,accept:raw?"*/*":"application/json","accept-encoding":"identity"},redirect:"manual"});
   need(r.status===200,"youtube_http_"+r.status);
-  if(raw){need(!/html|json|xml/i.test(r.headers.get("content-type")??""),"unexpected_caption_type");return bytes(r)}
-  const body=await r.json();
-  steps.push({kind:path,units:cost,httpStatus:200,startedUtc,completedUtc:new Date(clock()).toISOString()});
+  let body;
+  if(raw){need(!/html|json|xml/i.test(r.headers.get("content-type")??""),"unexpected_caption_type");body=await bytes(r)}else body=await r.json();
+  const completed=await journal("/source-complete",{kind,ordinal,httpStatus:200});
+  need(completed.ordinal===ordinal&&completed.kind===kind&&completed.units===cost&&completed.startedUtc===opened.startedUtc&&completed.httpStatus===200&&typeof completed.completedUtc==="string","source_journal_completion_unverified");
+  steps.push({kind,units:cost,httpStatus:200,startedUtc:opened.startedUtc,completedUtc:completed.completedUtc});
   return body;
  };
  let pt,owned=false;for(let i=0;i<20;i++){const x=await get("channels",{part:"id",mine:true,maxResults:50,pageToken:pt},1);if(x.items?.some(v=>v.id===channel)){owned=true;break}pt=x.nextPageToken;if(!pt)break}need(owned,"owner_mismatch");
@@ -209,7 +214,8 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
     chargedUnits:quota.chargedUnits,
     activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay,
      operationSha256:await hash(encoder.encode(quota.activeLease.operationId)),reservedUnits:quota.activeLease.reservedUnits??null,reservedUtc:quota.activeLease.reservedUtc??null,startedUtc:quota.activeLease.startedUtc??null,settledUtc:quota.activeLease.settledUtc??null,expiresUtc:quota.activeLease.expiresUtc??null,
-     evidenceScope:"ledger-transition-times-only"
+     evidenceScope:quota.activeLease.sourceJournal?.length?"coordinator-source-journal":"ledger-transition-times-only",
+     sourceJournal:quota.activeLease.sourceJournal??[]
     }:null
    }
   };
@@ -267,7 +273,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    await gh.claim(branch);
    await consent();rid=await gh.create(meta);
    need(clock()<deadline,"pilot_authorization_expired");
-  });
+  },(route,body)=>quotaCall(env,route,{operationId:a.operation,projectId,...body}));
   if(result.terminalNoContent){
    const settled=await quotaCall(env,"/terminal-no-content",{operationId:a.operation,projectId,evidence:result.evidence});
    need(settled.operationId===a.operation&&settled.status==="terminal_no_content"&&settled.chargedUnits===QUOTA_UNITS&&settled.unitsAttempted===result.used,"terminal_settlement_unverified");

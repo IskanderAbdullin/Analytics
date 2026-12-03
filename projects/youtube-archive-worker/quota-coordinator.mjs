@@ -9,6 +9,7 @@ const LOCAL_CAP = 9000;
 const ALLOWED_CLIENTS = new Set(["youtube-archive-owner"]);
 const BOOTSTRAP_CLIENT = "youtube-archive-oauth-bootstrap";
 const BOOTSTRAP_UNITS = 20;
+const SOURCE_COSTS = Object.freeze({channels:1,videos:1,captions:50,caption_content:200});
 
 function need(condition, code) {
   if (!condition) throw new Error(code);
@@ -111,6 +112,17 @@ export class QuotaCoordinator {
         );
         CREATE INDEX IF NOT EXISTS quota_operations_by_day
           ON quota_operations(pacific_day, status);
+        CREATE TABLE IF NOT EXISTS quota_source_journal (
+          operation_id TEXT NOT NULL,
+          ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),
+          kind TEXT NOT NULL CHECK(kind IN ('channels','videos','captions','caption_content')),
+          units INTEGER NOT NULL CHECK(units > 0),
+          started_utc TEXT NOT NULL,
+          completed_utc TEXT,
+          http_status INTEGER CHECK(http_status = 200),
+          CHECK((completed_utc IS NULL) = (http_status IS NULL)),
+          PRIMARY KEY(operation_id,ordinal)
+        );
       `);
       const snapshotColumns = this.sql.exec("PRAGMA table_info(quota_snapshots)").toArray();
       if (!snapshotColumns.some(column => column.name === "project_id")) {
@@ -337,6 +349,40 @@ export class QuotaCoordinator {
     };
   }
 
+  // Private source journal, written before fetch and after complete response read.
+  sourceJournal(operationId) {
+    return this.sql.exec("SELECT ordinal,kind,units,started_utc,completed_utc,http_status FROM quota_source_journal WHERE operation_id=? ORDER BY ordinal",operationId).toArray().map(r=>({ordinal:Number(r.ordinal),kind:r.kind,units:Number(r.units),startedUtc:r.started_utc,completedUtc:r.completed_utc,httpStatus:r.http_status===null?null:Number(r.http_status)}));
+  }
+
+  sourceStep(body,complete=false) {
+    const now=this.now();
+    need(body&&Object.keys(body).sort().join(",")===(complete?"httpStatus,kind,operationId,ordinal,projectId":"kind,operationId,ordinal,projectId")&&operationShape(body.operationId)&&Number.isSafeInteger(body.ordinal)&&body.ordinal>=1&&body.ordinal<=23&&Object.hasOwn(SOURCE_COSTS,body.kind),"invalid_source_step");
+    if(complete)need(body.httpStatus===200,"invalid_source_step");
+    return this.ctx.storage.transactionSync(()=>{
+      const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",body.operationId).toArray()[0];
+      need(row&&row.status==="started"&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291&&Number(row.observation_attested)===1,"source_journal_operation_not_started");
+      need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&row.project_id===body.projectId&&this.env.YOUTUBE_QUOTA_PROJECT_ID===body.projectId,"quota_project_id_mismatch");
+      const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
+      need(lease?.operation_id===body.operationId,"source_lease_mismatch");
+      const entries=this.sourceJournal(body.operationId),last=entries.at(-1),stamp=new Date(now).toISOString();
+      if(complete){
+        need(last&&last.ordinal===body.ordinal&&last.kind===body.kind&&now>=isoTime(last.startedUtc,"source_journal_time_invalid"),"source_step_mismatch");
+        if(last.completedUtc!==null)return {...last,newlyCompleted:false};
+        this.sql.exec("UPDATE quota_source_journal SET completed_utc=?,http_status=200 WHERE operation_id=? AND ordinal=? AND completed_utc IS NULL",stamp,body.operationId,body.ordinal);
+        return {...last,completedUtc:stamp,httpStatus:200,newlyCompleted:true};
+      }
+      need(now>=isoTime(row.started_utc,"source_journal_time_invalid")&&now<isoTime(row.expires_utc,"stored_ticket_invalid"),"source_step_expired");
+      need(body.ordinal===entries.length+1&&(!last||last.completedUtc!==null),"source_step_already_opened");
+      if(last)need(now>=isoTime(last.completedUtc,"source_journal_time_invalid"),"source_journal_time_invalid");
+      const allowed=!last?["channels"]:last.kind==="channels"?(entries.length<20?["channels","videos"]:["videos"]):last.kind==="videos"?["captions"]:last.kind==="captions"?["caption_content"]:[];
+      need(allowed.includes(body.kind),"source_sequence_invalid");
+      const units=SOURCE_COSTS[body.kind];
+      need(entries.reduce((sum,r)=>sum+r.units,0)+units<=Number(row.units),"source_budget_exhausted");
+      this.sql.exec("INSERT INTO quota_source_journal(operation_id,ordinal,kind,units,started_utc) VALUES(?,?,?,?,?)",body.operationId,body.ordinal,body.kind,units,stamp);
+      return {ordinal:body.ordinal,kind:body.kind,units,startedUtc:stamp,completedUtc:null,httpStatus:null,newlyOpened:true};
+    });
+  }
+
   // Only the private Worker-to-Durable-Object boundary may supply this evidence.
   // No public RPC exposes the transition; no historical unknown row is eligible.
   terminalNoContent(body) {
@@ -365,6 +411,8 @@ export class QuotaCoordinator {
         return {operationId:body.operationId,status:row.status,chargedUnits:Number(row.units),unitsAttempted:used};
       }
       need(row.status==="started"&&Number(row.observation_attested)===1,"terminal_not_started");
+      const journal=this.sourceJournal(body.operationId).map(({ordinal,...step})=>step);
+      need(JSON.stringify(journal)===JSON.stringify(normalized.map(step=>({kind:step.kind,units:step.units,startedUtc:step.startedUtc,completedUtc:step.completedUtc,httpStatus:step.httpStatus}))),"terminal_journal_mismatch");
       const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
       need(lease?.operation_id===body.operationId,"terminal_lease_mismatch");
       this.sql.exec("UPDATE quota_operations SET status='terminal_no_content', settled_utc=?, terminal_evidence=? WHERE operation_id=? AND status='started'",new Date(now).toISOString(),evidence,body.operationId);
@@ -454,6 +502,7 @@ export class QuotaCoordinator {
         startedUtc:activeLease.started_utc,
         settledUtc:activeLease.settled_utc,
         expiresUtc:activeLease.expires_utc,
+        sourceJournal:this.sourceJournal(activeLease.operation_id),
       } : null,
       operations,
     };
@@ -473,6 +522,8 @@ export class QuotaCoordinator {
       else if (url.pathname === "/success") result = this.transition(body, "success");
       else if (url.pathname === "/unknown") result = this.transition(body, "unknown");
       else if (url.pathname === "/terminal-no-content") result = this.terminalNoContent(body);
+      else if (url.pathname === "/source-open") result = this.sourceStep(body);
+      else if (url.pathname === "/source-complete") result = this.sourceStep(body,true);
       else if (url.pathname === "/close-unused") result = this.transition(body, "closed_unused");
       else return json({ error: "not_found" }, 404);
       return json(result);

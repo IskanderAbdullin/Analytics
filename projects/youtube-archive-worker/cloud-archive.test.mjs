@@ -425,8 +425,18 @@ test("authenticated status reports redacted lease transition times without treat
  assert.equal(s.quota.activeLease.reservedUnits,291);
  assert.equal(s.quota.activeLease.startedUtc,new Date(now).toISOString());
  assert.equal(s.quota.activeLease.settledUtc,new Date(now).toISOString());
- assert.equal(s.quota.activeLease.evidenceScope,"ledger-transition-times-only");
+ assert.equal(s.quota.activeLease.evidenceScope,"coordinator-source-journal");
+ assert.deepEqual(s.quota.activeLease.sourceJournal.map(x=>[x.kind,x.httpStatus]),[["channels",200],["videos",200],["captions",null]]);
  assert.ok(!("operationId" in s.quota.activeLease));
  assert.equal(f.stats().yt,before.yt);assert.equal(f.stats().writes,before.writes);
  assert.equal(f.quota.status().activeLease.status,"unknown");
+});
+
+test("successful synthetic transfer persists only four bounded source steps",async()=>{
+ const f=fixture(),a=await args();await observeQuota(f);
+ const receipt=await run(f,a);assert.equal(receipt.verified,true);
+ const journal=f.quota.sourceJournal(a.operation);
+ assert.deepEqual(journal.map(s=>[s.kind,s.units,s.httpStatus]),[["channels",1,200],["videos",1,200],["captions",50,200],["caption_content",200,200]]);
+ assert.ok(journal.every(s=>Object.keys(s).sort().join(",")==="completedUtc,httpStatus,kind,ordinal,startedUtc,units"&&s.completedUtc!==null));
+ assert.equal(f.stats().yt,4);
 });

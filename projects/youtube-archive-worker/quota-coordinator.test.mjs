@@ -523,6 +523,11 @@ test("terminal no-content settlement preserves full charge and is atomic and ide
  const f=fixture(),id="p3-download-11111111111111111111111111111111",projectId="test-youtube-project";
  f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
  const body={operationId:id,projectId,evidence:terminalEvidence()};
+ assert.throws(()=>f.coordinator.terminalNoContent(body),/terminal_journal_mismatch/);
+ for(const [i,kind] of ["channels","videos","captions"].entries()){
+  const step={operationId:id,projectId,ordinal:i+1,kind};
+  f.coordinator.sourceStep(step);f.coordinator.sourceStep({...step,httpStatus:200},true);
+ }
  const r=f.coordinator.terminalNoContent(body);assert.equal(r.status,"terminal_no_content");assert.equal(r.chargedUnits,291);assert.equal(r.unitsAttempted,52);
  assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.coordinator.status().chargedUnits,291);
  assert.deepEqual(f.coordinator.terminalNoContent(body),r);
@@ -537,5 +542,23 @@ test("unknown, wrong project and malformed source sequence cannot release the le
  f.coordinator.transition({operationId:id},"unknown");
  assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId,evidence:terminalEvidence()}),/terminal_not_started/);
  assert.equal(f.coordinator.status().activeLease.status,"unknown");
+ assert.equal(f.coordinator.status().chargedUnits,291);
+});
+
+test("journal admits each source step once and preserves incomplete evidence on unknown",()=>{
+ const f=fixture(),operationId="p3-download-journal-fixture",projectId="test-youtube-project";
+ f.observe();f.reserve(operationId);f.coordinator.transition({operationId,projectId},"started");
+ const first={operationId,projectId,ordinal:1,kind:"channels"};
+ assert.equal(f.coordinator.sourceStep(first).newlyOpened,true);
+ assert.throws(()=>f.coordinator.sourceStep(first),/source_step_already_opened/);
+ assert.throws(()=>f.coordinator.sourceStep({...first,ordinal:2,kind:"videos"}),/source_step_already_opened/);
+ assert.throws(()=>f.coordinator.sourceStep({...first,httpStatus:503},true),/invalid_source_step/);
+ const done=f.coordinator.sourceStep({...first,httpStatus:200},true);assert.equal(done.newlyCompleted,true);
+ assert.deepEqual(f.coordinator.sourceStep({...first,httpStatus:200},true),{...done,newlyCompleted:false});
+ assert.throws(()=>f.coordinator.sourceStep({...first,ordinal:2,kind:"caption_content"}),/source_sequence_invalid/);
+ f.coordinator.sourceStep({...first,ordinal:2,kind:"videos"});
+ f.coordinator.transition({operationId},"unknown");
+ assert.throws(()=>f.coordinator.sourceStep({...first,ordinal:2,kind:"videos",httpStatus:200},true),/source_journal_operation_not_started/);
+ const j=f.coordinator.status().activeLease.sourceJournal;assert.equal(j.length,2);assert.equal(j[0].httpStatus,200);assert.equal(j[1].httpStatus,null);assert.equal(j[1].completedUtc,null);
  assert.equal(f.coordinator.status().chargedUnits,291);
 });
