@@ -2,7 +2,7 @@
 
 ## 2026-12-03 — role-scoped parent projection candidate (#118)
 
-New controller preflight and role-only worker interface; exact local dependency verified, 8/8 mocked boundary controls passed. Two actual-adapter tests included; exact-head CI and Lab pending at publication. No phase authority or OS isolation claimed; no frozen runner or source study changes. [Report](ABIDES_ROLE_PROJECTION_20261203.md). Next: exact CI/Lab and prospective write-once phase receipts with independent parent attestation.
+New controller preflight and role-only worker interface; exact local dependency verified, 8/8 mocked boundary controls passed. Exact candidate d3f9ea96: 551/551 on each Python 3.11/3.13, including two actual-adapter tests; provenance/intensity CI PASS; official Lab pending. No phase authority or OS isolation claimed; no frozen runner or source study changes. [Report](ABIDES_ROLE_PROJECTION_20261203.md). Next: official Lab and prospective write-once phase receipts with independent parent attestation.
 
 
 ## 2026-12-03 — exact-HEAD CI and partial-capture overlap boundary

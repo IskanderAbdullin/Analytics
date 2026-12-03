@@ -19,3 +19,7 @@ Direct local git ls-remote failed DNS at 22:39:43 UTC. Read-only paired device d
 ## Next
 
 Verify exact published-head full Python CI and official Lab. Integrate the role-local interface into a separate prospective runner with independently pinned write-once phase receipts and external parent attestation. Preserve all prior scientific and formal acceptance blockers. #118/#72 remain open.
+
+## Published exact-head verification — 2026-12-03
+
+Candidate [d3f9ea96](https://github.com/IskanderAbdullin/Analytics/commit/d3f9ea96258090b1de3cee13fd5805a9ffb19b26) was atomically fast-forward published and both candidate blobs read back with the local tested hashes. [Push Python CI 47220368051](https://github.com/IskanderAbdullin/Analytics/actions/runs/47220368051) completed successfully: job 144660703454 Python 3.11, **551/551**, 4.292s; job 144660704167 Python 3.13, **551/551**, 4.153s; actual test log at 22:43:49 UTC. Includes all ten new tests (eight mock boundary plus two actual fixture/adapter). [Provenance 47220368038](https://github.com/IskanderAbdullin/Analytics/actions/runs/47220368038) and [intensity 47220368076](https://github.com/IskanderAbdullin/Analytics/actions/runs/47220368076) completed success at the same exact SHA. Checkpoint below 30,000 bytes. No new official Lab event or formal acceptance; code-level role boundary does not establish process isolation or trusted phase chronology. Prior frozen scientific FAIL unchanged.
