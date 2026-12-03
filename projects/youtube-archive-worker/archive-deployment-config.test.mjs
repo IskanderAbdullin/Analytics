@@ -80,7 +80,7 @@ test("deployment entrypoint uses combined bindings, explicit exports and safe he
   assert.ok(deploy.includes("exports:archiveConfig.exports"));
   assert.ok(deploy.includes("h.archiveConsentConfigured!==archiveConfig.consentConfigured"));
   assert.ok(deploy.includes("h.archivePolicyConfigured!==archiveConfig.policyConfigured"));
-  assert.ok(deploy.includes("h.quotaDispatchEnabled!==false"));
+  assert.ok(deploy.includes("h.quotaDispatchEnabled!==archiveConfig.dispatchEnabled"));
   assert.ok(oauth.includes('export {ArchiveConsent} from "./archive-consent-do.mjs"'));
   assert.ok(oauth.includes("archivePolicyConfigured:!!configuredArchivePolicy(env)"));
   assert.ok(deploy.includes("h.archivePolicyPublished!==archiveConfig.policyConfigured"));

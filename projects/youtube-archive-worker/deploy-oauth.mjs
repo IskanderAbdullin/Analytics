@@ -18,12 +18,13 @@ if(!scripts.some(s=>s.id===NAME))throw Error("Dedicated Worker not found");
 const sub=await cf("GET","/workers/subdomain");
 if(sub.subdomain!=="videns42")throw Error("Unexpected Worker account subdomain");
 const bindings=await cf("GET","/workers/scripts/"+NAME+"/settings");
-const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","YOUTUBE_QUOTA_CONSOLE_OBSERVATION","ARCHIVE_CONSENT",...POLICY_KEYS]);
+const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","YOUTUBE_QUOTA_CONSOLE_OBSERVATION","YOUTUBE_QUOTA_PILOT_AUTHORIZATION","ARCHIVE_CONSENT",...POLICY_KEYS]);
 if((bindings.bindings??[]).some(b=>!permitted.has(b.name)))throw Error("Unexpected bindings; refusing update");
 const archiveConfig=archiveDeploymentConfig(bindings.bindings??[],{
  quotaNamespace:process.env.CREATE_QUOTA_COORDINATOR_NAMESPACE??"",
  projectId:process.env.YOUTUBE_QUOTA_PROJECT_ID??"",
  quotaObservation:process.env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION??"",
+ pilotAuthorization:process.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION??"",
  consentNamespace:process.env.CREATE_ARCHIVE_CONSENT_NAMESPACE??"",
  policy:Object.fromEntries(POLICY_KEYS.map(k=>[k,process.env[k]]))
 });
@@ -82,7 +83,7 @@ const resource=await fetch(resourceUrl);if(!resource.ok)throw Error("Protected r
 const meta=await resource.json();if(meta.resource!==base+"/mcp")throw Error("Wrong audience");
 const issuer=await fetch(base+"/.well-known/oauth-authorization-server");if(!issuer.ok)throw Error("Authorization metadata unavailable "+issuer.status);
 const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize"||!auth.code_challenge_methods_supported?.includes("S256"))throw Error("OAuth metadata mismatch");
-if(h.cloudArchivePilot!==true||!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50||h.uploadsCaptionCensus!==true||h.quotaDispatchEnabled!==false||h.quotaCoordinatorConfigured!==archiveConfig.quotaConfigured||h.quotaProjectConfigured!==archiveConfig.projectIdConfigured||h.archiveConsentConfigured!==archiveConfig.consentConfigured||h.archivePolicyConfigured!==archiveConfig.policyConfigured||h.archivePolicyPublished!==archiveConfig.policyConfigured)throw Error("Configuration preservation, quota namespace, or dispatch safety gate not verified");
+if(h.cloudArchivePilot!==true||!h.googleOAuthConfigured||h.oauthDiagnostics!=="private-stage-v1"||h.manualRedirectSupported!==true||h.captionCensusMaxIds!==50||h.uploadsCaptionCensus!==true||h.quotaDispatchEnabled!==archiveConfig.dispatchEnabled||h.quotaCoordinatorConfigured!==archiveConfig.quotaConfigured||h.quotaProjectConfigured!==archiveConfig.projectIdConfigured||h.archiveConsentConfigured!==archiveConfig.consentConfigured||h.archivePolicyConfigured!==archiveConfig.policyConfigured||h.archivePolicyPublished!==archiveConfig.policyConfigured)throw Error("Configuration preservation, quota namespace, or dispatch safety gate not verified");
 if(archiveConfig.policyConfigured){
  const expected=(archiveConfig.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256")??bindings.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256"))?.text;
  const notice=await fetch(ARCHIVE_NOTICE_URL,{redirect:"error",headers:{"Accept":"text/plain"}});

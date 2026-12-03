@@ -1,4 +1,5 @@
 import {verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
+import {pilotAuthorization,pilotRequestDigest} from "./quota-pilot-activation.mjs";
 // Owner-authorized one-shot cloud pilot: no PC, no transcript in RPC or Git history.
 const TAG="archive-cloud-pilot-v1", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
 const QUOTA_COORDINATOR_NAME="youtube-data-api-project-v1", QUOTA_CLIENT="youtube-archive-owner", QUOTA_UNITS=291;
@@ -33,7 +34,7 @@ export async function prepareArchiveEnv(env){
  const value=await normalizeArchiveDestination(env.ARCHIVE_REPOSITORY);
  return {...env,archiveDestinationVerified:value!==null,ARCHIVE_REPOSITORY:value??env.ARCHIVE_REPOSITORY,archiveDestinationAlternate:value?(value.endsWith("-")?value.slice(0,-1):value+"-"):null,archiveRepositoryIdDigest:ARCHIVE_REPOSITORY_ID_SHA256};
 }
-export const quotaBoundaryConfigured=e=>!!(e?.QUOTA_COORDINATOR||e?.YOUTUBE_QUOTA_PROJECT_ID||e?.ARCHIVE_GITHUB_TOKEN||e?.ARCHIVE_REPOSITORY||e?.YOUTUBE_QUOTA_CONSOLE_OBSERVATION||e?.QUOTA_DISPATCH_ENABLED!==undefined);
+export const quotaBoundaryConfigured=e=>!!(e?.QUOTA_COORDINATOR||e?.YOUTUBE_QUOTA_PROJECT_ID||e?.ARCHIVE_GITHUB_TOKEN||e?.ARCHIVE_REPOSITORY||e?.YOUTUBE_QUOTA_CONSOLE_OBSERVATION||e?.YOUTUBE_QUOTA_PILOT_AUTHORIZATION||e?.QUOTA_DISPATCH_ENABLED!==undefined);
 export const ready=e=>typeof e?.ARCHIVE_GITHUB_TOKEN==="string"&&e.ARCHIVE_GITHUB_TOKEN.length>0&&/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(e.ARCHIVE_REPOSITORY??"");
 function quotaStub(env){
  const ns=env?.QUOTA_COORDINATOR;
@@ -175,7 +176,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    ownerConsentVerified,
    maintenanceHealthy,
    phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
-   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":"ready",
+   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!pilotAuthorization(env,now)||pilotAuthorization(env,now).quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
@@ -216,21 +217,28 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  need(env.QUOTA_DISPATCH_ENABLED==="true","all_client_coverage_unverified");
  const projectId=env.YOUTUBE_QUOTA_PROJECT_ID;
  need(typeof projectId==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId),"quota_project_identity_unconfigured");
+ const activation=pilotAuthorization(env,now);
+ need(activation,"pilot_authorization_required");
+ need(await pilotRequestDigest(a)===activation.requestSha256,"pilot_request_not_authorized");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
  const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS,projectId});
  need(ticket.operationId===a.operation&&ticket.clientId===QUOTA_CLIENT&&ticket.projectId===projectId&&ticket.reservedUnits===QUOTA_UNITS&&ticket.status==="reserved","quota_operation_not_reservable");
- const deadline=Date.parse(ticket.expiresUtc);need(Number.isFinite(deadline)&&deadline>clock(),"quota_ticket_invalid");
+ const deadline=Math.min(Date.parse(ticket.expiresUtc),Date.parse(activation.expiresUtc));
  let sourceStarted=false;
  try{
+  need(ticket.snapshotObservedUtc===activation.quotaObservedUtc,"pilot_observation_changed");
+  need(Number.isFinite(deadline)&&deadline>clock(),"quota_ticket_invalid");
   await consent();
   const consentGrantSha256=await bindArchivePilot(env,channel,env.archiveConsentGrantId);
   need(await archivePilotConsentState(env,channel,consentGrantSha256,clock)==="accepted","archive_google_verification_required");
   await consent();
+  need(clock()<deadline,"pilot_authorization_expired");
   await gh.claim(branch);
   const meta={schema:MARK,phase:"intent",videoId:a.videoId,trackSha256:a.trackSha256,expiresUtc:x.expiresUtc,consentGrantSha256};
   await consent();
   const rid=await gh.create(meta);
+  need(clock()<deadline,"pilot_authorization_expired");
   await quotaCall(env,"/started",{operationId:a.operation,projectId});
   sourceStarted=true;
   const result=await source(fetcher,token,channel,a,deadline,clock,consent);

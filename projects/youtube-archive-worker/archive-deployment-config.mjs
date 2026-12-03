@@ -23,7 +23,7 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
       "archive_external_namespace_binding");
   }
   const quota = quotaDeploymentConfig(existingBindings, options.quotaNamespace ?? "",
-    options.projectId ?? "", options.quotaObservation ?? "");
+    options.projectId ?? "", options.quotaObservation ?? "",options.pilotAuthorization ?? "", options.now ?? Date.now());
   const matches = existingBindings.filter(b => b?.name === "ARCHIVE_CONSENT");
   need(matches.length <= 1, "consent_namespace_binding_ambiguous");
   if (matches.length) {
@@ -67,7 +67,9 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
     ...quota.exports,
     ...(consentConfigured ? { ArchiveConsent: {type: "durable-object", storage: "sqlite"} } : {}),
   };
+  need(!quota.dispatchEnabled || (consentConfigured && policyConfigured), "pilot_authorization_requires_consent_policy");
   return {
+    dispatchEnabled:quota.dispatchEnabled,
     quotaConfigured: quota.configure,
     projectIdConfigured: quota.projectIdConfigured,
     consentConfigured,

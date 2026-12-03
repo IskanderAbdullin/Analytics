@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
+import {createHash} from "node:crypto";
+import {pilotRequestCanonical} from "./quota-pilot-activation.mjs";
 import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
 const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
@@ -41,6 +43,10 @@ function fakeConsentNamespace(env,seed=true){
 }
 function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,gh=0,heart=now;
  const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(opts.trustedObservation),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
+ const sha=s=>createHash("sha256").update(s).digest("hex");
+ const expected={videoId,trackSha256:sha(track),operation:"p3-download-"+sha(videoId+":"+track).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString()};
+ env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION=JSON.stringify({projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,source:"google_cloud_console",...opts.trustedObservation});
+ env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify({projectId:"test-youtube-project",quotaObservedUtc:new Date(now-1000).toISOString(),expiresUtc:new Date(now+599000).toISOString(),coverageReviewSha256:"c".repeat(64),requestSha256:sha(pilotRequestCanonical(expected))});
  env.ARCHIVE_CONSENT=fakeConsentNamespace(env,!opts.noConsent);
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
   if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:[{id:track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+track))return new Response(raw);throw Error("unexpected YouTube path")}
@@ -237,7 +243,7 @@ test("dispatch rejects Worker/coordinator project mismatch without upstream writ
  const f=fixture(),a=await args();
  await observeQuota(f);
  f.env.YOUTUBE_QUOTA_PROJECT_ID="other-youtube-project";
- await assert.rejects(()=>run(f,a),/quota_project_id_mismatch/);
+ await assert.rejects(()=>run(f,a),/pilot_authorization_required/);
  assert.equal(f.stats().yt,0);
  assert.equal(f.stats().writes,0);
  assert.equal(f.quota.status().chargedUnits,0);
@@ -355,4 +361,18 @@ test("partial quota configuration keeps legacy source RPC disabled",async()=>{
  const body=await res.json();
  assert.equal(body.result.isError,true);
  assert.match(body.result.content[0].text,/Legacy YouTube calls paused/);
+});
+
+test("pilot activation cannot be replaced by caller assertions or a bare dispatch flag",async()=>{
+ const f=fixture();await observeQuota(f);delete f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION;
+ const a=await args();
+ await assert.rejects(()=>run(f,a),/pilot_authorization_required/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);assert.equal(f.quota.status().chargedUnits,0);
+});
+test("pilot activation binds the exact request and expires with its quota observation",async()=>{
+ const f=fixture();await observeQuota(f);const a=await args();
+ await assert.rejects(()=>run(f,{...a,sourceExpiresUtc:new Date(now+19*86400000).toISOString()}),/pilot_request_not_authorized/);
+ const later=now+599000;f.setHeartbeat(later);
+ await assert.rejects(()=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,()=>later),/pilot_authorization_required/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);assert.equal(f.quota.status().chargedUnits,0);
 });
