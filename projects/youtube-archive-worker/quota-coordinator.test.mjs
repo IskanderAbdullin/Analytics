@@ -44,9 +44,12 @@ class FakeStorage {
   }
 }
 
-function fixture(when = Date.parse("2026-11-30T18:00:00Z")) {
+function trustedBinding(when, patch={}) {
+  return JSON.stringify({projectId:"test-youtube-project",source:"google_cloud_console",observedUtc:new Date(when-30000).toISOString(),limitUnits:10000,usedUnits:100,...patch});
+}
+function fixture(when = Date.parse("2026-11-30T18:00:00Z"), trustedPatch = {}) {
   const storage = new FakeStorage();
-  const coordinator = new QuotaCoordinator({ storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
+  const coordinator = new QuotaCoordinator({ storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project", YOUTUBE_QUOTA_CONSOLE_OBSERVATION:trustedBinding(when,trustedPatch) });
   const observe = (patch = {}) => coordinator.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
@@ -141,6 +144,7 @@ test("v1 database migration preserves operation replay and requires project-boun
   const coordinator = new QuotaCoordinator({ storage }, {
     CLOCK: () => Date.parse("2026-11-30T18:00:00Z"),
     YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project",
+    YOUTUBE_QUOTA_CONSOLE_OBSERVATION:trustedBinding(Date.parse("2026-11-30T18:00:00Z")),
   });
   const replay = coordinator.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291, projectId: "test-youtube-project" });
   assert.equal(replay.status, "unknown");
@@ -260,7 +264,7 @@ test("unknown lease blocks all clients across the Pacific quota reset", () => {
   f.coordinator.transition({ operationId: id, projectId: "test-youtube-project" }, "started");
   f.coordinator.transition({ operationId: id }, "unknown");
   const nextDayWhen = Date.parse("2026-12-01T08:01:00Z");
-  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => nextDayWhen, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => nextDayWhen, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project",YOUTUBE_QUOTA_CONSOLE_OBSERVATION:trustedBinding(nextDayWhen,{usedUnits:0}) });
   next.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
@@ -369,7 +373,7 @@ test("snapshot refresh never rebases usage downward and reconciles ledger delta"
   const id = "p3-download-44444444444444444444444444444444";
   f.reserve(id);
   const when = Date.parse("2026-11-30T18:20:00Z");
-  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project" });
+  const next = new QuotaCoordinator({ storage: f.storage }, { CLOCK: () => when, YOUTUBE_QUOTA_PROJECT_ID: "test-youtube-project",YOUTUBE_QUOTA_CONSOLE_OBSERVATION:trustedBinding(when) });
   const snapshot = next.observe({
     ownerVerification: "owner_grant_verified",
     ownerPrincipal: "UCaaaaaaaaaaaaaaaaaaaaaa",
@@ -398,8 +402,8 @@ test("coordinator reconstruction reads durable lease and idempotent reservation 
   assert.equal(reconstructedAgain.reserve({ operationId: id, clientId: "youtube-archive-owner", units: 291, projectId: "test-youtube-project" }).status, "started");
 });
 
-test("quota cap blocks fabricated low usage from exceeding the daily reserve", () => {
-  const f = fixture();
+test("quota cap refuses insufficient headroom in an attested observation", () => {
+  const f = fixture(undefined,{usedUnits:8800});
   f.observe({ usedUnits: 8800 });
   assert.throws(() => f.reserve("p3-download-55555555555555555555555555555555"), /quota_allocation_insufficient/);
   assert.equal(f.coordinator.status().operations.length, 0);
@@ -459,7 +463,7 @@ test("old restricted lease does not cross midnight; history and charge remain",(
 
 
 test("OAuth bootstrap shares the durable lease, is capped before observation, and cannot authorize a transfer", () => {
-  const f = fixture(), projectId = "test-youtube-project";
+  const f = fixture(undefined,{usedUnits:1,source:"google_cloud_console_owner_authorized_agent"}), projectId = "test-youtube-project";
   const op = "oauth-bootstrap-12345678-1234-4123-8123-123456789abc";
   const b = f.coordinator.reserveBootstrap({operationId:op,projectId});
   assert.equal(b.reservedUnits,20);
@@ -477,11 +481,35 @@ test("OAuth bootstrap shares the durable lease, is capped before observation, an
   assert.throws(()=>f.coordinator.reserveBootstrap({operationId:"oauth-bootstrap-12345678-1234-4123-8123-123456789abe",projectId}),/shared_executor_lease_busy/);
 });
 test("ambiguous bootstrap keeps the same active lease and blocks transfer after a fresh observation",()=>{
- const f=fixture(), projectId="test-youtube-project",op="oauth-bootstrap-12345678-1234-4123-8123-123456789abc";
+  const f = fixture(undefined,{usedUnits:1}), projectId = "test-youtube-project",op="oauth-bootstrap-12345678-1234-4123-8123-123456789abc";
  f.coordinator.reserveBootstrap({operationId:op,projectId});
  f.coordinator.transition({operationId:op,projectId},"started");
  f.coordinator.transition({operationId:op},"unknown");
  f.observe({usedUnits:1});
  assert.equal(f.coordinator.status().activeLease.status,"unknown");
  assert.throws(()=>f.reserve("p3-download-after-ambiguous"),/shared_executor_lease_busy/);
+});
+
+test("a fabricated first snapshot cannot establish an external quota baseline",()=>{
+ const f=fixture(undefined,{usedUnits:9900,source:"google_cloud_console_owner_authorized_agent"});
+ assert.throws(()=>f.observe({usedUnits:0,source:"google_cloud_console_owner_authorized_agent"}),/independent_quota_attestation_required/);
+ assert.equal(f.coordinator.status().snapshot,null);
+ assert.throws(()=>f.reserve("p3-download-audit-first-observation"),/fresh_quota_observation_required/);
+});
+test("missing separate administrative observation cannot authorize a snapshot",()=>{
+ const f=fixture();
+ delete f.coordinator.env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION;
+ assert.throws(()=>f.observe(),/independent_quota_attestation_required/);
+ assert.equal(f.coordinator.status().chargedUnits,0);
+});
+test("old unattested snapshot and reservation are retained but cannot start",()=>{
+ const f=fixture();
+ f.observe();
+ const op="p3-download-audit-legacy-observation";
+ f.reserve(op);
+ f.storage.db.exec("UPDATE quota_snapshots SET attested=0; UPDATE quota_operations SET observation_attested=0");
+ assert.equal(f.coordinator.status().snapshot.independentlyAttested,false);
+ assert.throws(()=>f.reserve(op),/independent_quota_attestation_required/);
+ assert.throws(()=>f.coordinator.transition({operationId:op,projectId:"test-youtube-project"},"started"),/independent_quota_attestation_required/);
+ assert.equal(f.coordinator.status().chargedUnits,291);
 });

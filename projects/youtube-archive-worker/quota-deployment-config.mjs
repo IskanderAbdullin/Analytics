@@ -1,4 +1,6 @@
-export function quotaDeploymentConfig(existingBindings = [], requested = "", projectId = "") {
+import { QUOTA_OBSERVATION_BINDING, parseQuotaObservation } from "./quota-observation.mjs";
+
+export function quotaDeploymentConfig(existingBindings = [], requested = "", projectId = "", observation = "") {
   if (!Array.isArray(existingBindings)) throw new Error("invalid_existing_bindings");
   if (requested !== "" && requested !== "YES") throw new Error("quota_namespace_creation_gate_invalid");
 
@@ -32,12 +34,22 @@ export function quotaDeploymentConfig(existingBindings = [], requested = "", pro
   if (configure && effectiveProjectId === "") {
     throw new Error("quota_project_identity_unconfigured");
   }
+  const attestations = existingBindings.filter(b => b?.name === QUOTA_OBSERVATION_BINDING);
+  if (attestations.length > 1 || (attestations.length && attestations[0].type !== "plain_text")) throw new Error("quota_observation_binding_ambiguous");
+  const previous = attestations.length ? parseQuotaObservation(attestations[0].text, effectiveProjectId) : null;
+  if (attestations.length && !previous) throw new Error("quota_observation_binding_invalid");
+  const supplied = observation ? parseQuotaObservation(observation, effectiveProjectId) : null;
+  if (observation && (!configure || !supplied)) throw new Error("quota_observation_binding_invalid");
+  if (supplied && previous && Date.parse(supplied.observedUtc) < Date.parse(previous.observedUtc)) throw new Error("quota_observation_binding_regression");
+  if (supplied && previous && supplied.observedUtc === previous.observedUtc &&
+      (supplied.usedUnits !== previous.usedUnits || supplied.limitUnits !== previous.limitUnits || supplied.source !== previous.source)) throw new Error("quota_observation_binding_conflict");
   return {
     configure,
     projectIdConfigured: effectiveProjectId !== "",
     bindings: [
       { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: "false" },
       ...(projectId ? [{ type: "plain_text", name: "YOUTUBE_QUOTA_PROJECT_ID", text: projectId }] : []),
+      ...(supplied ? [{ type: "plain_text", name: QUOTA_OBSERVATION_BINDING, text: JSON.stringify(supplied) }] : []),
       ...(configure ? [{
         type: "durable_object_namespace",
         name: "QUOTA_COORDINATOR",

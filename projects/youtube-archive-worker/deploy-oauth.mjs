@@ -18,11 +18,12 @@ if(!scripts.some(s=>s.id===NAME))throw Error("Dedicated Worker not found");
 const sub=await cf("GET","/workers/subdomain");
 if(sub.subdomain!=="videns42")throw Error("Unexpected Worker account subdomain");
 const bindings=await cf("GET","/workers/scripts/"+NAME+"/settings");
-const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","ARCHIVE_CONSENT",...POLICY_KEYS]);
+const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","YOUTUBE_QUOTA_CONSOLE_OBSERVATION","ARCHIVE_CONSENT",...POLICY_KEYS]);
 if((bindings.bindings??[]).some(b=>!permitted.has(b.name)))throw Error("Unexpected bindings; refusing update");
 const archiveConfig=archiveDeploymentConfig(bindings.bindings??[],{
  quotaNamespace:process.env.CREATE_QUOTA_COORDINATOR_NAMESPACE??"",
  projectId:process.env.YOUTUBE_QUOTA_PROJECT_ID??"",
+ quotaObservation:process.env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION??"",
  consentNamespace:process.env.CREATE_ARCHIVE_CONSENT_NAMESPACE??"",
  policy:Object.fromEntries(POLICY_KEYS.map(k=>[k,process.env[k]]))
 });

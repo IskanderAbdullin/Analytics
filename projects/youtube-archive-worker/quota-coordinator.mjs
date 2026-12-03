@@ -1,3 +1,5 @@
+import { observationMatches } from "./quota-observation.mjs";
+
 const VERSION = "youtube-quota-coordinator-v2";
 const PACIFIC = "America/Los_Angeles";
 const SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000;
@@ -82,7 +84,8 @@ export class QuotaCoordinator {
           ledger_total_at_observation INTEGER NOT NULL CHECK(ledger_total_at_observation >= 0),
           source TEXT NOT NULL,
           owner_principal TEXT NOT NULL,
-          project_id TEXT NOT NULL
+          project_id TEXT NOT NULL,
+          attested INTEGER NOT NULL DEFAULT 0 CHECK(attested IN (0,1))
         );
         CREATE TABLE IF NOT EXISTS quota_operations (
           operation_id TEXT PRIMARY KEY,
@@ -96,7 +99,8 @@ export class QuotaCoordinator {
           snapshot_observed_utc TEXT NOT NULL,
           project_id TEXT NOT NULL,
           started_utc TEXT,
-          settled_utc TEXT
+          settled_utc TEXT,
+          observation_attested INTEGER NOT NULL DEFAULT 0 CHECK(observation_attested IN (0,1))
         );
         CREATE TABLE IF NOT EXISTS quota_active_lease (
           singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -110,7 +114,13 @@ export class QuotaCoordinator {
       if (!snapshotColumns.some(column => column.name === "project_id")) {
         this.sql.exec("ALTER TABLE quota_snapshots ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
       }
+      if (!snapshotColumns.some(column => column.name === "attested")) {
+        this.sql.exec("ALTER TABLE quota_snapshots ADD COLUMN attested INTEGER NOT NULL DEFAULT 0");
+      }
       const operationColumns = this.sql.exec("PRAGMA table_info(quota_operations)").toArray();
+      if (!operationColumns.some(column => column.name === "observation_attested")) {
+        this.sql.exec("ALTER TABLE quota_operations ADD COLUMN observation_attested INTEGER NOT NULL DEFAULT 0");
+      }
       if (!operationColumns.some(column => column.name === "project_id")) {
         // Do not guess which GCP project hosted previously reserved operations.
         this.sql.exec("ALTER TABLE quota_operations ADD COLUMN project_id TEXT NOT NULL DEFAULT ''");
@@ -146,6 +156,7 @@ export class QuotaCoordinator {
     need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
     const day = pacificDay(observed);
     need(day === pacificDay(now), "quota_day_mismatch");
+    need(observationMatches(this.env, body, observed), "independent_quota_attestation_required");
 
     return this.ctx.storage.transactionSync(() => {
       const previous = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
@@ -166,8 +177,8 @@ export class QuotaCoordinator {
       need(effectiveUsed <= limit, "quota_usage_exceeds_limit");
       this.sql.exec(
         `INSERT INTO quota_snapshots
-          (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal, project_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (pacific_day, observed_utc, limit_units, console_used, effective_used, ledger_total_at_observation, source, owner_principal, project_id, attested)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
          ON CONFLICT(pacific_day) DO UPDATE SET
           observed_utc=excluded.observed_utc,
           limit_units=excluded.limit_units,
@@ -176,7 +187,8 @@ export class QuotaCoordinator {
           ledger_total_at_observation=excluded.ledger_total_at_observation,
           source=excluded.source,
           owner_principal=excluded.owner_principal,
-          project_id=excluded.project_id`,
+          project_id=excluded.project_id,
+          attested=1`,
         day, new Date(observed).toISOString(), limit, used, effectiveUsed, currentLedger, source, owner, projectId,
       );
       return {
@@ -189,6 +201,7 @@ export class QuotaCoordinator {
         ledgerUnitsAtObservation: currentLedger,
         projectId,
         projectIdentityMatches: true,
+        independentlyAttested: true,
       };
     });
   }
@@ -221,6 +234,7 @@ export class QuotaCoordinator {
           need(projectId === body.projectId && projectId === existing.project_id, "quota_project_id_mismatch");
           need(existing.pacific_day === day, "quota_day_changed");
           need(now < isoTime(existing.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+          if (existing.client_id !== BOOTSTRAP_CLIENT) need(Number(existing.observation_attested) === 1, "independent_quota_attestation_required");
         }
         // Replays return the durable state; the caller must only dispatch when status is reserved.
         return this.ticket(existing);
@@ -231,9 +245,11 @@ export class QuotaCoordinator {
       need(projectShape(projectId), "quota_project_identity_unconfigured");
       need(body.projectId === projectId && (!snapshot || snapshot.project_id === projectId), "quota_project_id_mismatch");
       const observed = snapshot ? isoTime(snapshot.observed_utc, "stored_snapshot_invalid") : null;
-      const fresh = observed !== null && observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS;
+      const attested = Number(snapshot?.attested) === 1;
+      const fresh = attested && observed !== null && observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS;
       if (!bootstrap) {
         need(snapshot, "fresh_quota_observation_required");
+        need(attested, "independent_quota_attestation_required");
         need(fresh, "quota_observation_stale");
       } else if (!fresh) {
         // Only the authorization bootstrap can precede a fresh Console observation;
@@ -255,9 +271,9 @@ export class QuotaCoordinator {
       const snapshotObservedUtc = snapshot?.observed_utc ?? "";
       this.sql.exec(
         `INSERT INTO quota_operations
-          (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id)
-         VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)`,
-        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshotObservedUtc, projectId,
+          (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id, observation_attested)
+         VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?, ?)`,
+        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshotObservedUtc, projectId, attested ? 1 : 0,
       );
       this.sql.exec("INSERT INTO quota_active_lease (singleton, operation_id, created_utc) VALUES (1, ?, ?)", operationId, reservedUtc);
       return this.ticket({
@@ -306,6 +322,7 @@ export class QuotaCoordinator {
         need(projectId === body.projectId && projectId === row.project_id, "quota_project_id_mismatch");
         need(row.pacific_day === pacificDay(now), "quota_day_changed");
         need(now < isoTime(row.expires_utc, "stored_ticket_invalid"), "reservation_expired");
+        if (row.client_id !== BOOTSTRAP_CLIENT) need(Number(row.observation_attested) === 1, "independent_quota_attestation_required");
         this.sql.exec("UPDATE quota_operations SET status='started', started_utc=? WHERE operation_id=? AND status='reserved'", new Date(now).toISOString(), body.operationId);
       } else if (target === "success") {
         need(row.status === "started", "operation_not_started");
@@ -352,6 +369,7 @@ export class QuotaCoordinator {
         ownerPrincipal: snapshot.owner_principal,
         projectId: snapshot.project_id,
         projectIdentityMatches: snapshot.project_id === this.env.YOUTUBE_QUOTA_PROJECT_ID,
+        independentlyAttested: Number(snapshot.attested) === 1,
       } : null,
       projectConfigured: typeof this.env.YOUTUBE_QUOTA_PROJECT_ID === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(this.env.YOUTUBE_QUOTA_PROJECT_ID),
       chargedUnits: total,

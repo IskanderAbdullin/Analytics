@@ -23,7 +23,7 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
       "archive_external_namespace_binding");
   }
   const quota = quotaDeploymentConfig(existingBindings, options.quotaNamespace ?? "",
-    options.projectId ?? "");
+    options.projectId ?? "", options.quotaObservation ?? "");
   const matches = existingBindings.filter(b => b?.name === "ARCHIVE_CONSENT");
   need(matches.length <= 1, "consent_namespace_binding_ambiguous");
   if (matches.length) {

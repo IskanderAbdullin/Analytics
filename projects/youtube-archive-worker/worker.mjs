@@ -1,5 +1,5 @@
 import {verifyArchiveConsent} from "./archive-consent.mjs";
-import {archiveTools,ready as cloudReady,cloudCall} from "./cloud-archive.mjs";
+import {archiveTools,quotaBoundaryConfigured,cloudCall} from "./cloud-archive.mjs";
 const ROOT = "https://www.googleapis.com/youtube/v3/";
 const tools = [
  {name:"youtube_owner_channels",description:"List YouTube channels belonging to the authenticated Google user, including uploads playlist IDs.",inputSchema:{type:"object",properties:{pageToken:{type:"string"}},additionalProperties:false}},
@@ -111,6 +111,6 @@ export default {async fetch(req,env={}){
    if(!token&&serverAuthenticated)return json({error:"reauthorization_required"},401);
    if(!/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(token))return json({error:"Google OAuth bearer token required"},401);
   }
-  let result;if(archiveTools.some(t=>t.name===name)){if(!env.cloudArchiveEnv)throw new Error("Cloud archive unavailable");try{result=await cloudCall(name,args,token,env.allowedChannel,env.cloudArchiveEnv)}catch(e){throw new Error(/^[a-z_]+(?:_\d{3})?$/.test(e?.message??"")?e.message:"cloud_operation_stopped_reconcile_before_retry")}}else{if(cloudReady(env.cloudArchiveEnv))throw new Error("Legacy YouTube calls paused while cloud archive is configured");result=await call(name,args,token,env.allowedChannel)}return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]})}
+  let result;if(archiveTools.some(t=>t.name===name)){if(!env.cloudArchiveEnv)throw new Error("Cloud archive unavailable");try{result=await cloudCall(name,args,token,env.allowedChannel,env.cloudArchiveEnv)}catch(e){throw new Error(/^[a-z_]+(?:_\d{3})?$/.test(e?.message??"")?e.message:"cloud_operation_stopped_reconcile_before_retry")}}else{if(quotaBoundaryConfigured(env.cloudArchiveEnv))throw new Error("Legacy YouTube calls paused while cloud archive is configured");result=await call(name,args,token,env.allowedChannel)}return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]})}
  catch(e){return rpc(msg.id,{isError:true,content:[{type:"text",text:e instanceof Error?e.message:"YouTube request failed"}]})}
 }};
