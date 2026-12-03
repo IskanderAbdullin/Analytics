@@ -423,7 +423,7 @@ export class QuotaCoordinator {
       day,
     ).toArray();
     const activeLease = this.sql.exec(
-      "SELECT l.operation_id, o.status, o.pacific_day, o.client_id FROM quota_active_lease l JOIN quota_operations o ON o.operation_id = l.operation_id WHERE l.singleton = 1",
+      "SELECT l.operation_id, o.status, o.pacific_day, o.client_id, o.units, o.reserved_utc, o.started_utc, o.settled_utc, o.expires_utc FROM quota_active_lease l JOIN quota_operations o ON o.operation_id = l.operation_id WHERE l.singleton = 1",
     ).toArray()[0] ?? null;
     const total = ledgerTotal(this.sql, day);
     let effectiveUsed = null;
@@ -449,6 +449,11 @@ export class QuotaCoordinator {
         status: activeLease.status,
         pacificDay: activeLease.pacific_day,
         clientId: activeLease.client_id,
+        reservedUnits:Number(activeLease.units),
+        reservedUtc:activeLease.reserved_utc,
+        startedUtc:activeLease.started_utc,
+        settledUtc:activeLease.settled_utc,
+        expiresUtc:activeLease.expires_utc,
       } : null,
       operations,
     };

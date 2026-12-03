@@ -56,6 +56,9 @@ test("exact production v2 SQLite schema migrates without releasing historical un
   const c=new QuotaCoordinator({storage},env);
   assert.equal(c.status().activeLease.operationId,op);
   assert.equal(c.status().activeLease.status,"unknown");
+  assert.equal(c.status().activeLease.startedUtc,ts);
+  assert.equal(c.status().activeLease.settledUtc,ts);
+  assert.equal(c.status().activeLease.reservedUnits,291);
   assert.equal(c.status().chargedUnits,291);
   assert.equal(c.status().snapshot.effectiveUsedUnits,292);
   const body={operationId:op,projectId,evidence:{outcome:"selected_track_changed",steps:[["channels",1],["videos",1],["captions",50]].map(([kind,units])=>({kind,units,httpStatus:200,startedUtc:ts,completedUtc:ts}))}};

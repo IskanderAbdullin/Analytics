@@ -415,3 +415,18 @@ test("same-operation competing starts grant exactly one source executor",async()
  assert.equal(f.stats().yt,3);assert.equal(f.quota.status().chargedUnits,291);
  assert.equal(f.quota.status().activeLease,null);assert.equal(f.stats().writes,0);
 });
+
+test("authenticated status reports redacted lease transition times without treating them as source evidence",async()=>{
+ const f=fixture({youtubeThrowPath:"/youtube/v3/captions"}),a=await args();await observeQuota(f);
+ await assert.rejects(()=>run(f,a),/synthetic_timeout/);
+ const before=f.stats(),s=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(s.quota.activeLease.status,"unknown");
+ assert.equal(s.quota.activeLease.operationSha256,await hash(a.operation));
+ assert.equal(s.quota.activeLease.reservedUnits,291);
+ assert.equal(s.quota.activeLease.startedUtc,new Date(now).toISOString());
+ assert.equal(s.quota.activeLease.settledUtc,new Date(now).toISOString());
+ assert.equal(s.quota.activeLease.evidenceScope,"ledger-transition-times-only");
+ assert.ok(!("operationId" in s.quota.activeLease));
+ assert.equal(f.stats().yt,before.yt);assert.equal(f.stats().writes,before.writes);
+ assert.equal(f.quota.status().activeLease.status,"unknown");
+});

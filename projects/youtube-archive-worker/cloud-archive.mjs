@@ -207,7 +207,10 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
     consoleUsedUnits:snapshot?.consoleUsedUnits??null,
     effectiveUsedUnits:snapshot?.effectiveUsedUnits??null,
     chargedUnits:quota.chargedUnits,
-    activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay}:null
+    activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay,
+     operationSha256:await hash(encoder.encode(quota.activeLease.operationId)),reservedUnits:quota.activeLease.reservedUnits??null,reservedUtc:quota.activeLease.reservedUtc??null,startedUtc:quota.activeLease.startedUtc??null,settledUtc:quota.activeLease.settledUtc??null,expiresUtc:quota.activeLease.expiresUtc??null,
+     evidenceScope:"ledger-transition-times-only"
+    }:null
    }
   };
  }
