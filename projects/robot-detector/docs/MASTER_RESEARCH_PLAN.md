@@ -1,5 +1,8 @@
 # Market Robot Detector — единый живой научный план и техническое задание
 
+## 2026-12-03 — prospective phase receipt linkage (#118)
+
+Standalone structural context/intent/outcome chain + atomic no-replace publication; local 11/11, exact candidate 87b145fa 562/562 on each Python 3.11/3.13 and intensity CI PASS. [Report](ABIDES_PHASE_RECEIPTS_20261203.md). No new source runs, no changes to frozen study. Next: integrate trusted controller and role projection, verify actual artifacts and recompute calibration, reconcile incomplete intent on restart, external attestation, official Lab and independent acceptance. The primitives do not establish actual phase authority or OS isolation.
 ## 2026-12-03 — role-scoped parent projection candidate (#118)
 
 New controller preflight and role-only worker interface; exact local dependency verified, 8/8 mocked boundary controls passed. Exact candidate d3f9ea96: 551/551 on each Python 3.11/3.13, including two actual-adapter tests; provenance/intensity CI PASS; official Lab pending. No phase authority or OS isolation claimed; no frozen runner or source study changes. [Report](ABIDES_ROLE_PROJECTION_20261203.md). Next: official Lab and prospective write-once phase receipts with independent parent attestation.
