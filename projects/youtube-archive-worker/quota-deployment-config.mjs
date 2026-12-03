@@ -1,6 +1,7 @@
 import { QUOTA_OBSERVATION_BINDING, parseQuotaObservation } from "./quota-observation.mjs";
+import { PILOT_AUTHORIZATION_BINDING, parsePilotAuthorization } from "./quota-pilot-activation.mjs";
 
-export function quotaDeploymentConfig(existingBindings = [], requested = "", projectId = "", observation = "") {
+export function quotaDeploymentConfig(existingBindings = [], requested = "", projectId = "", observation = "", authorization = "", now = Date.now()) {
   if (!Array.isArray(existingBindings)) throw new Error("invalid_existing_bindings");
   if (requested !== "" && requested !== "YES") throw new Error("quota_namespace_creation_gate_invalid");
 
@@ -43,13 +44,17 @@ export function quotaDeploymentConfig(existingBindings = [], requested = "", pro
   if (supplied && previous && Date.parse(supplied.observedUtc) < Date.parse(previous.observedUtc)) throw new Error("quota_observation_binding_regression");
   if (supplied && previous && supplied.observedUtc === previous.observedUtc &&
       (supplied.usedUnits !== previous.usedUnits || supplied.limitUnits !== previous.limitUnits || supplied.source !== previous.source)) throw new Error("quota_observation_binding_conflict");
+  const activation = authorization ? parsePilotAuthorization(authorization,effectiveProjectId,supplied??previous,now) : null;
+  if (authorization && (!configure || !activation)) throw new Error("quota_pilot_authorization_invalid");
   return {
+    dispatchEnabled: !!activation,
     configure,
     projectIdConfigured: effectiveProjectId !== "",
     bindings: [
-      { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: "false" },
+      { type: "plain_text", name: "QUOTA_DISPATCH_ENABLED", text: activation ? "true" : "false" },
       ...(projectId ? [{ type: "plain_text", name: "YOUTUBE_QUOTA_PROJECT_ID", text: projectId }] : []),
       ...(supplied ? [{ type: "plain_text", name: QUOTA_OBSERVATION_BINDING, text: JSON.stringify(supplied) }] : []),
+      ...(activation ? [{ type:"plain_text",name:PILOT_AUTHORIZATION_BINDING,text:JSON.stringify(activation) }] : []),
       ...(configure ? [{
         type: "durable_object_namespace",
         name: "QUOTA_COORDINATOR",

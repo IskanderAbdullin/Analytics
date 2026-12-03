@@ -1,0 +1,31 @@
+import {parseQuotaObservation} from "./quota-observation.mjs";
+
+// Administrative, short-lived authorization of one exact pilot request.
+// A review digest references external evidence; it does not prove the review occurred.
+export const PILOT_AUTHORIZATION_BINDING="YOUTUBE_QUOTA_PILOT_AUTHORIZATION";
+const MAX_AGE=10*60*1000;
+const HEX=/^[a-f0-9]{64}$/;
+const iso=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString()===v;
+export function parsePilotAuthorization(raw,projectId,observation,now=Date.now()){
+ if(typeof raw!=="string"||raw.length>512||!Number.isFinite(now))return null;
+ let x;try{x=JSON.parse(raw)}catch{return null}
+ if(!x||typeof x!=="object"||Array.isArray(x)||Object.keys(x).sort().join(",")!=="coverageReviewSha256,expiresUtc,projectId,quotaObservedUtc,requestSha256")return null;
+ if(typeof projectId!=="string"||x.projectId!==projectId||!observation||observation.projectId!==projectId||
+    typeof x.coverageReviewSha256!=="string"||!HEX.test(x.coverageReviewSha256)||
+    typeof x.requestSha256!=="string"||!HEX.test(x.requestSha256)||
+    !iso(x.quotaObservedUtc)||!iso(x.expiresUtc)||x.quotaObservedUtc!==observation.observedUtc)return null;
+ const observed=Date.parse(x.quotaObservedUtc),expires=Date.parse(x.expiresUtc);
+ return observed<=now&&now<expires&&expires<=observed+MAX_AGE?x:null;
+}
+export function pilotAuthorization(env,now){
+ const projectId=env?.YOUTUBE_QUOTA_PROJECT_ID;
+ const observation=parseQuotaObservation(env?.YOUTUBE_QUOTA_CONSOLE_OBSERVATION,projectId);
+ return parsePilotAuthorization(env?.[PILOT_AUTHORIZATION_BINDING],projectId,observation,now);
+}
+export function pilotRequestCanonical(a){
+ return JSON.stringify([a.videoId,a.trackSha256,a.operation,a.sourceExpiresUtc]);
+}
+export async function pilotRequestDigest(a){
+ const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pilotRequestCanonical(a)));
+ return Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,"0")).join("");
+}
