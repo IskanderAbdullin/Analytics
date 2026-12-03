@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
+import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
@@ -296,4 +296,40 @@ test("project-wide stop blocks every existing grant and purges bound pilot after
  await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
  assert.equal(f.stats().asset,null);assert.equal(f.stats().release,null);
  assert.equal(f.stats().yt,4);
+});
+
+
+test("delegated Console observation stores distinct provenance without source calls",async()=>{
+ const f=fixture();
+ const result=await observeQuota(f,{confirm:"owner-authorized-agent-observed-google-cloud-console",usedUnits:1});
+ assert.equal(result.source,"google_cloud_console_owner_authorized_agent");
+ assert.equal(f.quota.status().snapshot.source,result.source);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
+});
+test("owner callback takes bootstrap lease before lookup and charges it on known completion",async()=>{
+ const f=fixture();let calls=0;
+ const result=await coordinatedOwnerStatus(f.env,async deadline=>{
+  calls++;assert.ok(deadline>now);assert.equal(f.quota.status().activeLease.status,"started");
+  return "owner_verified";
+ },clock);
+ assert.equal(result,"owner_verified");assert.equal(calls,1);
+ assert.equal(f.quota.status().activeLease,null);assert.equal(f.quota.status().chargedUnits,20);
+});
+test("owner callback refuses lookup during transfer lease or unavailable coordinator",async()=>{
+ const f=fixture();await observeQuota(f);
+ const op="p3-download-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+ f.quota.reserve({operationId:op,projectId:"test-youtube-project",clientId:"youtube-archive-owner",units:291});
+ let calls=0;const lookup=async()=>{calls++;return "owner_verified"};
+ assert.equal(await coordinatedOwnerStatus(f.env,lookup,clock),"owner_api_error");
+ const noCoordinator={...f.env,QUOTA_COORDINATOR:null};
+ assert.equal(await coordinatedOwnerStatus(noCoordinator,lookup,clock),"owner_api_error");
+ assert.equal(calls,0);
+});
+test("owner callback ambiguous result blocks retry and retains charged lease",async()=>{
+ const f=fixture();let calls=0;
+ const lookup=async()=>{calls++;return "owner_api_error"};
+ assert.equal(await coordinatedOwnerStatus(f.env,lookup,clock),"owner_api_error");
+ assert.equal(f.quota.status().activeLease.status,"unknown");
+ assert.equal(await coordinatedOwnerStatus(f.env,lookup,clock),"owner_api_error");
+ assert.equal(calls,1);
 });

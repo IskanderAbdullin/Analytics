@@ -456,3 +456,32 @@ test("old restricted lease does not cross midnight; history and charge remain",(
  assert.equal(next.status().activeLease.status,"reserved");
  assert.equal(f.coordinator.status().chargedUnits,291);
 });
+
+
+test("OAuth bootstrap shares the durable lease, is capped before observation, and cannot authorize a transfer", () => {
+  const f = fixture(), projectId = "test-youtube-project";
+  const op = "oauth-bootstrap-12345678-1234-4123-8123-123456789abc";
+  const b = f.coordinator.reserveBootstrap({operationId:op,projectId});
+  assert.equal(b.reservedUnits,20);
+  assert.equal(b.clientId,"youtube-archive-oauth-bootstrap");
+  assert.equal(b.snapshotObservedUtc,"");
+  assert.throws(()=>f.reserve("p3-download-before-snapshot"),/fresh_quota_observation_required/);
+  assert.throws(()=>f.reserve("forged-bootstrap",{clientId:"youtube-archive-oauth-bootstrap",units:20}),/client_not_registered/);
+  f.coordinator.transition({operationId:op,projectId},"started");
+  f.coordinator.transition({operationId:op},"success");
+  assert.throws(()=>f.coordinator.reserveBootstrap({operationId:"oauth-bootstrap-12345678-1234-4123-8123-123456789abd",projectId}),/bootstrap_quota_observation_required/);
+  const snapshot=f.observe({usedUnits:1,source:"google_cloud_console_owner_authorized_agent"});
+  assert.equal(snapshot.effectiveUsedUnits,21);
+  assert.equal(f.coordinator.status().snapshot.source,"google_cloud_console_owner_authorized_agent");
+  assert.equal(f.reserve("p3-download-after-snapshot").reservedUnits,291);
+  assert.throws(()=>f.coordinator.reserveBootstrap({operationId:"oauth-bootstrap-12345678-1234-4123-8123-123456789abe",projectId}),/shared_executor_lease_busy/);
+});
+test("ambiguous bootstrap keeps the same active lease and blocks transfer after a fresh observation",()=>{
+ const f=fixture(), projectId="test-youtube-project",op="oauth-bootstrap-12345678-1234-4123-8123-123456789abc";
+ f.coordinator.reserveBootstrap({operationId:op,projectId});
+ f.coordinator.transition({operationId:op,projectId},"started");
+ f.coordinator.transition({operationId:op},"unknown");
+ f.observe({usedUnits:1});
+ assert.equal(f.coordinator.status().activeLease.status,"unknown");
+ assert.throws(()=>f.reserve("p3-download-after-ambiguous"),/shared_executor_lease_busy/);
+});

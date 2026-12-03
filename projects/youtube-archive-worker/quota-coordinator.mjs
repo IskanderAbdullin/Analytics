@@ -5,6 +5,8 @@ const DAILY_RESERVE = 1000;
 const LOCAL_CAP = 9000;
 // Only the Worker is integrated today. Desktop and legacy local callers stay unregistered until they share this lease.
 const ALLOWED_CLIENTS = new Set(["youtube-archive-owner"]);
+const BOOTSTRAP_CLIENT = "youtube-archive-oauth-bootstrap";
+const BOOTSTRAP_UNITS = 20;
 
 function need(condition, code) {
   if (!condition) throw new Error(code);
@@ -138,7 +140,7 @@ export class QuotaCoordinator {
     need(typeof configuredProjectId === "string" && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(configuredProjectId), "quota_project_identity_unconfigured");
     need(projectId === configuredProjectId, "quota_project_id_mismatch");
     need(typeof owner === "string" && /^UC[A-Za-z0-9_-]{22}$/.test(owner), "owner_principal_required");
-    need(source === "google_cloud_console", "unsupported_quota_source");
+    need(["google_cloud_console","google_cloud_console_owner_authorized_agent"].includes(source), "unsupported_quota_source");
     need(Number.isSafeInteger(limit) && limit > 0, "invalid_quota_limit");
     need(Number.isSafeInteger(used) && used >= 0 && used <= limit, "invalid_quota_usage");
     need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
@@ -155,8 +157,11 @@ export class QuotaCoordinator {
         const previousEffective = Number(previous.effective_used) + ledgerDelta;
         effectiveUsed = Math.max(used, previousEffective);
       } else {
-        const anyOperation = this.sql.exec("SELECT 1 AS found FROM quota_operations WHERE pacific_day = ? LIMIT 1", day).toArray().length > 0;
-        need(!anyOperation, "quota_snapshot_required_before_first_operation");
+        const anyTransfer = this.sql.exec("SELECT 1 AS found FROM quota_operations WHERE pacific_day = ? AND client_id != ? LIMIT 1", day, BOOTSTRAP_CLIENT).toArray().length > 0;
+        need(!anyTransfer, "quota_snapshot_required_before_first_operation");
+        // OAuth bootstrap is separately bounded and may precede a Console snapshot.
+        // Conservatively add its full reserved units, even if Console has already counted them.
+        effectiveUsed += currentLedger;
       }
       need(effectiveUsed <= limit, "quota_usage_exceeds_limit");
       this.sql.exec(
@@ -188,14 +193,19 @@ export class QuotaCoordinator {
     });
   }
 
-  reserve(body) {
+  reserveBootstrap(body) {
+    need(body && /^oauth-bootstrap-[a-f0-9-]{36}$/.test(body.operationId??""), "invalid_bootstrap_operation");
+    return this.reserve({operationId:body.operationId,projectId:body.projectId,clientId:BOOTSTRAP_CLIENT,units:BOOTSTRAP_UNITS},true);
+  }
+
+  reserve(body, bootstrap = false) {
     const now = this.now();
     const operationId = body.operationId;
     const clientId = body.clientId;
     const units = body.units;
     need(operationShape(operationId), "invalid_operation_id");
     need(clientShape(clientId), "invalid_client_id");
-    need(ALLOWED_CLIENTS.has(clientId), "client_not_registered");
+    need(bootstrap ? clientId === BOOTSTRAP_CLIENT && units === BOOTSTRAP_UNITS : ALLOWED_CLIENTS.has(clientId), "client_not_registered");
     need(Number.isSafeInteger(units) && units > 0 && units <= LOCAL_CAP, "invalid_reservation_units");
     const day = pacificDay(now);
     // Operation identity and request shape remain stable across Pacific quota-day boundaries.
@@ -217,26 +227,37 @@ export class QuotaCoordinator {
       }
 
       const snapshot = this.sql.exec("SELECT * FROM quota_snapshots WHERE pacific_day = ?", day).toArray()[0];
-      need(snapshot, "fresh_quota_observation_required");
       const projectId = this.env.YOUTUBE_QUOTA_PROJECT_ID;
       need(projectShape(projectId), "quota_project_identity_unconfigured");
-      need(snapshot.project_id === projectId && body.projectId === projectId, "quota_project_id_mismatch");
-      const observed = isoTime(snapshot.observed_utc, "stored_snapshot_invalid");
-      need(observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS, "quota_observation_stale");
+      need(body.projectId === projectId && (!snapshot || snapshot.project_id === projectId), "quota_project_id_mismatch");
+      const observed = snapshot ? isoTime(snapshot.observed_utc, "stored_snapshot_invalid") : null;
+      const fresh = observed !== null && observed <= now && now - observed <= SNAPSHOT_MAX_AGE_MS;
+      if (!bootstrap) {
+        need(snapshot, "fresh_quota_observation_required");
+        need(fresh, "quota_observation_stale");
+      } else if (!fresh) {
+        // Only the authorization bootstrap can precede a fresh Console observation;
+        // cap it at one 20-unit reservation per Pacific day. Never authorize a transfer this way.
+        const prior = this.sql.exec("SELECT 1 AS found FROM quota_operations WHERE pacific_day = ? AND client_id = ? AND status != 'closed_unused' LIMIT 1",day,BOOTSTRAP_CLIENT).toArray();
+        need(!prior.length, "bootstrap_quota_observation_required");
+      }
       const total = ledgerTotal(this.sql, day);
-      const effectiveUsed = Number(snapshot.effective_used) + Math.max(0, total - Number(snapshot.ledger_total_at_observation));
-      const cap = Math.min(LOCAL_CAP, Number(snapshot.limit_units) - DAILY_RESERVE);
-      need(cap > 0 && effectiveUsed + units <= cap, "quota_allocation_insufficient");
+      if(snapshot){
+        const effectiveUsed = Number(snapshot.effective_used) + Math.max(0, total - Number(snapshot.ledger_total_at_observation));
+        const cap = Math.min(LOCAL_CAP, Number(snapshot.limit_units) - DAILY_RESERVE);
+        need(cap > 0 && effectiveUsed + units <= cap, "quota_allocation_insufficient");
+      }
       const active = this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton = 1").toArray()[0];
       need(!active, "shared_executor_lease_busy");
 
       const reservedUtc = new Date(now).toISOString();
-      const expiresUtc = new Date(Math.min(observed + SNAPSHOT_MAX_AGE_MS, now + SNAPSHOT_MAX_AGE_MS, nextPacificMidnight(now))).toISOString();
+      const expiresUtc = new Date(Math.min(fresh ? observed + SNAPSHOT_MAX_AGE_MS : now + 120000, now + (bootstrap ? 120000 : SNAPSHOT_MAX_AGE_MS), nextPacificMidnight(now))).toISOString();
+      const snapshotObservedUtc = snapshot?.observed_utc ?? "";
       this.sql.exec(
         `INSERT INTO quota_operations
           (operation_id, pacific_day, client_id, units, status, request_hash, reserved_utc, expires_utc, snapshot_observed_utc, project_id)
          VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)`,
-        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshot.observed_utc, projectId,
+        operationId, day, clientId, units, requestHash, reservedUtc, expiresUtc, snapshotObservedUtc, projectId,
       );
       this.sql.exec("INSERT INTO quota_active_lease (singleton, operation_id, created_utc) VALUES (1, ?, ?)", operationId, reservedUtc);
       return this.ticket({
@@ -247,7 +268,7 @@ export class QuotaCoordinator {
         status: "reserved",
         reserved_utc: reservedUtc,
         expires_utc: expiresUtc,
-        snapshot_observed_utc: snapshot.observed_utc,
+        snapshot_observed_utc: snapshotObservedUtc,
         project_id: projectId,
       });
     });
@@ -353,6 +374,7 @@ export class QuotaCoordinator {
       let result;
       if (url.pathname === "/observe") result = this.observe(body);
       else if (url.pathname === "/reserve") result = this.reserve(body);
+      else if (url.pathname === "/reserve-bootstrap") result = this.reserveBootstrap(body);
       else if (url.pathname === "/started") result = this.transition(body, "started");
       else if (url.pathname === "/success") result = this.transition(body, "success");
       else if (url.pathname === "/unknown") result = this.transition(body, "unknown");

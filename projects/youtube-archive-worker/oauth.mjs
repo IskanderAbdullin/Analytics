@@ -1,6 +1,6 @@
 import {OAuthProvider,OAuthError,authorizationErrorRedirect} from "@cloudflare/workers-oauth-provider";
 import core from "./worker.mjs";
-import {ready as cloudReady,maintainCloud,prepareArchiveEnv} from "./cloud-archive.mjs";
+import {ready as cloudReady,maintainCloud,prepareArchiveEnv,coordinatedOwnerStatus} from "./cloud-archive.mjs";
 import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleToken,ownerStatus,refresh,revokeGoogleToken} from "./oauth-logic.mjs";
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
 import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
@@ -63,7 +63,7 @@ const defaultHandler={async fetch(req,env){
      props=await googleToken(env,{grant_type:"authorization_code",code,code_verifier:data.verifier,redirect_uri:CALLBACK});
     }catch(e){await mark(env,diagnostic,safeStage(e));return denied(request,headers)}
     await mark(env,diagnostic,"google_token_ok");
-    const owner=await ownerStatus(env,props.accessToken);
+    const owner=await coordinatedOwnerStatus(env,deadline=>ownerStatus(env,props.accessToken,deadline));
     await mark(env,diagnostic,owner);
     if(owner!=="owner_verified")return denied(request,headers);
     props={...props,diagnostic};
