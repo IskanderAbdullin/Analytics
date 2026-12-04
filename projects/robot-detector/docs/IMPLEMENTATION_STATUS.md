@@ -2,6 +2,8 @@
 
 Date: 2026-11-19. Branch: `main`. Milestone: experimental research `0.3`, read-only, no calibrated owner identity.
 
+This document preserves dated implementation evidence and historical plans. For a new task, reconcile the most recent applicable evidence below with the current branch, code and PRs; earlier validation counts and planned tasks are not a live checkpoint. Scientific and source-quality gates remain binding unless separately verified and updated.
+
 ## Implemented source files
 
 | Area | Path | Actual scope |
@@ -17,7 +19,9 @@ Date: 2026-11-19. Branch: `main`. Milestone: experimental research `0.3`, read-o
 | Offline tests | `tests/RobotDetector.SelfTests/Program.cs` | Deterministic checks without NuGet test packages |
 | CI | `.github/workflows/robot-detector-ci.yml` | Isolated .NET 10 compile + offline regressions, no broker secrets |
 
-## Exact current validation status
+<a id="exact-current-validation-status"></a>
+
+## Initial validation evidence — 2026-11-18
 
 **GitHub Actions compilation and offline regression SUCCEEDED on 2026-11-18.** Confirmed run: https://github.com/IskanderAbdullin/Analytics/actions/runs/44276050349 — build of Core, CLI and SelfTests: success; 32/32 offline self-tests: success; CLI golden fixture: success; read-only order API sentinel: success. The separate existing IPO CI also succeeded in PR #2. The available local execution container itself lacks `dotnet`; GitHub hosted runner provided the verified build. This is **not** a live-market accuracy validation.
 
@@ -44,7 +48,9 @@ Real public T-Invest archive `SBER_TQBR` for `2026-11-17` was downloaded and par
 9. Import quarantine stores up to 1,000 bad-row **examples**; a detailed count of all rejected rows and full audit output need further refinement.
 10. Do not release a claimed number of *actual* physical robot programs or owners from public data.
 
-## Next tasks, in order
+<a id="next-tasks-in-order"></a>
+
+## Initial roadmap (historical; reconcile with later evidence)
 
 1. **DONE (initial build):** GitHub Actions compiled all .NET projects and passed 32 self-tests. Continue adding CI as code grows.
 2. **DONE (data parsing only):** verified one real T-Invest SBER archive, file hash, 121,920 prints, 0 rejected; actual bot detection quality and coverage remain unverified.
@@ -75,7 +81,7 @@ See [PUBLIC_ARCHIVE_VALIDATION.md](PUBLIC_ARCHIVE_VALIDATION.md) for exact GitHu
 
 ## Nov 19, 2026 — independent alternatives and source-quality gates
 
-**Latest confirmed validation:** 83/83 standalone .NET 10 self-tests, existing main CI remains isolated from IPO code. [Verified Robot Detector CI 44554682245](https://github.com/IskanderAbdullin/Analytics/actions/runs/44554682245). Four additional merged PRs [#18](https://github.com/IskanderAbdullin/Analytics/pull/18), [#19](https://github.com/IskanderAbdullin/Analytics/pull/19), [#20](https://github.com/IskanderAbdullin/Analytics/pull/20), [#21](https://github.com/IskanderAbdullin/Analytics/pull/21) are all read-only.
+**Confirmed validation at this intermediate 2026-11-19 stage:** 83/83 standalone .NET 10 self-tests, existing main CI remains isolated from IPO code. [Verified Robot Detector CI 44554682245](https://github.com/IskanderAbdullin/Analytics/actions/runs/44554682245). Four additional merged PRs [#18](https://github.com/IskanderAbdullin/Analytics/pull/18), [#19](https://github.com/IskanderAbdullin/Analytics/pull/19), [#20](https://github.com/IskanderAbdullin/Analytics/pull/20), [#21](https://github.com/IskanderAbdullin/Analytics/pull/21) are all read-only.
 
 - `ClockPhaseAudit.cs` — market clock first100ms and **maximum-over-10-bin** statistics, 99 shared-minute rotations, source/mode/session isolation. Real 2026-11-18 SBER peak 200–300ms with descriptive max-tail 0.06; MOEX peak 0–100ms with descriptive max-tail 0.01. The null is approximate and these are NOT calibrated p-values or physical bot counts. [MAX_BIN_PHASE_AUDIT.md](MAX_BIN_PHASE_AUDIT.md).
 - `TimestampQualityAudit.cs` — no-dedup collision/resolution diagnostics. 2026-11-18 SBER 83,515 prints, 57,624 distinct timestamps, 32,311 prints in same-time groups; MOEX 10,584 prints, 6,163 distinct timestamps, 5,902 prints in same-time groups. Observed minimum 2µs/1µs gap, not verified source clock precision. [TIMESTAMP_QUALITY_AUDIT.md](TIMESTAMP_QUALITY_AUDIT.md).
