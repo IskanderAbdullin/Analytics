@@ -439,11 +439,13 @@ export class QuotaCoordinator {
       need(row&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291,"terminal_operation_invalid");
       need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&body.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID&&row.project_id===body.projectId,"quota_project_id_mismatch");
       const ev=body.evidence;
-      need(ev&&Object.keys(ev).sort().join(",")==="outcome,steps"&&ev.outcome==="selected_track_changed"&&Array.isArray(ev.steps)&&ev.steps.length>=3&&ev.steps.length<=22,"terminal_evidence_invalid");
+      need(ev&&Object.keys(ev).sort().join(",")==="outcome,steps"&&["selected_track_changed","public_pilot_duration_changed"].includes(ev.outcome)&&Array.isArray(ev.steps),"terminal_evidence_invalid");
+      const tail=ev.outcome==="selected_track_changed"?["videos","captions"]:["videos"];
+      need(ev.steps.length>=1+tail.length&&ev.steps.length<=20+tail.length,"terminal_evidence_invalid");
       const opened=isoTime(row.started_utc,"terminal_not_started"),deadline=isoTime(row.expires_utc,"stored_ticket_invalid");
       let prev=opened,used=0;
       const normalized=ev.steps.map((step,i)=>{
-        const kind=i<ev.steps.length-2?"channels":i===ev.steps.length-2?"videos":"captions";
+        const kind=i<ev.steps.length-tail.length?"channels":tail[i-(ev.steps.length-tail.length)];
         const units=kind==="captions"?50:1;
         need(step&&Object.keys(step).sort().join(",")==="completedUtc,httpStatus,kind,startedUtc,units"&&step.kind===kind&&step.units===units&&step.httpStatus===200,"terminal_evidence_invalid");
         const start=isoTime(step.startedUtc,"terminal_evidence_invalid"),end=isoTime(step.completedUtc,"terminal_evidence_invalid");

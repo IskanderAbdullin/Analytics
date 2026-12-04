@@ -49,7 +49,7 @@ function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.
  env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify({projectId:"test-youtube-project",quotaObservedUtc:new Date(now-1000).toISOString(),expiresUtc:new Date(now+599000).toISOString(),coverageReviewSha256:"c".repeat(64),requestSha256:sha(pilotRequestCanonical(expected))});
  env.ARCHIVE_CONSENT=fakeConsentNamespace(env,!opts.noConsent);
  const fetcher=async(u,o={})=>{const url=new URL(u),p=url.pathname,m=o.method??"GET";assert.equal(o.redirect,"manual");
-  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:opts.emptyTracks?[]:[{id:opts.changedTrack?"fixture_new_track":track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+(opts.changedTrack?"fixture_new_track":track)))return new Response(raw);throw Error("unexpected YouTube path")}
+  if(url.hostname==="www.googleapis.com"){yt++;assert.equal(m,"GET");assert.equal(o.headers.authorization,"Bearer synthetic-google");if(opts.youtubeThrowPath===p)throw new Error("synthetic_timeout");if(p.endsWith("/channels"))return Response.json({items:[{id:channel}]});if(p.endsWith("/videos"))return Response.json({items:[{id:videoId,snippet:{channelId:channel},status:{privacyStatus:opts.private?"private":"public"},contentDetails:{duration:opts.duration??"PT18S"}}]});if(p.endsWith("/captions"))return Response.json({items:opts.emptyTracks?[]:[{id:opts.changedTrack?"fixture_new_track":track,snippet:{videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});if(p.endsWith("/"+(opts.changedTrack?"fixture_new_track":track)))return new Response(raw);throw Error("unexpected YouTube path")}
   gh++;assert.ok(["api.github.com","uploads.github.com"].includes(url.hostname));assert.equal(o.headers.Authorization,"Bearer synthetic-only");
   if(m==="GET"&&opts.failPath===p)return new Response(null,{status:404});
   if(m==="GET"&&p==="/user")return Response.json({login:opts.otherOwner?"other":"owner"});
@@ -472,10 +472,10 @@ test("uncertain one-shot claim read fails closed before source access",async()=>
 
 /* Synthetic two-generation destination tests; no live network or real archive data. */
 async function generationFixture(opts={}){
- const f=fixture(),a=await args(),oldSha="a".repeat(40),oldId=11,oldOperation="p3-download-"+"b".repeat(32);
+ const f=fixture({duration:opts.duration}),a=await args(),oldSha="a".repeat(40),oldId=11,oldOperation="p3-download-"+"b".repeat(32);
  const old={id:oldId,name:TAG,tag_name:TAG,draft:true,body:JSON.stringify({schema:MARK,phase:"intent",videoId,trackSha256:"c".repeat(64),expiresUtc:new Date(now+7*86400000).toISOString()})};
  const destination={generation:2,legacyClaimSha:oldSha,legacyReleaseBodySha256:await hash(old.body),legacyReleaseId:oldId};
- const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);auth.destination={...destination,...opts.authorizationPatch};f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);auth.destination={...destination,...opts.authorizationPatch};if(opts.expectedDurationSeconds!==undefined)auth.expectedDurationSeconds=opts.expectedDurationSeconds;f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
  const releases=new Map(opts.absentOld?[]:[[oldId,structuredClone(old)]]),tags=new Map(opts.absentClaim?[]:[[TAG,oldSha]]),assets=new Map();
  if(opts.oldHasAsset)assets.set(oldId,{id:22,name:"caption.srt",size:raw.length,state:"uploaded"});
  if(opts.oldRenamed)releases.get(oldId).tag_name="unmanaged";
@@ -582,4 +582,24 @@ test("a failed second-generation purge reports error without renewing maintenanc
  await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+8*86400000),/github_delete_503/);
  assert.equal(g.releases.has(11),false);assert.equal(g.releases.has(12),true);
  assert.equal(g.assets.size,0);assert.equal(g.tags.size,2);assert.equal(heartbeatWrites,0);
+});
+
+test("separate generation-two administrative authorization allows the exact 23-second pilot",async()=>{
+ const g=await generationFixture({duration:"PT23S",expectedDurationSeconds:23});await observeQuota(g.f);
+ const receipt=await run(g.f,g.a);assert.equal(receipt.verified,true);assert.equal(g.f.stats().yt,4);assert.equal(g.f.quota.status().activeLease,null);
+ assert.equal(g.f.quota.status().chargedUnits,291);assert.deepEqual(g.releases.get(11),g.old);assert.equal(g.assets.size,1);
+});
+test("completed public duration mismatch stops before tracks and leaves no global lease or claim",async()=>{
+ for(const opts of [{duration:"PT23S"},{duration:"PT40S",expectedDurationSeconds:23}]){
+  const g=await generationFixture(opts);await observeQuota(g.f);const r=await run(g.f,g.a);
+  assert.equal(r.verified,false);assert.equal(r.sourceOutcome,"public_pilot_duration_changed");assert.equal(r.unitsAttempted,2);
+  assert.equal(g.f.stats().yt,2);assert.equal(g.writes(),0);assert.equal(g.tags.size,1);assert.equal(g.f.quota.status().activeLease,null);
+  assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().operations[0].status,"terminal_no_content");
+  await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,2);
+ }
+});
+test("invalid duration metadata cannot be mistaken for a terminal duration mismatch",async()=>{
+ const g=await generationFixture({duration:"malformed",expectedDurationSeconds:23});await observeQuota(g.f);
+ await assert.rejects(()=>run(g.f,g.a),/invalid_video_duration/);
+ assert.equal(g.f.quota.status().activeLease.status,"unknown");assert.equal(g.writes(),0);
 });
