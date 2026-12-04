@@ -1,5 +1,11 @@
 # YouTube archive owner Worker
 
+## Version 0.2.14 — native ASR spelling compatibility
+
+Native automatic tracks accept the documented `ASR` and the observed lowercase `asr` spellings. Both remain subject to exact Russian language, serving status, non-draft, owner/video identity and selected-track binding. Other types, mixed-case guesses and whitespace variants are rejected. Diagnostics preserve the actual safe spelling, and a successful transfer receipt reports `sourceTrackKind`.
+
+A separately authorized generation-two pilot may select exactly 60 seconds in addition to 23/40. `PT1M` and `PT60S` are the two accepted exact one-minute metadata representations. SRT timing remains strictly bounded by the video duration. This enables a distinct candidate after previous terminal operations without reopening them or adding a retry/reset path. All existing quota, consent, private destination, retention and activation gates remain; deployment defaults to disabled.
+
 ## Version 0.2.13 — bounded metadata inspection
 
 The existing authenticated pilot entry point also accepts a distinctly authorized metadata-only operation: `p3-inspect-` followed by the first 32 hex characters of SHA256(`videoId + ':' + historicalTrackSha256`). It requires generation two, an explicit exact 23/40-second duration, the existing exact request digest and all consent/quota/destination checks. It preserves the full conservative 291-unit charge and completes through the source journal after owner/video/track metadata. It never claims a destination or requests caption content, including when the selected track is fully eligible; the coordinator independently rejects a content journal step for an inspection operation. Completed inspections cannot replay, and uncertain source responses retain the existing unknown lease behavior.
