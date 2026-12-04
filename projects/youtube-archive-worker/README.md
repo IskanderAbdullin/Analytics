@@ -1,5 +1,11 @@
 # YouTube archive owner Worker
 
+## Version 0.2.13 — bounded metadata inspection
+
+The existing authenticated pilot entry point also accepts a distinctly authorized metadata-only operation: `p3-inspect-` followed by the first 32 hex characters of SHA256(`videoId + ':' + historicalTrackSha256`). It requires generation two, an explicit exact 23/40-second duration, the existing exact request digest and all consent/quota/destination checks. It preserves the full conservative 291-unit charge and completes through the source journal after owner/video/track metadata. It never claims a destination or requests caption content, including when the selected track is fully eligible; the coordinator independently rejects a content journal step for an inspection operation. Completed inspections cannot replay, and uncertain source responses retain the existing unknown lease behavior.
+
+The receipt distinguishes empty lists from language/type/status/draft rejections with aggregate counts and at most ten sanitized track records. Only track SHA256, language, type, status and draft flag are included; raw IDs, names and caption text are excluded. Existing download selection is unchanged. Published subtitles in Studio and zero API-eligible tracks require diagnosis, not an assumption that no subtitles exist. Deployment remains disabled without fresh exact administrative authorization. No real request or activation is included in source.
+
 ## Version 0.2.12 — exact second short candidate
 
 Generation-two administrative authorization may select exactly 23 or 40 seconds. Each activation still binds one canonical request digest and one exact duration; arbitrary durations, strings and caller-supplied duration fields remain rejected. The default legacy pilot remains 18 seconds. A live duration mismatch or absence of the selected eligible track ends before caption download and new destination claim, retains the full quota charge and releases the executor through the existing terminal journal. A completed operation cannot be replayed. Subtitle validation uses the selected exact duration, including cues after 23 seconds. Deployment stays disabled without fresh explicit authorization; this release contains no real request, caption, credential or production activation.
