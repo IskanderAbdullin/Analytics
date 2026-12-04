@@ -231,6 +231,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
     consoleUsedUnits:snapshot?.consoleUsedUnits??null,
     effectiveUsedUnits:snapshot?.effectiveUsedUnits??null,
     chargedUnits:quota.chargedUnits,
+    historicalDeferrals:await Promise.all((quota.historicalDeferrals??[]).map(async d=>({operationSha256:await hash(encoder.encode(d.operationId)),deferredUtc:d.deferredUtc,reason:d.reason,originalStatus:d.originalStatus,pacificDay:d.pacificDay,chargedUnits:Number(d.chargedUnits)}))),
     activeLease:quota.activeLease?{status:quota.activeLease.status,clientId:quota.activeLease.clientId,pacificDay:quota.activeLease.pacificDay,
      operationSha256:await hash(encoder.encode(quota.activeLease.operationId)),reservedUnits:quota.activeLease.reservedUnits??null,reservedUtc:quota.activeLease.reservedUtc??null,startedUtc:quota.activeLease.startedUtc??null,settledUtc:quota.activeLease.settledUtc??null,expiresUtc:quota.activeLease.expiresUtc??null,
      evidenceScope:quota.activeLease.sourceJournal?.length?"coordinator-source-journal":"ledger-transition-times-only",

@@ -9,6 +9,20 @@ const LOCAL_CAP = 9000;
 const ALLOWED_CLIENTS = new Set(["youtube-archive-owner"]);
 const BOOTSTRAP_CLIENT = "youtube-archive-oauth-bootstrap";
 const BOOTSTRAP_UNITS = 20;
+// One owner-authorized historical incident only. This binds the exact operation digest,
+// original quota day, client, full charge, state and all four recorded UTC times.
+// No raw historical identifier, public reset route, terminality claim or refund.
+const APPROVED_HISTORICAL_DEFERRAL = "cdaf543c422e429bc4ab34429ef795c47526e793abde8a1f52ac3e7fc9e6ad42";
+async function sha256Text(text) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text))), b=>b.toString(16).padStart(2,"0")).join("");
+}
+function historicalLeaseTuple(row) {
+  return [row.operation_id,row.pacific_day,row.client_id,Number(row.units),row.status,row.reserved_utc,row.started_utc,row.settled_utc,row.expires_utc];
+}
+export async function historicalLeaseBinding(row) {
+  const [operation,...facts]=historicalLeaseTuple(row);
+  return sha256Text(JSON.stringify(["archive-owner-historical-deferral-v1",await sha256Text(operation),...facts]));
+}
 const SOURCE_COSTS = Object.freeze({channels:1,videos:1,captions:50,caption_content:200});
 
 function need(condition, code) {
@@ -112,6 +126,12 @@ export class QuotaCoordinator {
         );
         CREATE INDEX IF NOT EXISTS quota_operations_by_day
           ON quota_operations(pacific_day, status);
+        CREATE TABLE IF NOT EXISTS quota_historical_deferrals (
+          operation_id TEXT PRIMARY KEY,
+          approved_binding_sha256 TEXT NOT NULL UNIQUE,
+          deferred_utc TEXT NOT NULL,
+          reason TEXT NOT NULL CHECK(reason='owner_deferred_historical_unknown')
+        );
         CREATE TABLE IF NOT EXISTS quota_source_journal (
           operation_id TEXT NOT NULL,
           ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),
@@ -349,6 +369,32 @@ export class QuotaCoordinator {
     };
   }
 
+  // Deployment-time, local-storage-only migration. Never exposed via fetch or a public tool.
+  // The old unknown record (including charge and timestamps) is deliberately unchanged.
+  // The owner has accepted deferring this exact legacy incident on aggregate evidence,
+  // not reconstructing individual source records. Future unknowns remain blocked.
+  async reconcileApprovedHistoricalLease(approvedBinding=APPROVED_HISTORICAL_DEFERRAL) {
+    if(this.env.QUOTA_DISPATCH_ENABLED!=="false")return false;
+    const active=()=>this.sql.exec("SELECT o.* FROM quota_active_lease l JOIN quota_operations o ON o.operation_id=l.operation_id WHERE l.singleton=1").toArray()[0];
+    const eligible=row=>!!row&&row.status==="unknown"&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291&&Number(row.observation_attested)===1&&
+      projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&row.project_id===this.env.YOUTUBE_QUOTA_PROJECT_ID&&
+      typeof row.started_utc==="string"&&typeof row.settled_utc==="string"&&
+      Date.parse(row.reserved_utc)<=Date.parse(row.started_utc)&&Date.parse(row.started_utc)<=Date.parse(row.settled_utc)&&
+      Date.parse(row.settled_utc)<Date.parse(row.expires_utc)&&Date.parse(row.expires_utc)<this.now()&&
+      pacificDay(this.now())!==row.pacific_day&&row.terminal_evidence===null&&this.sourceJournal(row.operation_id).length===0;
+    const candidate=active();
+    if(!eligible(candidate)||await historicalLeaseBinding(candidate)!==approvedBinding)return false;
+    const tuple=JSON.stringify(historicalLeaseTuple(candidate));
+    return this.ctx.storage.transactionSync(()=>{
+      const row=active();
+      if(!eligible(row)||JSON.stringify(historicalLeaseTuple(row))!==tuple)return false;
+      if(this.sql.exec("SELECT 1 AS found FROM quota_historical_deferrals WHERE approved_binding_sha256=? OR operation_id=?",approvedBinding,row.operation_id).toArray().length)return false;
+      this.sql.exec("INSERT INTO quota_historical_deferrals(operation_id,approved_binding_sha256,deferred_utc,reason) VALUES(?,?,?,'owner_deferred_historical_unknown')",row.operation_id,approvedBinding,new Date(this.now()).toISOString());
+      this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?",row.operation_id);
+      return true;
+    });
+  }
+
   // Private source journal, written before fetch and after complete response read.
   sourceJournal(operationId) {
     return this.sql.exec("SELECT ordinal,kind,units,started_utc,completed_utc,http_status FROM quota_source_journal WHERE operation_id=? ORDER BY ordinal",operationId).toArray().map(r=>({ordinal:Number(r.ordinal),kind:r.kind,units:Number(r.units),startedUtc:r.started_utc,completedUtc:r.completed_utc,httpStatus:r.http_status===null?null:Number(r.http_status)}));
@@ -505,6 +551,7 @@ export class QuotaCoordinator {
         sourceJournal:this.sourceJournal(activeLease.operation_id),
       } : null,
       operations,
+      historicalDeferrals:this.sql.exec("SELECT d.operation_id AS operationId, d.deferred_utc AS deferredUtc, d.reason, o.status AS originalStatus, o.pacific_day AS pacificDay, o.units AS chargedUnits FROM quota_historical_deferrals d JOIN quota_operations o ON o.operation_id=d.operation_id ORDER BY d.deferred_utc").toArray(),
     };
   }
 
