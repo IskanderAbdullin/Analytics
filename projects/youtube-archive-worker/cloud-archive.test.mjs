@@ -473,7 +473,7 @@ test("uncertain one-shot claim read fails closed before source access",async()=>
 /* Synthetic two-generation destination tests; no live network or real archive data. */
 async function generationFixture(opts={}){
  const captionRaw=opts.captionRaw??raw;
- const f=fixture({duration:opts.duration,emptyTracks:opts.emptyTracks,captionRaw}),a=await args(),oldSha="a".repeat(40),oldId=11,oldOperation="p3-download-"+"b".repeat(32);
+ const f=fixture({duration:opts.duration,emptyTracks:opts.emptyTracks,captionRaw,youtubeThrowPath:opts.youtubeThrowPath}),a=await args(),oldSha="a".repeat(40),oldId=11,oldOperation="p3-download-"+"b".repeat(32);
  const old={id:oldId,name:TAG,tag_name:TAG,draft:true,body:JSON.stringify({schema:MARK,phase:"intent",videoId,trackSha256:"c".repeat(64),expiresUtc:new Date(now+7*86400000).toISOString()})};
  const destination={generation:2,legacyClaimSha:oldSha,legacyReleaseBodySha256:await hash(old.body),legacyReleaseId:oldId};
  const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);auth.destination={...destination,...opts.authorizationPatch};if(opts.expectedDurationSeconds!==undefined)auth.expectedDurationSeconds=opts.expectedDurationSeconds;f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
@@ -485,7 +485,11 @@ async function generationFixture(opts={}){
  const original=f.fetcher;let writes=0;
  f.fetcher=async(u,o={})=>{
   const url=new URL(u),p=url.pathname,m=o.method??"GET",root="/repos/owner/fixture";
-  if(url.hostname==="www.googleapis.com")return original(u,o);
+  if(url.hostname==="www.googleapis.com"){
+   const result=await original(u,o);
+   if(p.endsWith("/captions")&&opts.captionItems)return Response.json({items:opts.captionItems});
+   return result;
+  }
   if(p.startsWith(root+"/git/ref/tags/")&&m==="GET"){
    const tag=p.split("/").at(-1),sha=tags.get(tag);return sha?Response.json({ref:"refs/tags/"+tag,object:{sha,type:"commit"}}):new Response(null,{status:404});
   }
@@ -621,5 +625,63 @@ test("40-second empty eligible-track result retains charge, releases lease and c
  assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);assert.equal(g.tags.size,1);assert.equal(g.assets.size,0);
  assert.deepEqual(g.releases.get(11),g.old);assert.equal(g.f.quota.status().activeLease,null);assert.equal(g.f.quota.status().chargedUnits,291);
  assert.equal(g.f.quota.status().operations[0].status,"terminal_no_content");
+ await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,3);
+});
+
+async function inspectionFixture(opts={}){
+ const g=await generationFixture({duration:"PT40S",expectedDurationSeconds:40,...opts});
+ g.a.operation="p3-inspect-"+(await hash(g.a.videoId+":"+g.a.trackSha256)).slice(0,32);
+ const auth=JSON.parse(g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ auth.requestSha256=await hash(pilotRequestCanonical(g.a));g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ return g;
+}
+test("metadata inspection never downloads an eligible selected track or writes a destination",async()=>{
+ const g=await inspectionFixture();await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.verified,false);assert.equal(r.sourceOutcome,"metadata_inspected");assert.equal(r.unitsAttempted,52);
+ assert.deepEqual(r.diagnostics,{totalTracks:1,selectedTrackPresent:true,rejected:{language:0,kind:0,status:0,draft:0},tracks:[{trackSha256:g.a.trackSha256,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}],truncated:false});
+ assert.equal(r.eligibleTrackCount,1);assert.match(r.currentCandidate.operation,/^p3-download-/);
+ assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);assert.equal(g.assets.size,0);assert.equal(g.tags.size,1);
+ assert.deepEqual(g.releases.get(11),g.old);assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().activeLease,null);
+ assert.equal(g.f.quota.status().operations[0].status,"terminal_no_content");
+ assert.ok(!JSON.stringify(r).includes(track));assert.ok(!JSON.stringify(r).includes("fixture"));
+ await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,3);
+});
+test("metadata inspection distinguishes empty lists and each eligibility predicate without exposing names",async()=>{
+ const e=await inspectionFixture({emptyTracks:true});await observeQuota(e.f);const er=await run(e.f,e.a);
+ assert.equal(er.diagnostics.totalTracks,0);assert.equal(er.diagnostics.selectedTrackPresent,false);assert.deepEqual(er.diagnostics.tracks,[]);
+ const captionItems=[
+  {id:track,snippet:{videoId,language:"ru-RU",trackKind:"standard",status:"syncing",isDraft:true,name:"PRIVATE_NAME"}},
+  {id:"fixture_second",snippet:{videoId,language:"en",trackKind:"ASR",status:"serving",isDraft:false,name:"PRIVATE_NAME"}}
+ ];
+ const g=await inspectionFixture({captionItems});await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.eligibleTrackCount,0);assert.equal(r.currentCandidate,null);assert.equal(r.diagnostics.totalTracks,2);
+ assert.equal(r.diagnostics.selectedTrackPresent,true);assert.deepEqual(r.diagnostics.rejected,{language:2,kind:1,status:1,draft:1});
+ assert.deepEqual(r.diagnostics.tracks[0],{trackSha256:g.a.trackSha256,language:"ru-RU",trackKind:"standard",status:"syncing",isDraft:true});
+ assert.ok(!JSON.stringify(r).includes("PRIVATE_NAME"));assert.equal(g.writes(),0);assert.equal(g.f.stats().yt,3);
+});
+test("metadata inspection output is bounded and unexpected metadata strings are not echoed",async()=>{
+ const captionItems=Array.from({length:12},(_,i)=>({id:"fixture_"+i,snippet:{videoId,language:"unsafe caption-like text",trackKind:"<secret>",status:"x".repeat(100),isDraft:false,name:"PRIVATE_NAME"}}));
+ const g=await inspectionFixture({captionItems});await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.diagnostics.totalTracks,12);assert.equal(r.diagnostics.tracks.length,10);assert.equal(r.diagnostics.truncated,true);
+ assert.equal(r.diagnostics.tracks[0].language,null);assert.equal(r.diagnostics.tracks[0].trackKind,null);assert.equal(r.diagnostics.tracks[0].status,null);
+ assert.ok(!JSON.stringify(r).includes("unsafe"));assert.ok(!JSON.stringify(r).includes("secret"));assert.ok(!JSON.stringify(r).includes("PRIVATE_NAME"));
+});
+test("inspection identity is deterministic and exact administrative authorization cannot be reused",async()=>{
+ const g=await inspectionFixture();await observeQuota(g.f);
+ await assert.rejects(()=>run(g.f,{...g.a,operation:"p3-inspect-"+"f".repeat(32)}),/inspection_identity_mismatch/);
+ await assert.rejects(()=>run(g.f,{...g.a,sourceExpiresUtc:new Date(now+19*86400000).toISOString()}),/pilot_request_not_authorized/);
+ assert.equal(g.f.stats().yt,0);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().operations.length,0);
+});
+test("metadata inspection requires generation two and an explicit supported duration",async()=>{
+ const g=await inspectionFixture();const auth=JSON.parse(g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ delete auth.expectedDurationSeconds;delete auth.destination;g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ await observeQuota(g.f);await assert.rejects(()=>run(g.f,g.a),/inspection_authorization_required/);
+ assert.equal(g.f.stats().yt,0);assert.equal(g.writes(),0);
+});
+test("ambiguous metadata inspection remains unknown and cannot replay",async()=>{
+ const g=await inspectionFixture({youtubeThrowPath:"/youtube/v3/captions"});await observeQuota(g.f);
+ await assert.rejects(()=>run(g.f,g.a),/synthetic_timeout/);
+ assert.equal(g.f.quota.status().activeLease.status,"unknown");assert.equal(g.f.quota.status().chargedUnits,291);
+ assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);
  await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,3);
 });

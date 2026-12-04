@@ -533,6 +533,26 @@ test("terminal no-content settlement preserves full charge and is atomic and ide
  assert.deepEqual(f.coordinator.terminalNoContent(body),r);
  assert.equal(f.reserve(id).status,"terminal_no_content");assert.equal(f.reserve("p3-download-22222222222222222222222222222222").status,"reserved");
 });
+test("inspection journal rejects caption content and settles metadata with the full charge",()=>{
+ const f=fixture(),id="p3-inspect-11111111111111111111111111111111",projectId="test-youtube-project";
+ f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
+ const evidence={...terminalEvidence(),outcome:"metadata_inspected"};
+ assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId,evidence}),/terminal_journal_mismatch/);
+ for(const [i,kind] of ["channels","videos","captions"].entries()){
+  const s={operationId:id,projectId,ordinal:i+1,kind};f.coordinator.sourceStep(s);f.coordinator.sourceStep({...s,httpStatus:200},true);
+ }
+ assert.throws(()=>f.coordinator.sourceStep({operationId:id,projectId,ordinal:4,kind:"caption_content"}),/inspection_content_forbidden/);
+ assert.equal(f.coordinator.sourceJournal(id).length,3);
+ const result=f.coordinator.terminalNoContent({operationId:id,projectId,evidence});
+ assert.equal(result.status,"terminal_no_content");assert.equal(result.unitsAttempted,52);assert.equal(result.chargedUnits,291);
+ assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.reserve(id).status,"terminal_no_content");
+});
+test("metadata-inspected evidence cannot settle a download operation",()=>{
+ const f=fixture(),id="p3-download-11111111111111111111111111111111",projectId="test-youtube-project";
+ f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
+ assert.throws(()=>f.coordinator.terminalNoContent({operationId:id,projectId,evidence:{...terminalEvidence(),outcome:"metadata_inspected"}}),/terminal_evidence_invalid/);
+ assert.equal(f.coordinator.status().activeLease.operationId,id);
+});
 test("unknown, wrong project and malformed source sequence cannot release the lease",()=>{
  const f=fixture(),id="p3-download-33333333333333333333333333333333",projectId="test-youtube-project";
  f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
@@ -642,3 +662,4 @@ test("journal-bound duration mismatch may settle only completed channels and exa
  assert.equal(receipt.chargedUnits,291);assert.equal(receipt.unitsAttempted,2);
  assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.reserve(id).status,"terminal_no_content");
 });
+

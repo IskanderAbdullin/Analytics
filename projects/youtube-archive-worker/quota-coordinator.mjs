@@ -407,6 +407,7 @@ export class QuotaCoordinator {
     return this.ctx.storage.transactionSync(()=>{
       const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",body.operationId).toArray()[0];
       need(row&&row.status==="started"&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291&&Number(row.observation_attested)===1,"source_journal_operation_not_started");
+      need(!(row.operation_id.startsWith("p3-inspect-")&&body.kind==="caption_content"),"inspection_content_forbidden");
       need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&row.project_id===body.projectId&&this.env.YOUTUBE_QUOTA_PROJECT_ID===body.projectId,"quota_project_id_mismatch");
       const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
       need(lease?.operation_id===body.operationId,"source_lease_mismatch");
@@ -439,8 +440,9 @@ export class QuotaCoordinator {
       need(row&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291,"terminal_operation_invalid");
       need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&body.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID&&row.project_id===body.projectId,"quota_project_id_mismatch");
       const ev=body.evidence;
-      need(ev&&Object.keys(ev).sort().join(",")==="outcome,steps"&&["selected_track_changed","public_pilot_duration_changed"].includes(ev.outcome)&&Array.isArray(ev.steps),"terminal_evidence_invalid");
-      const tail=ev.outcome==="selected_track_changed"?["videos","captions"]:["videos"];
+      need(ev&&Object.keys(ev).sort().join(",")==="outcome,steps"&&["selected_track_changed","public_pilot_duration_changed","metadata_inspected"].includes(ev.outcome)&&Array.isArray(ev.steps),"terminal_evidence_invalid");
+      need(ev.outcome!=="metadata_inspected"||/^p3-inspect-[a-f0-9]{32}$/.test(row.operation_id),"terminal_evidence_invalid");
+      const tail=ev.outcome==="public_pilot_duration_changed"?["videos"]:["videos","captions"];
       need(ev.steps.length>=1+tail.length&&ev.steps.length<=20+tail.length,"terminal_evidence_invalid");
       const opened=isoTime(row.started_utc,"terminal_not_started"),deadline=isoTime(row.expires_utc,"stored_ticket_invalid");
       let prev=opened,used=0;
@@ -582,3 +584,4 @@ export class QuotaCoordinator {
     }
   }
 }
+
