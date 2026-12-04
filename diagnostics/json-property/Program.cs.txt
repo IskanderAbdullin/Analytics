@@ -1,0 +1,79 @@
+using System.Text.Json;
+using System.Globalization;
+
+var inv = CultureInfo.InvariantCulture;
+string Bits(decimal d) => string.Join(",", decimal.GetBits(d).Select(v => v.ToString("X8", inv)));
+string D(decimal d) => d.ToString(inv) + "|" + Bits(d);
+string Error(Exception e) => e.GetType().Name;
+string Read(Func<decimal> getter) { try { return D(getter()); } catch (Exception e) { return "ERROR:" + Error(e); } }
+var rows = new (string Id,string Json)[] {
+    ("canonical", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Factor":0.25,"Total":0.50}"""),
+    ("derived-wrong", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Factor":999,"Total":-99}"""),
+    ("derived-wrong-types", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Factor":{"ignored":true},"Total":[1,2]}"""),
+    ("derived-null", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Factor":null,"Total":null}"""),
+    ("derived-absent", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4}"""),
+    ("unknown", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Extra":{"arbitrary":1}}"""),
+    ("duplicate-input", """{"Label":"demo","Units":1,"Units":2,"Numerator":9,"Numerator":1.00,"Denominator":4}"""),
+    ("duplicate-derived", """{"Label":"demo","Units":2,"Numerator":1.00,"Denominator":4,"Factor":0,"Factor":3}"""),
+    ("wrong-case", """{"label":"demo","units":2,"numerator":1.00,"denominator":4}"""),
+    ("empty-object", "{}"),
+    ("null-root", "null"),
+    ("null-label", """{"Label":null,"Units":2,"Numerator":1,"Denominator":4}"""),
+    ("string-number", """{"Numerator":"1.00","Denominator":4}"""),
+    ("null-number", """{"Numerator":null,"Denominator":4}"""),
+    ("fractional-int", """{"Units":2.0}"""),
+    ("exponent-int", """{"Units":2e0}"""),
+    ("exponent-decimal", """{"Numerator":100e-2,"Denominator":4}"""),
+    ("extra-precision", """{"Numerator":0.123456789012345678901234567891,"Denominator":1}"""),
+    ("underflow", """{"Numerator":1e-29,"Denominator":1}"""),
+    ("signed-zero", """{"Numerator":-0.00,"Denominator":1}"""),
+    ("trailing-zero", """{"Numerator":1.0000,"Denominator":1}"""),
+    ("input-overflow", """{"Numerator":79228162514264337593543950336,"Denominator":1}"""),
+    ("getter-overflow", """{"Numerator":79228162514264337593543950335,"Denominator":0.1}"""),
+    ("total-overflow", """{"Numerator":79228162514264337593543950335,"Denominator":1,"Units":2}"""),
+    ("zero-denominator", """{"Numerator":2,"Denominator":0,"Units":2}"""),
+    ("negative-denominator", """{"Numerator":2,"Denominator":-1,"Units":2}"""),
+    ("invalid-first-duplicate", """{"Units":"wrong","Units":2}"""),
+    ("invalid-last-duplicate", """{"Units":2,"Units":"wrong"}"""),
+    ("invalid-json-in-ignored", """{"Factor":[1,]}"""),
+};
+var observations = new Dictionary<string, Observation>();
+foreach (var (id,json) in rows) {
+    ScalarSample? sample;
+    try { sample = JsonSerializer.Deserialize<ScalarSample>(json); }
+    catch (Exception e) { observations.Add(id,new("ERROR:"+Error(e),null,null,null,null,null,null,null)); continue; }
+    if (sample is null) { observations.Add(id,new("NULL",null,null,null,null,null,null,null)); continue; }
+    string serialized;
+    try { serialized=JsonSerializer.Serialize(sample); }
+    catch (Exception e) { serialized="ERROR:"+Error(e); }
+    observations.Add(id,new("OK",sample.Label,sample.Units,D(sample.Numerator),D(sample.Denominator),Read(()=>sample.Factor),Read(()=>sample.Total),serialized));
+}
+int checks=0;
+void Check(bool condition,string name) { checks++; if (!condition) throw new Exception("ASSERT:"+name); }
+Observation O(string k)=>observations[k];
+foreach (var (id,json) in rows) Console.WriteLine("OBS "+JsonSerializer.Serialize(new {id,json,result=O(id)}));
+foreach(string k in new[]{"derived-wrong","derived-wrong-types","derived-null","derived-absent","unknown","duplicate-input","duplicate-derived"}) Check(O(k)==O("canonical"),k+" equals canonical");
+Check(O("wrong-case")==O("empty-object"),"default casing and defaults");
+Check(O("null-root").Status=="NULL","null root");
+Check(O("null-label").Status=="OK" && O("null-label").Label is null,"nullable annotation not enforced by default");
+foreach(string k in new[]{"string-number","null-number","fractional-int","exponent-int","input-overflow","invalid-first-duplicate","invalid-last-duplicate","invalid-json-in-ignored"}) Check(O(k).Status=="ERROR:JsonException",k+" rejects");
+Check(O("exponent-decimal").Status=="OK" && O("exponent-decimal").Numerator!.Split('|')[0] is "1" or "1.00","decimal exponent accepted");
+Check(O("extra-precision").Status=="OK","rounded decimal input");
+Check(O("underflow").Status=="OK","underflow decimal input");
+Check(O("signed-zero").Status=="OK","signed zero input");
+Check(O("trailing-zero").Status=="OK" && O("trailing-zero").Numerator!.StartsWith("1.0000|",StringComparison.Ordinal),"trailing scale");
+Check(O("getter-overflow").Status=="OK" && O("getter-overflow").Factor=="ERROR:OverflowException" && O("getter-overflow").Serialized=="ERROR:OverflowException","getter overflow deferred");
+Check(O("total-overflow").Status=="OK" && O("total-overflow").Factor!.StartsWith("79228162514264337593543950335|",StringComparison.Ordinal) && O("total-overflow").Total=="ERROR:OverflowException" && O("total-overflow").Serialized=="ERROR:OverflowException","total overflow deferred");
+Check(O("zero-denominator").Factor!.StartsWith("1|",StringComparison.Ordinal) && O("negative-denominator").Factor!.StartsWith("1|",StringComparison.Ordinal),"fallback branch");
+Console.WriteLine($"PASS cases={rows.Length} checks={checks} runtime={Environment.Version}");
+
+sealed record Observation(string Status,string? Label,int? Units,string? Numerator,string? Denominator,string? Factor,string? Total,string? Serialized);
+sealed class ScalarSample
+{
+    public string Label {get;init;}="";
+    public int Units {get;init;}=1;
+    public decimal Numerator {get;init;}
+    public decimal Denominator {get;init;}
+    public decimal Factor => Denominator>0 ? Numerator/Denominator : 1m;
+    public decimal Total => Factor*Units;
+}

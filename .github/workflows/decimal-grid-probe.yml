@@ -20,3 +20,9 @@ jobs:
           dotnet --version
           dotnet --list-runtimes
           dotnet run --configuration Release --project Probe.csproj
+      - name: Generic JSON property diagnostic
+        run: |
+          mkdir -p "$RUNNER_TEMP/json-property-probe"
+          cp Probe.csproj "$RUNNER_TEMP/json-property-probe/Probe.csproj"
+          cp diagnostics/json-property/Program.cs.txt "$RUNNER_TEMP/json-property-probe/Program.cs"
+          dotnet run --configuration Release --project "$RUNNER_TEMP/json-property-probe/Probe.csproj"
