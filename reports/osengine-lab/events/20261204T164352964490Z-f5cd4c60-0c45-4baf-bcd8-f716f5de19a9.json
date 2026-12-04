@@ -1,0 +1,83 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "f5cd4c60-0c45-4baf-bcd8-f716f5de19a9",
+    "occurred_at": "2026-12-04T16:43:52.882471+00:00",
+    "type": "research",
+    "title": "Independent rank gate compatibility audit for RD issue 97",
+    "summary": "Exact finite sample rank allocation and strict tie diagnostic, replicated on Linux and Windows; no new source runs or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "b434ea6359db57c43bca27e2e929a06092db5864"
+  },
+  "changes": [],
+  "checks": [
+    {
+      "id": "rd-rank-gate-linux",
+      "title": "Exact source-free rank gate enumeration",
+      "kind": "research",
+      "status": "passed",
+      "command": "python check.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:ef787c154bd62f1999b138e2de91c9f66e6f7cd77eded4a2b96ada740e9e6d75",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417811054",
+          "detail": "Linux Python 3.13.5, 120 distinct-rank cases, 1512 tied-score cases, 3 minimum boundaries; explicit tie counterexample and monotonicity checks, exit 0, 16:40:23.614511453 to 16:40:24.546561930 UTC."
+        }
+      ]
+    },
+    {
+      "id": "rd-rank-gate-windows",
+      "title": "Independent identical-byte Windows rank gate rerun",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 check-lf.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:ef787c154bd62f1999b138e2de91c9f66e6f7cd77eded4a2b96ada740e9e6d75",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417811054",
+          "detail": "Windows 11 Python 3.13.17, exact normalized script hash, identical rows and assertions; exit 0, 16:42:45.4277870 to 16:42:45.6190311 UTC."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "97",
+      "title": "Conditional public pattern null",
+      "state": "in_progress",
+      "description": "Independent design-feasibility calculation only; active controller #118 untouched.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-rank-gate-design",
+      "title": "Account for heldout zero-alarm gate availability separately from calibration risk",
+      "state": "todo",
+      "notes": "Only in future independently preregistered design review; no new source runs, no protocol change; canonical #118 controller remains next."
+    }
+  ],
+  "limitations": [
+    "Conditional on all n+m fully scored distinct finite block maxima and uniform split; ties can raise zero-alarm probability.",
+    "No empirical estimate of actual score ranks, completeness, positive sensitivity or all-gate power. No new seeds, source data, trading or real-market FDR.",
+    "Frozen 660-attempt scientific FAIL unchanged; no full project suite or CI rerun."
+  ],
+  "notes": [
+    "Pinned Robots@41479a1114a3a55670017dad33ff5bc6e72f2434 module: 37/37 canonical Git blobs verified in isolated LF copy. Pre-record official validation 25 events PASS. Separate venv; global interpreter initially lacked jsonschema.",
+    "Cloud git DNS unavailable; alternate authorized Windows workspace used after resource check."
+  ]
+}
