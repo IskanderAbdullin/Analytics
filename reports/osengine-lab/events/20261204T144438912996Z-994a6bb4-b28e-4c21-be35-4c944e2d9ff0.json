@@ -1,0 +1,96 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "994a6bb4-b28e-4c21-be35-4c944e2d9ff0",
+    "occurred_at": "2026-12-04T14:44:38.889128+00:00",
+    "type": "development",
+    "title": "RD #118 independent exact-HEAD Windows validation",
+    "summary": "592 source-free unit tests passed on ada3cbd948f5735a6fbff6b07cd5367da80aede4; snapshot controller and scientific acceptance remain pending.",
+    "basis": "observed_by_agent",
+    "source_commit": "ada3cbd948f5735a6fbff6b07cd5367da80aede4"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_snapshot_envelope.py",
+      "action": "reviewed",
+      "summary": "Independent exact-HEAD source-free full-suite verification; no detector code modified."
+    },
+    {
+      "path": "projects/robot-detector/docs/ABIDES_SNAPSHOT_ENVELOPE_INDEPENDENT_VALIDATION_20261204.md",
+      "action": "added",
+      "summary": "Record exact Windows test outcome and canonical Lab provenance."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-118-exact-head-windows-20261204",
+      "title": "Full source-free Python suite on exact published HEAD",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "ada3cbd948f5735a6fbff6b07cd5367da80aede4",
+      "counts": {
+        "passed": 592,
+        "failed": 0,
+        "skipped": 0
+      },
+      "summary": "Python 3.13.17 on Windows 11; Ran 592 tests in 8.798s; OK; actual exit 0.",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_SNAPSHOT_ENVELOPE_INDEPENDENT_VALIDATION_20261204.md",
+          "source_commit": "ada3cbd948f5735a6fbff6b07cd5367da80aede4",
+          "detail": "Independent clean Windows checkout, Python 3.13.17; 592 tests, 8.798s, exit 0, UTC 14:42:16.3926262–14:42:26.5556775."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Prospective original-world and snapshot integrity",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Technical verification complete for current snapshot-envelope baseline; trusted controller, source/parent attestation and evaluation semantics remain open.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-controller",
+      "title": "Trusted coherent snapshot collector, external anchor and evaluation semantic verification",
+      "state": "todo",
+      "priority": "high",
+      "notes": "No new source use until integrity and independent acceptance gates."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/docs/ABIDES_SNAPSHOT_ENVELOPE_INDEPENDENT_VALIDATION_20261204.md",
+      "source_commit": "ada3cbd948f5735a6fbff6b07cd5367da80aede4",
+      "detail": "Independent clean Windows checkout, Python 3.13.17; 592 tests, 8.798s, exit 0, UTC 14:42:16.3926262–14:42:26.5556775."
+    },
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/ada3cbd948f5735a6fbff6b07cd5367da80aede4",
+      "source_commit": "ada3cbd948f5735a6fbff6b07cd5367da80aede4"
+    }
+  ],
+  "limitations": [
+    "Source-free unit tests are not genuine ABIDES simulations or real-market validation.",
+    "No new original worlds/seeds, source data or orders; no physical owner count or real market FDR claims.",
+    "No trusted collector, external pin authority or independent scientific acceptance established."
+  ]
+}
