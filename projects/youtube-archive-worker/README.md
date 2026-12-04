@@ -1,5 +1,9 @@
 # YouTube archive owner Worker
 
+## Version 0.2.15 — preserve draft identity on finalization
+
+Finalizing a verified asset explicitly sends the intended tag, name and `draft:true` together with the exact metadata body. It verifies every field in the PATCH response and then independently reads the same release ID to confirm the stored state. A body-only update was observed to retag a draft as `untagged-…`; that identity drift remains an error, never an accepted alternative. The fix neither publishes the release nor retries the source/upload. Existing asset readback, quota, consent, retention and one-shot gates remain unchanged. Deployment stays disabled without a separately authorized pilot.
+
 ## Version 0.2.14 — native ASR spelling compatibility
 
 Native automatic tracks accept the documented `ASR` and the observed lowercase `asr` spellings. Both remain subject to exact Russian language, serving status, non-draft, owner/video identity and selected-track binding. Other types, mixed-case guesses and whitespace variants are rejected. Diagnostics preserve the actual safe spelling, and a successful transfer receipt reports `sourceTrackKind`.
