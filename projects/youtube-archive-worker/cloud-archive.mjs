@@ -148,7 +148,7 @@ async function destinationFor(gh,activation){
  else need(await gh.readRelease(d.legacyReleaseId)===null,"legacy_release_absence_unverified");
  await gh.requireUnclaimed(TAG2);return TAG2;
 }
-async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload,journal){
+async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload,journal,expectedDurationSeconds=18){
  let used=0;const steps=[];
  const get=async(path,params,cost,raw=false)=>{
   await consent();need(clock()<deadline&&used+cost<=291,"quota_ticket_expired_or_exhausted");
@@ -167,7 +167,13 @@ async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownl
   return body;
  };
  let pt,owned=false;for(let i=0;i<20;i++){const x=await get("channels",{part:"id",mine:true,maxResults:50,pageToken:pt},1);if(x.items?.some(v=>v.id===channel)){owned=true;break}pt=x.nextPageToken;if(!pt)break}need(owned,"owner_mismatch");
- const v=await get("videos",{part:"snippet,status,contentDetails",id:a.videoId,fields:"items(id,snippet(channelId),status(privacyStatus),contentDetails(duration))"},1);need(v.items?.length===1&&v.items[0].id===a.videoId&&v.items[0].snippet?.channelId===channel&&v.items[0].status?.privacyStatus==="public"&&v.items[0].contentDetails?.duration==="PT18S","public_pilot_video_changed");
+ const v=await get("videos",{part:"snippet,status,contentDetails",id:a.videoId,fields:"items(id,snippet(channelId),status(privacyStatus),contentDetails(duration))"},1);need(v.items?.length===1&&v.items[0].id===a.videoId&&v.items[0].snippet?.channelId===channel&&v.items[0].status?.privacyStatus==="public","public_pilot_video_changed");
+ const duration=v.items[0].contentDetails?.duration;
+ need(typeof duration==="string"&&/^PT(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+S)?$/.test(duration)&&duration.length<=32,"invalid_video_duration");
+ if(duration!==`PT${expectedDurationSeconds}S`){
+  // Fully received, journaled metadata; do not initiate a caption list or content request.
+  return {terminalNoContent:true,evidence:{outcome:"public_pilot_duration_changed",steps},candidate:null,eligibleTrackCount:0,used};
+ }
  const t=await get("captions",{part:"id,snippet",videoId:a.videoId},50);need(Array.isArray(t.items)&&t.items.length<=1000,"invalid_tracks");const seen=new Set(),found=[];
  for(const x of t.items){const s=x.snippet;need(/^[A-Za-z0-9_-]{1,200}$/.test(x.id)&&!seen.has(x.id)&&s?.videoId===a.videoId&&typeof s.isDraft==="boolean","track_identity");seen.add(x.id);if(s.language==="ru"&&s.trackKind==="ASR"&&s.status==="serving"&&!s.isDraft)found.push(x.id)}
  const candidate=found.length===1?{trackSha256:await hash(encoder.encode(found[0])),operation:"p3-download-"+(await hash(encoder.encode(a.videoId+":"+found[0]))).slice(0,32)}:null;
@@ -177,7 +183,7 @@ async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownl
   return {terminalNoContent:true,evidence:{outcome:"selected_track_changed",steps},candidate,eligibleTrackCount:found.length,used};
  }
  await beforeDownload();
- const raw=await get("captions/"+found[0],{tfmt:"srt"},200,true);return {raw,cues:validateSrt(raw),used};
+ const raw=await get("captions/"+found[0],{tfmt:"srt"},200,true);return {raw,cues:validateSrt(raw,expectedDurationSeconds*1000),used};
 }
 function pacificDay(t){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t))}
 export function validateRequest(a,now){
@@ -295,11 +301,11 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    await consent();rid=await gh.create(meta,tag);
    if(tag===TAG2)need(rid!==activation.destination.legacyReleaseId,"generation_release_identity_collision");
    need(clock()<deadline,"pilot_authorization_expired");
-  },(route,body)=>quotaCall(env,route,{operationId:a.operation,projectId,...body}));
+  },(route,body)=>quotaCall(env,route,{operationId:a.operation,projectId,...body}),activation.expectedDurationSeconds??18);
   if(result.terminalNoContent){
    const settled=await quotaCall(env,"/terminal-no-content",{operationId:a.operation,projectId,evidence:result.evidence});
    need(settled.operationId===a.operation&&settled.status==="terminal_no_content"&&settled.chargedUnits===QUOTA_UNITS&&settled.unitsAttempted===result.used,"terminal_settlement_unverified");
-   return {verified:false,sourceOutcome:"selected_track_changed",unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,eligibleTrackCount:result.eligibleTrackCount,currentCandidate:result.candidate};
+   return {verified:false,sourceOutcome:result.evidence.outcome,unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,eligibleTrackCount:result.eligibleTrackCount,currentCandidate:result.candidate};
   }
   await quotaCall(env,"/success",{operationId:a.operation});
   const digest=await hash(result.raw);

@@ -625,3 +625,20 @@ test("historical deferral has no callable coordinator HTTP route",async()=>{
   assert.equal(r.status,404);
   assert.equal(c.status().activeLease.operationId,f.id);
 });
+
+test("journal-bound duration mismatch may settle only completed channels and exact video metadata",()=>{
+ const f=fixture(),id="p3-download-44444444444444444444444444444444",projectId="test-youtube-project";
+ f.observe();f.reserve(id);f.coordinator.transition({operationId:id,projectId},"started");
+ const evidence={...terminalEvidence(),outcome:"public_pilot_duration_changed",steps:terminalEvidence().steps.slice(0,2)};
+ const body={operationId:id,projectId,evidence};
+ for(const [i,kind] of ["channels","videos"].entries()){
+  const step={operationId:id,projectId,ordinal:i+1,kind};
+  f.coordinator.sourceStep(step);
+  if(i===1)assert.throws(()=>f.coordinator.terminalNoContent(body),/terminal_journal_mismatch/);
+  f.coordinator.sourceStep({...step,httpStatus:200},true);
+ }
+ assert.throws(()=>f.coordinator.terminalNoContent({...body,evidence:{...evidence,steps:terminalEvidence().steps}}),/terminal_evidence_invalid/);
+ const receipt=f.coordinator.terminalNoContent(body);
+ assert.equal(receipt.chargedUnits,291);assert.equal(receipt.unitsAttempted,2);
+ assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.reserve(id).status,"terminal_no_content");
+});

@@ -13,7 +13,12 @@ export function parsePilotAuthorization(raw,projectId,observation,now=Date.now()
  let x;try{x=JSON.parse(raw)}catch{return null}
  if(!x||typeof x!=="object"||Array.isArray(x))return null;
  const keys=Object.keys(x).sort().join(",");
- if(keys!==legacyKeys&&(keys!=="coverageReviewSha256,destination,expiresUtc,projectId,quotaObservedUtc,requestSha256"||!isNextDestination(x.destination)))return null;
+ const nextKeys="coverageReviewSha256,destination,expiresUtc,projectId,quotaObservedUtc,requestSha256";
+ const nextDurationKeys="coverageReviewSha256,destination,expectedDurationSeconds,expiresUtc,projectId,quotaObservedUtc,requestSha256";
+ if(keys!==legacyKeys&&(keys!==nextKeys&&keys!==nextDurationKeys||!isNextDestination(x.destination)))return null;
+ // The only new pilot duration approved by this rollout is the distinct 23-second candidate.
+ // A caller cannot set this administrative field or widen the existing 18-second pilot.
+ if(keys===nextDurationKeys&&x.expectedDurationSeconds!==23)return null;
  if(typeof projectId!=="string"||x.projectId!==projectId||!observation||observation.projectId!==projectId||
     typeof x.coverageReviewSha256!=="string"||!HEX.test(x.coverageReviewSha256)||
     typeof x.requestSha256!=="string"||!HEX.test(x.requestSha256)||

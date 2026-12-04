@@ -23,3 +23,14 @@ test("activation requires same observed project and timestamp, exact fields, and
  assert.equal(parsePilotAuthorization(raw(auth),project,observation,now-2000),null);
  assert.throws(()=>quotaDeploymentConfig([],"YES",project,"",raw(auth),now),/quota_pilot_authorization_invalid/);
 });
+
+test("23-second authorization is limited to exact generation two and cannot widen to other durations",()=>{
+ const destination={generation:2,legacyClaimSha:"a".repeat(40),legacyReleaseBodySha256:"b".repeat(64),legacyReleaseId:11};
+ const a={...auth,destination,expectedDurationSeconds:23};
+ assert.equal(parsePilotAuthorization(raw(a),project,observation,now)?.expectedDurationSeconds,23);
+ assert.equal(config(raw(a)).dispatchEnabled,true);
+ for(const patch of [{expectedDurationSeconds:40},{expectedDurationSeconds:18},{expectedDurationSeconds:"23"},{expectedDurationSeconds:0},{destination:undefined},{destination:{...destination,generation:1}}]){
+  assert.equal(parsePilotAuthorization(raw({...a,...patch}),project,observation,now),null);
+ }
+ assert.equal(parsePilotAuthorization(raw(auth),project,observation,now)?.expectedDurationSeconds,undefined);
+});
