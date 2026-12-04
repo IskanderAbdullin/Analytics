@@ -1,0 +1,75 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "dc454e6d-8bca-434b-95f2-29fbbd25a872",
+    "occurred_at": "2026-11-30T16:38:16.685187+00:00",
+    "type": "development",
+    "title": "Lossless public simulator capture and bounded replay implementation",
+    "summary": "Added exact marked source capture, full-time causal coverage audit and a four-attempt runner; 396 source-free Python tests passed before engine execution.",
+    "basis": "observed_by_agent",
+    "source_commit": "c5c604f9f6be220e1e6e34eea0800205daf26df9"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_capture.py",
+      "action": "added",
+      "summary": "Preserve exact public executions and all sparse L2 rows with full marked content identity."
+    },
+    {
+      "path": "projects/robot-detector/tools/public_abides_capture_quality.py",
+      "action": "added",
+      "summary": "Audit causal full-time coverage without silently deleting invalid states."
+    },
+    {
+      "path": "projects/robot-detector/tools/abides_capture_replay.py",
+      "action": "added",
+      "summary": "Execute only the frozen dependent engineering cases, retaining all attempt outcomes."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-public-capture-source-tests",
+      "title": "All recovered Python tests plus 30 capture/runner tests",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:8fa05fad71a802994c891773fd9f389152a365eff06d981db40b70e64fb51024",
+      "counts": {
+        "passed": 396,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-public-capture/python-selftests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-public-capture/verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-capture-spent-replay",
+      "title": "Run the four frozen actual-engine attempts, retaining every outcome",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "No engine execution or source evaluation has occurred at this code-verification checkpoint.",
+    "A real source replay and scientific validation are distinct from passing source-free tests."
+  ],
+  "notes": [
+    "Initial preflight rejected a site-packages copy of abides_core. The runner now selects verified checkout paths before import and rejects foreign modules already loaded. No engine attempt was consumed by the failed preflight."
+  ]
+}

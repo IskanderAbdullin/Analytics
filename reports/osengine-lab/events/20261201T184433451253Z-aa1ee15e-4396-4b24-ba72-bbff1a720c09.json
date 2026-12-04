@@ -1,0 +1,97 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "aa1ee15e-4396-4b24-ba72-bbff1a720c09",
+    "occurred_at": "2026-12-01T18:44:33.335896+00:00",
+    "type": "research",
+    "title": "Market Robot Detector: frozen calibration availability",
+    "summary": "Exact finite-population coverage sensitivity, seven arithmetic assertions reproduced; no new sources or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "43133e249cf2d70c9f23c7810beb2cae81e73635"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md",
+      "action": "added",
+      "summary": "Exact finite-population feasibility diagnostic for the frozen all-control calibration maximum; no change to original source protocol or production code.",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/43133e249cf2d70c9f23c7810beb2cae81e73635"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md"
+        },
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-cal-availability-exact",
+      "title": "Published source-free arithmetic reproduction",
+      "kind": "research",
+      "status": "passed",
+      "command": "Extract fenced JS from projects/robot-detector/docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md into reproduce.js; node reproduce.js",
+      "exit_code": 0,
+      "tested_commit": "43133e249cf2d70c9f23c7810beb2cae81e73635",
+      "counts": {
+        "passed": 7,
+        "failed": 0
+      },
+      "summary": "Windows 11, Node v24.21.0; exact doc blob 031c67f5e6986e96325717faae47792324940c35; UTC 18:43:57.3898692 to 18:43:57.5919498; exit 0. Minimum G=2145617386 for 95% finite threshold availability; exact bound at n=58 fails and n=59 passes.",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/43133e249cf2d70c9f23c7810beb2cae81e73635"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md"
+        },
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-integrity-acceptance",
+      "title": "Reconcile existing public-input integrity acceptance chain",
+      "state": "todo",
+      "priority": "high",
+      "notes": "No new sources before #110/#109/#108/#104 are reconciled. Coverage feasibility is a separate prospective diagnostic; keep frozen negative result."
+    }
+  ],
+  "limitations": [
+    "Hypothetical fixed population coverage; no estimate of actual G, power, real-market FDR or owner identity.",
+    "No new source runs, data, orders, full project suite or scientific release.",
+    "Existing engineering acceptance remains separate."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/43133e249cf2d70c9f23c7810beb2cae81e73635"
+    },
+    {
+      "kind": "test_report",
+      "ref": "projects/robot-detector/docs/PUBLIC_RECURRENCE_CALIBRATION_AVAILABILITY_20261201.md"
+    },
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97"
+    }
+  ]
+}

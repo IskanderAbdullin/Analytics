@@ -1,0 +1,21 @@
+{
+  "schema_version": "robot-detector-source-reservation-verification-v1",
+  "base_commit": "db888cd6c5af9a8957488b362dc91f20c12d34a3",
+  "source_fingerprint": "sha256:fd0c6ac7449612ee67b9cb05e9d0078c46d9282acf1ab9495208bb4c80301faa",
+  "source_sha256": {
+    "tools/research_seed_registry.py": "3bf7c3e0d8f9f086fec43fc20a3033deceb4e0650684bb19bf1a3db75582f086",
+    "tools/public_recurrence_source_allocation.py": "caace257aa5ec7ead354abaa3d45bf345d4da35c712ec64fbb995b4d0850f3e7",
+    "tests/test_public_seed_registry.py": "ad125e29d7bd03d323b484b9090eca18c5cb8f32705530067ffa578bc7ef348d",
+    "research/seed_registry.json": "5d2f4cdbd053ff0673e2c703e5f57bfb1fbd3373b0c27291a3e51150575b956a",
+    "research/public_recurrence_source_study_precommit_20261130.json": "85b8a6f035efe1f1d5484c320ef74b7708574a7e6cd2a26d95b5bc63bc2bcee1"
+  },
+  "reserved_seed_blocks": 119,
+  "calibration_seed_blocks": 59,
+  "evaluation_seed_blocks": 60,
+  "prior_spent_seed_count": 98,
+  "fresh_engine_attempts": 0,
+  "python_tests_passed": 453,
+  "provenance_tests_passed": 7,
+  "calibration_max_finite_population_violation_bound": 0.04849452665188582,
+  "engine_code_implemented": false
+}

@@ -1,0 +1,101 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "a5806761-e53a-4c17-926f-26a7858b1ae4",
+    "occurred_at": "2026-12-04T16:16:26.729935+00:00",
+    "type": "research",
+    "title": "Joint finite calibration and negative coverage feasibility",
+    "summary": "Exact disjoint finite-population bounds reproduced on Linux and Windows; frozen protocol and source data unchanged.",
+    "basis": "observed_by_agent",
+    "source_commit": "8365fa6a254d6b1f9756eff3b187559747411093"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/public_recurrence_source_study_precommit_20261130.json",
+      "action": "reviewed",
+      "summary": "Independent finite-population joint calibration and negative coverage calculation; frozen source protocol unchanged."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-joint-coverage-linux",
+      "title": "Exact joint finite-population and coverage bound audit, Linux Python 3.13.5",
+      "kind": "research",
+      "status": "passed",
+      "command": "python check.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:2cc017934151838ff0ad1ccf4016ea7d57116ff7740008fc2c40a6be81b62359",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417047990"
+        }
+      ],
+      "summary": "769929 assertion groups PASS, 2026-12-04 16:11:35–16:11:37 UTC. Exact disjoint sample enumeration, mask coverage bounds and rational calculations."
+    },
+    {
+      "id": "rd-joint-coverage-windows",
+      "title": "Independent environment repeat, Windows Python 3.13",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 check.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:2cc017934151838ff0ad1ccf4016ea7d57116ff7740008fc2c40a6be81b62359",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417047990"
+        }
+      ],
+      "summary": "Same verified script SHA and all 12 output rows; 769929 assertion groups PASS, 2026-12-04T16:15:31.6183565Z–16:15:33.5175227Z."
+    }
+  ],
+  "issues": [
+    {
+      "id": "97",
+      "title": "Period-agnostic public pattern null with cluster/L2 controls",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Prior frozen negative study remains failed; hypothetical q=0.95 gives joint prerequisite upper bound <0.05 for all three tested designs.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417047990"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-joint-coverage-next",
+      "title": "Resolve original-world trusted collector and complete role/source attestations before further source use",
+      "state": "todo",
+      "priority": "high",
+      "notes": "Existing #118 and canonical state remain authoritative. Coverage and finite calibration are prerequisites only; do not choose a new design or seed from this diagnostic."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417019574"
+    },
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7417047990"
+    },
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/8365fa6a254d6b1f9756eff3b187559747411093"
+    }
+  ],
+  "limitations": [
+    "Hypothetical fixed finite population and uniform disjoint sampling; incomplete negative blocks represent abstention, not failed attempts. Unknown actual population completeness.",
+    "Bounds only finite threshold and four negative coverage gates; no lower bound for all-gate power or real-market FDR, no owner identification.",
+    "No new simulator runs, seeds, live data, trading orders, model or frozen protocol changes. Scientific release and independent acceptance remain pending."
+  ]
+}

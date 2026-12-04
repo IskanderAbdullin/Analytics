@@ -1,0 +1,69 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "b4d277f5-45e8-45be-9157-d2226ad3f25b",
+    "occurred_at": "2026-11-30T16:56:07.452136+00:00",
+    "type": "research",
+    "title": "Actual state-model contrast is descriptive; recurrence statistic preregistered",
+    "summary": "Registered source model fit and both dependent contrasts completed, with larger likelihood gain in the hard negative. Preserve the negative specificity result and preregister exact phase/width concentration.",
+    "basis": "observed_by_agent",
+    "source_commit": "3caad055bc8d433642c019a79be6bf679fd601e7"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/fixtures/abides_public_state_development_20261130.json",
+      "action": "added",
+      "summary": "Preserve all registered source-model outcomes; negative cohort has larger likelihood gain than TWAP."
+    },
+    {
+      "path": "projects/robot-detector/research/public_phase_concentration_development_precommit_20261130.json",
+      "action": "added",
+      "summary": "Register exact all-event phase/width concentration development before scoring source phases."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-actual-state-development",
+      "title": "Registered saved-capture state model and all contrasts",
+      "kind": "integration",
+      "status": "passed",
+      "command": "python3 -m tools.public_abides_state_development --capture-root data/raw/capture-replay-20261130 --output-root data/raw/state-intensity-development-20261130",
+      "exit_code": 0,
+      "tested_commit": "3caad055bc8d433642c019a79be6bf679fd601e7",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/abides_public_state_development_20261130.json"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/abides_public_state_trained_model_20261130.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-phase-concentration",
+      "title": "Implement exact circular phase/width search with full conditional baseline exposure",
+      "state": "in_progress",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "All evaluated captures share spent seed 3301; no independent accuracy or source-world inference.",
+    "Positive likelihood gain is larger for the fixed-20s hard negative than TWAP. Do not classify by LL gain.",
+    "New protocol allocates zero engine executions and no independent source worlds."
+  ],
+  "notes": [
+    "Source model run 2026-11-30T16:50:59.574052Z through 16:50:59.731573Z; source model SHA 1ed233d2170555853589cdb59a329d271b0d65b167b59709d1aea84bab7790f3.",
+    "Case-02 correctly rejected as training replay. Case-03 delta LL 8.744381585468318; case-04 delta 2.7132307633984283; each retains all 360000000000 ns.",
+    "Exact code public CI 46466561365 and provenance 46466575641/46466561641 succeeded. Earlier fixed-replay-count failure and its repair remain documented."
+  ]
+}

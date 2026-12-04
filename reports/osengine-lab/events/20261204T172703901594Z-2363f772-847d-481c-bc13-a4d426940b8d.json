@@ -1,0 +1,91 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "2363f772-847d-481c-bc13-a4d426940b8d",
+    "occurred_at": "2026-12-04T17:27:03.799927+00:00",
+    "type": "research",
+    "title": "Independent retained evaluation decision and rank reconciliation",
+    "summary": "All 335 scored decisions and inclusive ranks reproduced; 85 unscored evaluation cases remain unscored; infinity and negative usefulness result preserved.",
+    "basis": "observed_by_agent",
+    "source_commit": "60c91a4050ba2b81f8517242dc09d43a5ee10b9e"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/evaluation_retained_reconciliation_20261204.py",
+      "action": "added",
+      "summary": "Standalone retained calibration/evaluation decision and inclusive-rank reconciliation."
+    },
+    {
+      "path": "projects/robot-detector/docs/ABIDES_RETAINED_EVALUATION_RECONCILIATION_20261204.md",
+      "action": "added",
+      "summary": "Evidence, negative scientific result, exact source pins and limitations."
+    }
+  ],
+  "checks": [
+    {
+      "id": "retained-eval-windows",
+      "title": "Exact published Python reference on Windows 11",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 projects/robot-detector/research/evaluation_retained_reconciliation_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "60c91a4050ba2b81f8517242dc09d43a5ee10b9e",
+      "source_fingerprint": "sha256:4e079bd4f20146abaa783844b70c8efd4a1192b38d68ac9d9e7174c7d5605964",
+      "summary": "18 source file checks, 236 calibration and 420 evaluation rows, 335 scored decisions/ranks, 9 deterministic controls, exact zero-count integer endpoints; exit 0. No source runs.",
+      "counts": {
+        "passed": 9,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/docs/ABIDES_RETAINED_EVALUATION_RECONCILIATION_20261204.md"
+        },
+        {
+          "kind": "commit",
+          "ref": "60c91a4050ba2b81f8517242dc09d43a5ee10b9e"
+        }
+      ]
+    },
+    {
+      "id": "full-ci",
+      "title": "New full-suite CI",
+      "kind": "ci",
+      "status": "not_run",
+      "summary": "Only the standalone retained-outcome reference was executed in this stage; no new full-suite CI claim."
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world role allocation and trusted controller",
+      "state": "open",
+      "description": "Independent evaluation reconciliation complete; score generation, source/parent attestation, external anchors and production integration pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "118-controller",
+      "title": "Integrate independent semantic checks with trusted controller",
+      "state": "todo",
+      "priority": "high",
+      "notes": "Keep frozen gates and source study unchanged; no new source runs before required integrity and review."
+    }
+  ],
+  "limitations": [
+    "Stored-score decision consistency is not score-generation verification or source attestation.",
+    "Original usefulness gate FAIL; zero flags with infinity and inadequate coverage.",
+    "No new seeds, simulations, raw market data, trading, real-market FDR or owner identity inference."
+  ]
+}

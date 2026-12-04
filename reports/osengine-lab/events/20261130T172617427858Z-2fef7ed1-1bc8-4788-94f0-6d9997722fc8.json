@@ -1,0 +1,88 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "2fef7ed1-1bc8-4788-94f0-6d9997722fc8",
+    "occurred_at": "2026-11-30T17:26:17.398474+00:00",
+    "type": "research",
+    "title": "Actual marked recurrence result and prospective disjoint source study",
+    "summary": "Retain840 marked search outcomes; fixed20 remains stronger. Reserve59 calibration and60 evaluation seed blocks, with a finite-population calibration argument, before any new source execution.",
+    "basis": "observed_by_agent",
+    "source_commit": "db888cd6c5af9a8957488b362dc91f20c12d34a3"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/fixtures/abides_public_marked_development_20261130.json",
+      "action": "added",
+      "summary": "Original full actual marked-development result, all840 candidate outcomes retained."
+    },
+    {
+      "path": "projects/robot-detector/research/public_recurrence_source_study_precommit_20261130.json",
+      "action": "added",
+      "summary": "Prospective fixed competing-period/calibration/evaluation study,59+60 seed blocks,660 total attempts."
+    },
+    {
+      "path": "projects/robot-detector/tools/research_seed_registry.py",
+      "action": "modified",
+      "summary": "Distinguish reserved seeds from spent seeds while blocking reallocation of either."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-actual-marked-source",
+      "title": "Registered marked recurrence on saved captures",
+      "kind": "integration",
+      "status": "passed",
+      "command": "python3 -m tools.public_marked_recurrence_development --capture-root data/raw/capture-replay-20261130 --output-root data/raw/marked-recurrence-development-20261130",
+      "exit_code": 0,
+      "tested_commit": "db888cd6c5af9a8957488b362dc91f20c12d34a3",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/fixtures/abides_public_marked_development_20261130.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-reservation-source-tests",
+      "title": "453 public tests after source reservation support",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:fd0c6ac7449612ee67b9cb05e9d0078c46d9282acf1ab9495208bb4c80301faa",
+      "counts": {
+        "passed": 453,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-marked-recurrence/source-allocation-tests.log"
+        },
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-marked-recurrence/source-allocation-verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-source-study-implementation",
+      "title": "Implement and verify competing score, exact calibration/intervals and fresh-process source runner before executing new seeds",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "All actual marked cases are dependent spentseed3301 development.",
+    "119 newly reserved seeds have not been executed; reservation is not a result.",
+    "Target45s dominance can miss coexisting weaker rhythms. Simulator population guarantees are not real-market FDR or owner identification."
+  ]
+}

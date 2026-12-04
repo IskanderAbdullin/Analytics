@@ -1,0 +1,99 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "6645bb90-c5fe-469c-8bfa-ed252690b4bb",
+    "occurred_at": "2026-12-04T20:44:40.829200+00:00",
+    "type": "research",
+    "title": "RD #118 local coherent SQLite read reference",
+    "summary": "Ten source-free tests pass on Linux and exact Windows checkout; transactional reads retain coherent historical versions while mixed autocommit observations fail closed. No execution authorization or new source runs.",
+    "basis": "observed_by_agent",
+    "source_commit": "07c89cbf4456c2ce88df2ae3c795192450869f2c"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/snapshot_read_transaction_reference_20261204.py",
+      "action": "added",
+      "summary": "Constructed SQLite WAL read-transaction reference with 10 source-free test groups."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-collector-local-20261204",
+      "title": "Coherent SQLite read reference, Linux",
+      "kind": "research",
+      "status": "passed",
+      "command": "python projects/robot-detector/research/snapshot_read_transaction_reference_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "07c89cbf4456c2ce88df2ae3c795192450869f2c",
+      "summary": "Linux Python 3.13.5 SQLite 3.46.1; pre-publication exact same source blob, 10/10 in 0.111s.",
+      "counts": {
+        "passed": 10,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "2026-12-04T20:40:25Z local output",
+          "detail": "Git blob 42c0edecbd98dbcbb4acefa6a2bdf15800acbc64 equals published source. Exit 0."
+        }
+      ]
+    },
+    {
+      "id": "rd-collector-windows-20261204",
+      "title": "Exact checkout coherent SQLite read reference, Windows",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 projects/robot-detector/research/snapshot_read_transaction_reference_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "07c89cbf4456c2ce88df2ae3c795192450869f2c",
+      "summary": "Clean checkout Windows Python 3.13.17 SQLite 3.50.4; exact source blob verified, 10/10 in 0.585s.",
+      "counts": {
+        "passed": 10,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "2026-12-04T20:43:24.9621962Z to 20:43:25.8660586Z Windows test output",
+          "detail": "Six paired interleaving controls and all seven prefixes; exit 0. Counts not pooled."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Trusted coherent collector and external monotone anchor remain pending",
+      "state": "in_progress",
+      "severity": "high"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-collector-integration",
+      "title": "Integrate and independently verify coherent collector, monotone external pins, role/source attestation and evaluation semantics",
+      "state": "todo",
+      "notes": "Use local reference as a regression model, not execution authority. Preserve frozen negative result and no new source use."
+    }
+  ],
+  "limitations": [
+    "Constructed single SQLite WAL database, two connections, deterministic interleaving. Not actual production collector, semantic verification, filesystem absence, external pin freshness, role isolation, source authentication or authorization.",
+    "Full project suite not rerun. No new ABIDES engine runs, seeds, source acquisition, market FDR or trading."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/07c89cbf4456c2ce88df2ae3c795192450869f2c"
+    },
+    {
+      "kind": "documentation",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7423639273",
+      "detail": "Preregistered plan"
+    }
+  ]
+}

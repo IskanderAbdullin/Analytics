@@ -1,0 +1,100 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "ab93c8d9-041e-4cf0-99b9-bbafeaea5f34",
+    "occurred_at": "2026-12-04T21:44:16.578946+00:00",
+    "type": "research",
+    "title": "Exact paired finite-population gate feasibility",
+    "summary": "Source-free exact hypothetical conjunction probability; 18 scenarios and 8358 assertions, no source use or frozen gate change.",
+    "basis": "observed_by_agent",
+    "source_commit": "bb4556865b43a1217ab58e0d99c3b546eebc575b"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/paired_finite_population_gate_feasibility_20261204.js",
+      "action": "added",
+      "summary": "Exact paired finite-population gate probability, 18 frozen scenarios and exhaustive small-population enumeration."
+    },
+    {
+      "path": "projects/robot-detector/docs/ABIDES_PAIRED_FINITE_POPULATION_GATE_FEASIBILITY_20261204.md",
+      "action": "added",
+      "summary": "Derivation, sharp bounds and exact Windows test evidence."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-paired-gate-exact",
+      "title": "Exact published source deterministic assertions on Windows",
+      "kind": "research",
+      "status": "passed",
+      "command": "node projects/robot-detector/research/paired_finite_population_gate_feasibility_20261204.js",
+      "exit_code": 0,
+      "tested_commit": "c22138620d868c0bc9e823d1231b9953fb13081e",
+      "source_fingerprint": "sha256:f7c3918ece46c030f743abf311a15815d0a01a09f9555b5fc12497b5baf086d8",
+      "counts": {
+        "passed": 8358,
+        "failed": 0
+      },
+      "summary": "8358 assertions, including 8316 exhaustive small-population comparisons; 18 scenario rows. Node v24.21.0, 2026-12-04T21:41:44.448Z, 0.3194552 s including output parsing. Exact raw Git blob c473fe1d74e2e9e6b6f2ad445183257112b9dae1; no full-suite claim.",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/bb4556865b43a1217ab58e0d99c3b546eebc575b/projects/robot-detector/docs/ABIDES_PAIRED_FINITE_POPULATION_GATE_FEASIBILITY_20261204.md",
+          "source_commit": "bb4556865b43a1217ab58e0d99c3b546eebc575b"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world allocation and trusted collector",
+      "state": "in_progress",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7424979155"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-collector",
+      "title": "Continue canonical trusted coherent collector and role/source/parent/model/score attestation",
+      "state": "todo",
+      "notes": "Preserve frozen numerical and repeat gates, external monotone pins; independent acceptance before new source use."
+    }
+  ],
+  "limitations": [
+    "Hypothetical complete observations under a fixed model/threshold and finite-population sampling; not empirical or real-market power.",
+    "Coverage, calibration, repeat and attestation gates not included. No new source data, seeds, simulator or orders.",
+    "No new repository full suite or CI execution; no scientific release."
+  ],
+  "metrics": [
+    {
+      "id": "rd-paired-80-ceiling",
+      "name": "Necessary negative OR rate ceiling for 80% zero-negative pass probability",
+      "basis": "experiment",
+      "value": 0.003712151938,
+      "unit": "population fraction",
+      "method": "Exact adjacent integer inversion, M=2147483490 n=60"
+    },
+    {
+      "id": "rd-paired-90-ceiling",
+      "name": "Necessary negative OR rate ceiling for 90% zero-negative pass probability",
+      "basis": "experiment",
+      "value": 0.001754467504,
+      "unit": "population fraction",
+      "method": "Exact adjacent integer inversion"
+    }
+  ],
+  "notes": [
+    "Original frozen 660 attempts, 516 scored, 144 abstained, zero flags and usefulness FAIL unchanged. #118/#97/#72 remain open."
+  ]
+}

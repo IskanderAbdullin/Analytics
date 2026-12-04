@@ -1,0 +1,34 @@
+{
+  "schema_version": "robot-detector-capture-legacy-input-audit-v1",
+  "source_aggregate_sha256": "aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510",
+  "code_commit": "8717b1393737aa86ff6c2099dff10eca13c0ae9b",
+  "no_additional_engine_executions": true,
+  "outcomes": [
+    {
+      "case_id": "case-01",
+      "status": "ABSTAIN",
+      "reason": "CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE",
+      "full_public_tape_sha256": "80d820d3f670e8dba770ba315e3dea741e56933101746002b4ad3563877b6e46"
+    },
+    {
+      "case_id": "case-02",
+      "status": "ABSTAIN",
+      "reason": "CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE",
+      "full_public_tape_sha256": "80d820d3f670e8dba770ba315e3dea741e56933101746002b4ad3563877b6e46"
+    },
+    {
+      "case_id": "case-03",
+      "status": "ABSTAIN",
+      "reason": "CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE",
+      "full_public_tape_sha256": "5544238d61033dbb92f459782ef3ccefb0fee304a98c924ffd7515d6a7c0df96"
+    },
+    {
+      "case_id": "case-04",
+      "status": "ABSTAIN",
+      "reason": "CAPTURE_WINDOW_HAS_MISSING_EXPOSURE_OR_NO_EXECUTION_SAMPLE",
+      "full_public_tape_sha256": "c76420e91603d09843301fa22cfaead3576f340587cbec9e0ec75eae7ddd73bf"
+    }
+  ],
+  "full_window_or_lag_thresholds_changed": false,
+  "qualified_case_count": 0
+}

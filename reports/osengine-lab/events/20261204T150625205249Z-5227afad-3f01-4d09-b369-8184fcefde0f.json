@@ -1,0 +1,90 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "5227afad-3f01-4d09-b369-8184fcefde0f",
+    "occurred_at": "2026-12-04T15:06:25.156034+00:00",
+    "type": "development",
+    "title": "RD #118 exact evaluation gate arithmetic",
+    "summary": "3933 exact endpoint comparisons and 6840 finite-population coverage checks passed; frozen primary requires 48/60 flags, negative block gate permits zero only. Scientific gate remains closed.",
+    "basis": "observed_by_agent",
+    "source_commit": "8fcbc32b26ea35e18af74c5d099f9c089e7f2592"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_finite_population_calibration.py",
+      "action": "reviewed",
+      "summary": "Exact production finite-population interval verified against exhaustive small-population reference. No code change."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-118-evaluation-gate-exact-20261204",
+      "title": "Exact production finite-population interval and frozen evaluation thresholds",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 verify_arithmetic.py",
+      "exit_code": 0,
+      "tested_commit": "8fcbc32b26ea35e18af74c5d099f9c089e7f2592",
+      "counts": {
+        "passed": 10773,
+        "failed": 0,
+        "skipped": 0
+      },
+      "summary": "3933 endpoint comparisons and 6840 coverage assertions; separate focused execution, not full suite; all PASS. Windows Python 3.13.17 15:04:38.9537903–15:04:40.5252734 UTC.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7415327853",
+          "source_commit": "8fcbc32b26ea35e18af74c5d099f9c089e7f2592",
+          "detail": "Exact production blob d11d93d8e2151db8822d56eed32c959a1b13c601; reproducer and numerical gates in comment."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Prospective original-world and snapshot integrity",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Evaluation arithmetic independently verified; controller outcome semantics and independent acceptance remain pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7415327853"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-evaluation-semantics",
+      "title": "Bind full evaluation allocation and recompute seed-block and cohort gates in trusted controller",
+      "state": "todo",
+      "priority": "high",
+      "notes": "Preserve all statuses, separate coverage and flags, verify external authority, role isolation and source completeness before new source use."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7415327853",
+      "source_commit": "8fcbc32b26ea35e18af74c5d099f9c089e7f2592"
+    },
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/8fcbc32b26ea35e18af74c5d099f9c089e7f2592",
+      "source_commit": "8fcbc32b26ea35e18af74c5d099f9c089e7f2592"
+    }
+  ],
+  "limitations": [
+    "No new simulations, seeds, market data or orders; no full-suite or new CI claim.",
+    "Frozen 660-attempt negative usefulness result remains unchanged.",
+    "No trusted controller, source attestation, real-market FDR, physical owner identity or scientific acceptance established."
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "242c624d-c0d3-4ea5-a49a-d4950219b1e9",
+    "occurred_at": "2026-11-30T17:49:10.454359+00:00",
+    "type": "research",
+    "title": "Freeze separate public event-stream coverage audit during unchanged source study",
+    "summary": "Actual source progress retained; event-driven silence and telemetry-failure handling require an explicit source audit. Four dependent replays reserved after original completion.",
+    "basis": "observed_by_agent",
+    "source_commit": "eb4107b422f1286779ce0c1b60038f866bb45d53"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/public_event_stream_coverage_audit_precommit_20261130.json",
+      "action": "added",
+      "summary": "Separate post-observation source-coverage audit and actual source-run progress, preserving frozen study."
+    },
+    {
+      "path": "projects/robot-detector/research/seed_registry.json",
+      "action": "modified",
+      "summary": "Separate post-observation source-coverage audit and actual source-run progress, preserving frozen study."
+    },
+    {
+      "path": "projects/robot-detector/research/autonomy_state.json",
+      "action": "modified",
+      "summary": "Separate post-observation source-coverage audit and actual source-run progress, preserving frozen study."
+    },
+    {
+      "path": "projects/robot-detector/docs/MASTER_RESEARCH_PLAN.md",
+      "action": "modified",
+      "summary": "Separate post-observation source-coverage audit and actual source-run progress, preserving frozen study."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-coverage-prereg-provenance",
+      "title": "Canonical allocation and replay provenance tests",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests_research -p 'test_research_seed_registry.py' -v",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:4529ec5056575aec649cd333d6c0ceee7e2ef61f1338123005be27b5bcb78649",
+      "counts": {
+        "passed": 7,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-source-study/coverage-prereg-verification.json"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-complete-frozen-source",
+      "title": "Retain and validate every original source outcome; implement separate coverage audit",
+      "state": "todo",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "Source study is still running; this checkpoint is not a final outcome.",
+    "Static event-driven semantics do not prove absence of telemetry loss.",
+    "The four planned engineering repeats add zero independent trials."
+  ]
+}

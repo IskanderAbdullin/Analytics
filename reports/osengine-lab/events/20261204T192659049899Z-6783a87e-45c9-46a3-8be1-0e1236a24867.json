@@ -1,0 +1,81 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "6783a87e-45c9-46a3-8be1-0e1236a24867",
+    "occurred_at": "2026-12-04T19:26:58.976364+00:00",
+    "type": "research",
+    "title": "Retained study calibration coverage feasibility",
+    "summary": "Pinned retained summary: 58 calibration and 68 evaluation status deficits; exact 58/59 block risk boundary; no new sources or changes to frozen study",
+    "basis": "observed_by_agent",
+    "source_commit": "77b8d7ef1dfc7f5c82396b1fd8bf5b34530e43f0"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/calibration_coverage_feasibility_20261204.py",
+      "action": "added",
+      "summary": "Independent exact, source-free feasibility diagnostic over pinned retained summary."
+    },
+    {
+      "path": "projects/robot-detector/docs/ABIDES_CALIBRATION_COVERAGE_FEASIBILITY_20261204.md",
+      "action": "added",
+      "summary": "Document exact observed deficits and bound; preserve negative result."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-cal-coverage-retained-20261204",
+      "title": "Pinned retained summary calibration and coverage feasibility",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 projects/robot-detector/research/calibration_coverage_feasibility_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "77b8d7ef1dfc7f5c82396b1fd8bf5b34530e43f0",
+      "source_fingerprint": "raw Git blob aa1740461f238e15c18614b56d40b533e56796df; input SHA256 0a6ed4f435673c8ed1d562b5d4c90d645e63dc6d35c2e1e74717b3781d84fd3f",
+      "summary": "Windows Python 3.13.17; exact 10/10 checks exit 0 19:23:59 UTC; 58+68=126 lower bound, 58 blocks risk FAIL, 59 PASS; connector JS independent exact arithmetic agrees.",
+      "counts": {
+        "passed": 10,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7421783208"
+        },
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/77b8d7ef1dfc7f5c82396b1fd8bf5b34530e43f0/projects/robot-detector/fixtures/public_recurrence_source_study_20261130/summary.json"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "#97",
+      "title": "Period-agnostic conditional null research",
+      "state": "in_progress"
+    },
+    {
+      "id": "#118",
+      "title": "Trusted controller and integrity gate",
+      "state": "in_progress"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "RD-ABIDES-PUBLIC-INPUT-INTEGRITY-17",
+      "title": "Trusted coherent collector, independent anchor, role/parent/source and score/evaluation semantics",
+      "state": "in_progress",
+      "priority": "high",
+      "notes": "No new seeds before acceptance; retain explicit unscored outcomes."
+    }
+  ],
+  "limitations": [
+    "Retrospective arithmetic diagnostic only; necessary status improvement counts not sufficient for gate or permission to impute.",
+    "No new source runs or score generation; no full-suite CI or scientific acceptance; physical owners and real market FDR unknown."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "schema_version": "robot-detector-prospective-source-execution-addendum-v1",
+  "registered_utc": "2026-11-30T17:29:50.067450+00:00",
+  "parent_protocol_sha256": "85b8a6f035efe1f1d5484c320ef74b7708574a7e6cd2a26d95b5bc63bc2bcee1",
+  "parent_published_commit": "c1f5b98917e01b5358297b970b42bf9f54372005",
+  "new_source_attempts_before_addendum": 0,
+  "reason": "Static pinned TradingAgent startup schedules first wakeup at market_open+get_wake_frequency. A7min slicing frequency can place first scheduled wake at09:37, the excluded execution end, weakening the intended single-burst control. No source outcome has been inspected.",
+  "only_configuration_override": {
+    "cohort": "single_large_slice_hard_negative",
+    "slice_frequency": "45s",
+    "execution_start_offset": "00:01:00",
+    "execution_end_offset": "00:06:30",
+    "intended_execution_start": "09:31:00",
+    "intended_execution_end": "09:31:30",
+    "intended_total_slices": 1
+  },
+  "unchanged": [
+    "119allocated seeds and role order",
+    "59calibration and60evaluation seed blocks",
+    "660maximum attempts and no hidden retry",
+    "allother cohort configurations",
+    "public score and fixed state/mark models",
+    "full09:31..09:37 analysis window",
+    "calibration threshold and uncertainty procedure"
+  ],
+  "zero_observable_fills_policy": "Retain the case and report zero posthoc controlled fills; never replace a seed or pretend a burst was observed.",
+  "source_code_reference": "https://github.com/GabrieleDiCorato/abides-ng/blob/ac7a2a7bf6e406cd2bbed887e22c5a5a790bb242/abides-markets/abides_markets/agents/trading_agent.py"
+}

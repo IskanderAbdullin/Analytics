@@ -1,0 +1,134 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "(detached)"
+  },
+  "event": {
+    "id": "84db24bf-2b59-438f-8304-0588fe3b480c",
+    "occurred_at": "2026-12-04T21:27:03.665816+00:00",
+    "type": "research",
+    "title": "RD-118 strict dependent-repeat evidence reference",
+    "summary": "Source-free pinned comparison reference; 17 focused checks and 599 regression checks pass on exact source; no source execution or attestation.",
+    "basis": "observed_by_agent",
+    "source_commit": "232a932263f321e2bf38de6d577abc4848cfd978"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/repeat_evidence_reference_20261204.py",
+      "action": "added",
+      "summary": "Standalone prospective strict dependent-repeat reference; pin-bound original and repeat evidence, exact registered pair matrix, fail-closed mismatch and explicit non-attestation.",
+      "evidence": [
+        {
+          "kind": "commit",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/232a932263f321e2bf38de6d577abc4848cfd978"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-118-repeat-linux",
+      "title": "Standalone repeat reference Linux Python 3.13.5",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python repeat_evidence_reference.py",
+      "exit_code": 0,
+      "tested_commit": "232a932263f321e2bf38de6d577abc4848cfd978",
+      "source_fingerprint": "sha256:aa846c1ba33eedf0524bcc92cfb01ab3729500f7980326aae381634aaf4c9c14",
+      "counts": {
+        "passed": 17,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/e446b41a24d40fdb409380da9652053fe0ff0011/projects/robot-detector/docs/ABIDES_STRICT_REPEAT_EVIDENCE_REFERENCE_20261204.md",
+          "detail": "17 tests in 0.037s; 21:21:49 UTC; Git blob matches published commit.",
+          "source_commit": "232a932263f321e2bf38de6d577abc4848cfd978"
+        }
+      ]
+    },
+    {
+      "id": "rd-118-repeat-windows",
+      "title": "Standalone repeat reference Windows Python 3.13.17",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 research/repeat_evidence_reference_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "232a932263f321e2bf38de6d577abc4848cfd978",
+      "counts": {
+        "passed": 17,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/e446b41a24d40fdb409380da9652053fe0ff0011/projects/robot-detector/docs/ABIDES_STRICT_REPEAT_EVIDENCE_REFERENCE_20261204.md",
+          "detail": "Exact clean detached checkout; 17 tests in 0.091s; byte hashes verified.",
+          "source_commit": "232a932263f321e2bf38de6d577abc4848cfd978"
+        }
+      ]
+    },
+    {
+      "id": "rd-118-repeat-full-windows",
+      "title": "Full deterministic source-free regression suite",
+      "kind": "regression",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "tested_commit": "232a932263f321e2bf38de6d577abc4848cfd978",
+      "counts": {
+        "passed": 599,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/e446b41a24d40fdb409380da9652053fe0ff0011/projects/robot-detector/docs/ABIDES_STRICT_REPEAT_EVIDENCE_REFERENCE_20261204.md",
+          "detail": "599 tests in 13.221s; exit 0; 21:23:45 to 21:24:01 UTC.",
+          "source_commit": "232a932263f321e2bf38de6d577abc4848cfd978"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world and study evidence integrity",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Dependent repeats and original capture/configuration/score digests are not bound in v1 snapshot/outcomes. Reference proves declared comparisons only.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-collector",
+      "title": "Review and bind repeat evidence in trusted coherent collector with same-row scientific gate",
+      "state": "todo",
+      "priority": "high",
+      "notes": "External monotone pins, original attempt/parent/source/model/score provenance, repeat attestation and independent acceptance remain prerequisites; no fresh source runs."
+    }
+  ],
+  "limitations": [
+    "Constructed source-free cases only; no genuine simulator run, fresh seed, market data or trade.",
+    "Not integrated with production envelope or trusted collector; no proof of actual rerun, real owner count, source completeness or market FDR.",
+    "Frozen 660-attempt scientific usefulness FAIL unchanged; project unreleased."
+  ],
+  "notes": [
+    "Remote code commit was verified as exact detached checkout. Linux Git DNS failure recovered by connector and isolated Windows checkout. No changes to existing workspaces or system configuration."
+  ],
+  "evidence": [
+    {
+      "kind": "documentation",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/blob/e446b41a24d40fdb409380da9652053fe0ff0011/projects/robot-detector/docs/ABIDES_STRICT_REPEAT_EVIDENCE_REFERENCE_20261204.md"
+    }
+  ]
+}

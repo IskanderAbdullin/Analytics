@@ -1,0 +1,18 @@
+{
+  "schema_version": "robot-detector-public-stream-implementation-verification-v1",
+  "base_commit": "7251fb1d517e8eb76fd7304374c04ed011d9d096",
+  "source_fingerprint": "sha256:6b565fbaf85c9942c3f7b4724f41f394fb7b88818296a0abca5c90389ecf442d",
+  "source_sha256": {
+    "tools/public_event_stream_coverage.py": "6bdbe6469a831bbb9cf6ded899455fa434486323b9a18443cb7c8611d6be97db",
+    "tools/public_event_stream_replay.py": "02863dcc3f963bc31c6e206ab7c890f1f803b33127cf74383fba1e2e48f59a23",
+    "tests/test_public_event_stream_coverage.py": "d0f57520cdc105b23c47f5ed87bfd5c6f32b59a4cd0cdd5510f16ce298a3393a",
+    "tests/test_public_event_stream_replay.py": "4a48633320fd31f150f87d64e43180acac3fa2e352a319f5c1a7213b59f183ea"
+  },
+  "command": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+  "exit_code": 0,
+  "python_tests_passed": 492,
+  "new_coverage_and_replay_tests": 17,
+  "additional_engine_attempts_for_this_stage": 0,
+  "fake_engine_is_not_actual_source": true,
+  "frozen_original_method_changed": false
+}

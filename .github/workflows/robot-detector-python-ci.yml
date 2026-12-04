@@ -1,0 +1,46 @@
+name: Robot Detector Python Source-Free CI
+
+on:
+  push:
+    paths:
+      - 'projects/robot-detector/tools/**'
+      - 'projects/robot-detector/tests/**'
+      - 'projects/robot-detector/research/**'
+      - 'projects/robot-detector/docs/**'
+      - 'projects/robot-detector/fixtures/**'
+      - '.github/workflows/robot-detector-python-ci.yml'
+  pull_request:
+    branches:
+      - main
+      - agent/robot-detector-public-feed-metamorphic-20261121
+    paths:
+      - 'projects/robot-detector/tools/**'
+      - 'projects/robot-detector/tests/**'
+      - 'projects/robot-detector/research/**'
+      - 'projects/robot-detector/docs/**'
+      - 'projects/robot-detector/fixtures/**'
+      - '.github/workflows/robot-detector-python-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-free:
+    name: Python ${{ matrix.python-version }} source-free suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+    defaults:
+      run:
+        working-directory: projects/robot-detector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run deterministic source-free tests
+        run: python -m unittest discover -s tests -p 'test_*.py'

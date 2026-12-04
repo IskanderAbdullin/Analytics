@@ -1,0 +1,95 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "7655a070-8836-4c8a-9f2f-daf4da8bce0d",
+    "occurred_at": "2026-12-04T20:06:07.424792+00:00",
+    "type": "research",
+    "title": "BCH retained null rank bounds and phase sensitivity",
+    "summary": "Exact retrospective aggregate audit; primary 1/4, any phase 3/4, all phases 0/4; no new sources or FDR claim.",
+    "basis": "observed_by_agent",
+    "source_commit": "829b47eebee60fa9a8e403e914c2df19891e6694"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/bch_retained_rank_bounds_20261204.py",
+      "action": "added",
+      "summary": "Standalone exact retrospective rank bounds and exhaustive small-domain check."
+    },
+    {
+      "path": "projects/robot-detector/docs/BCH_RETAINED_NULL_RANK_BOUNDS_20261204.md",
+      "action": "added",
+      "summary": "All 12 public aggregate day/phase outcomes, proof and caveats."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-bch-rank-windows-20261204",
+      "title": "Exact checkout retrospective rank reference",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 projects/robot-detector/research/bch_retained_rank_bounds_20261204.py projects/robot-detector/fixtures/binance_bch_four_day_public_panel_20261121.json",
+      "exit_code": 0,
+      "tested_commit": "829b47eebee60fa9a8e403e914c2df19891e6694",
+      "summary": "Windows Python 3.13.17 exact source and fixture Git blobs verified; 80 exhaustive groups and all 12 rows match independent connector computation.",
+      "counts": {
+        "passed": 92,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "documentation",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/829b47eebee60fa9a8e403e914c2df19891e6694/projects/robot-detector/docs/BCH_RETAINED_NULL_RANK_BOUNDS_20261204.md",
+          "detail": "Exact retained table, proof, command; later Windows verification observed exit 0."
+        },
+        {
+          "kind": "manual_observation",
+          "ref": "Windows exact checkout 829b47e; Python 3.13.17 output observed",
+          "detail": "Code blob 4be9ffecdc7c5aa54e0b2fd49dde9793e2628d4a and fixture 97a1f7f4e1ddaf87f752fd62b0f4f45740229ec2; 80 groups, 12 rows."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "72",
+      "title": "Scientific release gate remains open",
+      "state": "in_progress",
+      "severity": "high"
+    },
+    {
+      "id": "97",
+      "title": "Period-agnostic public null research remains open",
+      "state": "in_progress",
+      "severity": "high"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-bch-phase",
+      "title": "Preregister phase family and justify exchangeability before any fresh significance study",
+      "state": "todo",
+      "notes": "No new source use or seed runs before current integrity gate. Preserve canonical #118 next action."
+    }
+  ],
+  "limitations": [
+    "Retrospective dependent aggregate, not raw source reauthentication or fresh independent trial.",
+    "No valid real-market p-value, FDR, physical-owner identity or trading signal.",
+    "Full project suite not executed by this stage; independent scientific acceptance pending."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/829b47eebee60fa9a8e403e914c2df19891e6694"
+    },
+    {
+      "kind": "workflow",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/44921851326",
+      "detail": "Historical source acquisition only, not current test."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": "robot-detector-coverage-audit-prereg-verification-v1",
+  "base_commit": "eb4107b422f1286779ce0c1b60038f866bb45d53",
+  "source_fingerprint": "sha256:4529ec5056575aec649cd333d6c0ceee7e2ef61f1338123005be27b5bcb78649",
+  "observed_commands": [
+    {
+      "command": "python3 -m tools.research_seed_registry",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 -m unittest discover -s tests_research -p 'test_research_seed_registry.py' -v",
+      "exit_code": 0,
+      "passed": 7
+    },
+    {
+      "command": "python3 -m unittest tests.test_public_seed_registry -v",
+      "exit_code": 0,
+      "passed": 7
+    }
+  ],
+  "evidence_tool_chunk_id": "584eef",
+  "no_additional_engine_attempts_for_this_check": true
+}

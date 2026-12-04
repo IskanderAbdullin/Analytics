@@ -1,0 +1,82 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "ddb45925-0f16-438b-8fb0-4abbbcd2da30",
+    "occurred_at": "2026-12-04T22:14:17.014046+00:00",
+    "type": "research",
+    "title": "Paired negative missingness diagnostic",
+    "summary": "Exact finite-population bounds on separate emitted-alarm and alarm-or-unknown endpoints, 35 source-free checks; frozen gate unchanged.",
+    "basis": "observed_by_agent",
+    "source_commit": "fd87442cdf484a05a0398f6835aaefeadd035523"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/docs/ABIDES_PAIRED_UNKNOWN_ENDPOINT_20261204.md",
+      "action": "added",
+      "summary": "Source-free arithmetic for separate paired negative emitted-alarm and alarm-or-unknown endpoints; frozen gate unchanged."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-paired-unknown-exact",
+      "title": "Exact published diagnostic reproduced on isolated Windows",
+      "kind": "unit",
+      "status": "passed",
+      "command": "node paired_unknown.js (extracted from exact report Markdown code fence)",
+      "exit_code": 0,
+      "tested_commit": "fd87442cdf484a05a0398f6835aaefeadd035523",
+      "source_fingerprint": "sha256:13c6437e4522350cec71fc3b3582275b417d0e36022f82bb684e8d002e5a3120",
+      "counts": {
+        "passed": 35,
+        "failed": 0
+      },
+      "summary": "Node v24.21.0; report blob c6405eb943daca140e19703214fc2bdaf3d7103a verified; all 35 checks pass. Exact finite-population endpoint counts: 104588700 (0), 164583122 (1), 266689982 (3), 652426376 (12). This is not a full suite.",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/fd87442cdf484a05a0398f6835aaefeadd035523/projects/robot-detector/docs/ABIDES_PAIRED_UNKNOWN_ENDPOINT_20261204.md",
+          "source_commit": "fd87442cdf484a05a0398f6835aaefeadd035523"
+        },
+        {
+          "kind": "manual_observation",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7425616714",
+          "detail": "Independent Windows Node execution from checked exact source; exit 0."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world allocation and trusted collector",
+      "state": "in_progress",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7425616714"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-coherent-collector",
+      "title": "Integrate trusted coherent collector and report disjoint known-alarm / complete-no-alarm / incomplete-no-alarm categories",
+      "state": "todo",
+      "notes": "Keep registered operational OR and coverage criteria unchanged; source/parent/model/score/repeat attempt attestation, external monotone pins, orphan retention, role isolation and independent acceptance remain pending. No new sources or seeds."
+    }
+  ],
+  "limitations": [
+    "Constructed prospective matrices only, zero new source runs; neither real-market FDR nor counterfactual missing scores estimated.",
+    "Operational alarm OR and alarm-or-unknown are distinct endpoints. Separate one-sided 95% bounds are not simultaneous.",
+    "Original 660 attempts / 516 scored / 144 abstentions / zero flags / usefulness FAIL unchanged. Full repository regression and production integration not run."
+  ],
+  "notes": [
+    "Cloud Git DNS failed; isolated authorized Windows checkout used. CPU 16%, free RAM 45.9% at preflight. Pinned Lab 37/37 Git blobs and sizes verified after CRLF to LF normalization in separate directory; global jsonschema missing, isolated venv installed canonical requirements."
+  ]
+}

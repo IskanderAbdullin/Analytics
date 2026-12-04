@@ -1,0 +1,295 @@
+{
+  "actual_physical_robot_owner_truth_available": false,
+  "all_required_negative_suites_passed": true,
+  "complete_exchange_L2_feed_proven": false,
+  "independent_reverification_of_vendor_original_zip_bytes_performed": false,
+  "limitations": [
+    "Offline tests and pinned summaries reproduce code invariants, not original vendor source authenticity.",
+    "Original source acquisition requires separate source access and manual, bounded research runs.",
+    "No physical owner/agent IDs, calibrated real-market FDR or complete live full-depth L2.",
+    "Passing the test suite is not sufficient to close master scientific issue #72."
+  ],
+  "master_issue": "https://github.com/IskanderAbdullin/Analytics/issues/72",
+  "next_action_from_checkpoint": "RD-PUBLIC-CONDITIONAL-NULL-16",
+  "no_background_execution_promised": true,
+  "original_aggregate_evidence": [
+    {
+      "checked_in_aggregate_bytes": 1812,
+      "checked_in_sha256": "6ca9a4c87fd3ede9b6a631217a727b470b8d95debe3c30a925bb705a42693a1f",
+      "local_aggregate_fixture": "fixtures/lobster_amzn_20120621_10level_format_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 1452,
+      "checked_in_sha256": "ae434286c7032549fd2c00d2ed3bd5840160bafc12895763ae5e9423d5ea7123",
+      "local_aggregate_fixture": "fixtures/lobster_amzn_event_time_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 1476,
+      "checked_in_sha256": "5abd158eef9b59c2165f14f0c95966d63bbae70352b3296598db5ebaa7383c22",
+      "local_aggregate_fixture": "fixtures/lobster_amzn_clock_vs_event_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 867,
+      "checked_in_sha256": "fd6696a1ccc4c9edc82bcffe3b35c56b02206d4813d9d8acf41c9fffcb8c3ebd",
+      "local_aggregate_fixture": "fixtures/l2_synthetic_owner_worlds_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 835,
+      "checked_in_sha256": "c076db4f5689a5ea4235264bf47f6724ef9407c3d19d59131ace1e14fdf30cac",
+      "local_aggregate_fixture": "fixtures/l2_synthetic_coverage_gate_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 4317,
+      "checked_in_sha256": "c0e7fa65768ac2f3133f54efc5a3559b8c6b21584d9330cf0b5d3e4f13d4543a",
+      "local_aggregate_fixture": "fixtures/binance_spot_transfer_20261120_observed.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 5728,
+      "checked_in_sha256": "b8585c6f2d317cb4ff1eee10a3f1a5982d1c5909571eea40cd190afffdd6a5e0",
+      "local_aggregate_fixture": "fixtures/binance_spot_occupancy_20261117_observed.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 5560,
+      "checked_in_sha256": "f4382c7f7cbe69e86dadc0f74e2258e14fe47b5452804e87cda551b2438866c4",
+      "local_aggregate_fixture": "fixtures/binance_bch_four_day_public_panel_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 1411,
+      "checked_in_sha256": "ef5923e4287fa1cecc34145c9e3a3c28fac20587003b6dfac66e87719f1cf528",
+      "local_aggregate_fixture": "fixtures/toy_public_rhythm_hard_negative_holdout_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 8136,
+      "checked_in_sha256": "2e7f8252ec42681062310cb115797f1ede97fc2f093b816303574af55a2c345b",
+      "local_aggregate_fixture": "fixtures/abides_background_ratio_original_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 10268,
+      "checked_in_sha256": "2796453a80b68bcd15a2d4d9e0b8116b9bf9389c1b8623c03eeb05c12239f551",
+      "local_aggregate_fixture": "fixtures/abides_split_half_momentum_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 2896,
+      "checked_in_sha256": "fdcab3dc668783bddfd2e43c0e1f98434764ea17b6fd2b9efbade59d71a8f5f6",
+      "local_aggregate_fixture": "fixtures/public_phase_tied_fills_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 7640,
+      "checked_in_sha256": "23b039dfdc575a4888e4df0187ad7db994e7afc7365da6e76ea4294f89f88f86",
+      "local_aggregate_fixture": "fixtures/public_cluster_conditional_toy_null_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 11080,
+      "checked_in_sha256": "4e4c3dbbf3dbe32d97a65bc7791ec536f3a4c31748023a11c546a22580497c17",
+      "local_aggregate_fixture": "fixtures/abides_clustered_grid_original_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 13606,
+      "checked_in_sha256": "8f9a528a4d18bfab0804b810ba576108fa9364147bd54ff9861de8af34a63fbb",
+      "local_aggregate_fixture": "fixtures/public_interarrival_period_scan_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    },
+    {
+      "checked_in_aggregate_bytes": 8603,
+      "checked_in_sha256": "a80bd909832454f4542a1b0977fde8f5d681134defd5292616ec549d6ad12f84",
+      "local_aggregate_fixture": "fixtures/abides_multiscale_public_l2_observed_20261121.json",
+      "raw_exchange_archive_in_fixture": false
+    }
+  ],
+  "original_historical_source_research_runs": [
+    "https://github.com/IskanderAbdullin/Analytics/actions/runs/44925498585",
+    "https://github.com/IskanderAbdullin/Analytics/actions/runs/44926012965",
+    "https://github.com/IskanderAbdullin/Analytics/actions/runs/44926352634",
+    "https://github.com/IskanderAbdullin/Analytics/actions/runs/44926821602",
+    "https://github.com/IskanderAbdullin/Analytics/actions/runs/44921851326"
+  ],
+  "original_source_network_download_or_subscription_performed": false,
+  "project": "projects/robot-detector",
+  "raw_source_event_book_rows_exported": false,
+  "real_market_classifier_FDR_calibrated": false,
+  "repository": "IskanderAbdullin/Analytics",
+  "schema_version": "robot-detector-offline-scientific-evidence-repro-v1",
+  "scientific_goal_completed": false,
+  "source_free_offline_suites": [
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_autonomy_checkpoint.py",
+      "tests_passed": 6
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_master_research_plan.py",
+      "tests_passed": 5
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_lobster_public_sample_format_audit.py",
+      "tests_passed": 9
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_lobster_event_time_features.py",
+      "tests_passed": 10
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_l2_duration_weighting.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_l2_ownership_nonidentifiability.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_l2_feed_coverage_gate.py",
+      "tests_passed": 11
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_toy_public_execution_rhythm.py",
+      "tests_passed": 6
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_fixed_clock_transfer.py",
+      "tests_passed": 6
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_multiscale_public_l2.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_background_ratio_holdout.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_split_half_momentum_holdout.py",
+      "tests_passed": 10
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_timing_phase_tied_fills.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_cluster_conditional_toy_null.py",
+      "tests_passed": 6
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_clustered_grid_holdout.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_matched_smalln_audit.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_grid_replication_160.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_interarrival_period_scan_negative.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_clock_aliasing_negative.py",
+      "tests_passed": 6
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_binance_public_trade_archive.py",
+      "tests_passed": 14
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_trade_direction_null.py",
+      "tests_passed": 10
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_real_public_trade_pair_review.py",
+      "tests_passed": 4
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_real_spot_transfer_review.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_real_spot_occupancy_review.py",
+      "tests_passed": 7
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_real_bch_four_day_panel_review.py",
+      "tests_passed": 8
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_public_tape_fingerprint.py",
+      "tests_passed": 5
+    },
+    {
+      "passed": true,
+      "source_network_download_requested": false,
+      "suite": "test_abides_l2_phase_fragility.py",
+      "tests_passed": 6
+    }
+  ],
+  "source_public_demo_research_scope_only": true,
+  "suite_count": 27,
+  "synthetic_oracle_result_not_an_empirical_real_market_accuracy_estimate": true,
+  "tests_passed_total": 204
+}

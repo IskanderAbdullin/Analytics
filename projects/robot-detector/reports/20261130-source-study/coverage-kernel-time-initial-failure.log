@@ -1,0 +1,29 @@
+test_age_boundary_event_is_fresh_but_following_duration_is_stale (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_age_boundary_event_is_fresh_but_following_duration_is_stale) ... ok
+test_any_sink_failure_is_a_rejection_even_with_complete_looking_rows (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_any_sink_failure_is_a_rejection_even_with_complete_looking_rows) ... ok
+test_capture_drop_reorder_and_mark_change_cannot_pass_original_audit (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_capture_drop_reorder_and_mark_change_cannot_pass_original_audit) ... ok
+test_corrupt_or_extra_private_audit_fields_are_rejected (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_corrupt_or_extra_private_audit_fields_are_rejected) ... ok
+test_early_halt_and_pending_pre_horizon_messages_are_rejected (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_early_halt_and_pending_pre_horizon_messages_are_rejected) ... ok
+test_exhausted_queue_is_valid_even_when_no_event_occurs_at_session_end (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_exhausted_queue_is_valid_even_when_no_event_occurs_at_session_end) ... ok
+test_existing_fresh_case_keeps_full_time_and_old_gate (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_existing_fresh_case_keeps_full_time_and_old_gate) ... ok
+test_last_tied_snapshot_and_split_prints_are_counted_consistently (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_last_tied_snapshot_and_split_prints_are_counted_consistently) ... ok
+test_missing_anchor_and_stale_one_sided_exposure_are_separate (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_missing_anchor_and_stale_one_sided_exposure_are_separate) ... ok
+test_public_runtime_projection_reconciles_without_reading_private_fields (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_public_runtime_projection_reconciles_without_reading_private_fields) ... ok
+test_quiet_book_is_measured_without_relaxing_stale_gate (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_quiet_book_is_measured_without_relaxing_stale_gate) ... ok
+test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue) ... FAIL
+test_source_mode_lifecycle_missing_and_duplicate_sinks_rejected (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_source_mode_lifecycle_missing_and_duplicate_sinks_rejected) ... ok
+test_undrained_post_shutdown_or_prestart_buffers_are_rejected (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_undrained_post_shutdown_or_prestart_buffers_are_rejected) ... ok
+test_unrecorded_final_book_and_truncated_materialization_rejected (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_unrecorded_final_book_and_truncated_materialization_rejected) ... ok
+
+======================================================================
+FAIL: test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue (test_public_event_stream_coverage.PublicEventStreamCoverageTests.test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/34acbaa4f9dc/Analytics/projects/robot-detector/tests/test_public_event_stream_coverage.py", line 148, in test_records_after_reported_kernel_time_are_rejected_even_with_empty_queue
+    with self.assertRaisesRegex(CaptureError,"AFTER_KERNEL_TIME"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: CaptureError not raised
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.006s
+
+FAILED (failures=1)

@@ -1,0 +1,98 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "125dad4b-0904-45b2-88c7-b246c9f05cee",
+    "occurred_at": "2026-12-04T16:26:05.501838+00:00",
+    "type": "research",
+    "title": "Independent evaluation acceptance vectors for RD issue 118",
+    "summary": "Exact finite population joint negative and primary sensitivity boundaries; 10 reference tests pass on Linux and Windows, no source run or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "7285b2e31ac02dc52a6b34433a8e47b2c27a740d"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/evaluation_acceptance_vectors_20261204.py",
+      "action": "added",
+      "summary": "Independent constructed evaluation acceptance vectors for #118; no production verifier change."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-evaluation-vectors-linux",
+      "title": "Source-free independent numerical and truth-table vectors",
+      "kind": "research",
+      "status": "passed",
+      "command": "python evaluation_vectors.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:8f0424e3463d77f169bd958480e4927f997660d57855fed8985c533676a6f317",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/7285b2e31ac02dc52a6b34433a8e47b2c27a740d/projects/robot-detector/research/evaluation_acceptance_vectors_20261204.py",
+          "source_commit": "7285b2e31ac02dc52a6b34433a8e47b2c27a740d",
+          "detail": "Python 3.13.5; 10 tests in 0.123s; exit 0; exact published blob 5115c9af3f761a7b41cfbbe936091949dd08ea64."
+        }
+      ],
+      "counts": {
+        "passed": 10,
+        "failed": 0
+      }
+    },
+    {
+      "id": "rd-evaluation-vectors-windows",
+      "title": "Clean exact published checkout, source-free reference vectors",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 projects/robot-detector/research/evaluation_acceptance_vectors_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "7285b2e31ac02dc52a6b34433a8e47b2c27a740d",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/7285b2e31ac02dc52a6b34433a8e47b2c27a740d/projects/robot-detector/research/evaluation_acceptance_vectors_20261204.py",
+          "source_commit": "7285b2e31ac02dc52a6b34433a8e47b2c27a740d",
+          "detail": "Windows 11, Python 3.13.17; clean checkout; same blob; 10 tests in 0.207s, exit 0, exact integer bounds reproduced."
+        }
+      ],
+      "counts": {
+        "passed": 10,
+        "failed": 0
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Prospective world allocation and evaluation semantic verification",
+      "state": "in_progress",
+      "description": "Reference acceptance vectors only; trusted collector, independent anchors, role isolation, complete production evaluation semantics remain pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-eval-semantics",
+      "title": "Use the independent vectors in production evaluation artifact semantic verification",
+      "state": "todo",
+      "notes": "Require strict allocation, finite threshold/ties, paired negative OR, all intended positives and separate coverage/replay; no new source runs until integrity accepted."
+    }
+  ],
+  "limitations": [
+    "Constructed labels only, no genuine ABIDES simulation or new seed draws.",
+    "Original 660-attempt scientific FAIL unchanged; no physical owner or real-market FDR claims.",
+    "Reference dictionary does not check raw duplicate rows or byte/role/source attestation; no production code or full-suite re-run."
+  ],
+  "notes": [
+    "Pinned module all 37 blobs verified; initial global interpreter lacked jsonschema, isolated venv installed pinned requirements. Pre-record official validation: 24 events, exit 0."
+  ]
+}

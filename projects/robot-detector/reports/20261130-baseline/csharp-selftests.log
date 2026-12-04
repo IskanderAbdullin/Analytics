@@ -1,0 +1,135 @@
+PASS reference T-Invest-shaped CSV fixture
+PASS two distinct buy/sell streams
+PASS unknown side never becomes owner
+PASS same periodic prints cannot be double counted
+PASS too few observations not labelled
+PASS source separation
+PASS dense groups split without losing event identity
+PASS bounded windows prevent cross-hour evidence reuse
+PASS strict parser quarantines invalid row
+PASS gzip archive auto-detected even with .csv extension
+PASS single-entry ZIP archive correctly parsed
+PASS source hash and ordered reading are repeatable
+PASS quote oscillation observable without any trades
+PASS missing coverage is not proof
+PASS config rejects impossible thresholds
+PASS synthetic benchmark reproducible with hidden truth
+PASS walk-forward prediction never reads its future
+PASS FFT uses UTC bins and yields candidate periods
+PASS size-shuffle preserves timestamps and per-block lot totals
+PASS size-shuffle results are deterministic and evidence-only
+PASS unchangeable size labels mark null as uninformative
+PASS fusion links one cadence crossing an hour boundary
+PASS fusion refuses large time gaps and phase changes
+PASS fusion does not cross trade source/mode boundaries
+PASS fusion validates source hashes and exclusive evidence
+PASS rotation null preserves local size runs and timestamps
+PASS null report includes conservative grouped comparison
+PASS invalid null variant fails closed
+PASS rolling forecast predicts later synthetic prints
+PASS rolling forecast placebo is shifted and does not look ahead
+PASS rolling replay isolates venue/source groups
+PASS rolling report rejects unverified confidence claims
+PASS post-hoc audit is empty of failure flags for exact clean cadence
+PASS post-hoc audit detects same-time size change
+PASS post-hoc audit detects same-size phase shift
+PASS post-hoc audit detects stale candidate history
+PASS post-hoc audit does not borrow other venue prints
+PASS post-hoc audit rejects invalid source hashes
+PASS recency gate suppresses stale forecast before future outcome inspection
+PASS recency gate retains fresh synthetic cadence
+PASS recency selection independent of whether future trade fills
+PASS invalid recency gate values are rejected
+PASS variable-size fixed-clock candidate is detected
+PASS variable-size scanner ignores fixed clip size
+PASS variable-size screen isolates EXCHANGE and DEALER
+PASS variable-size dense windows are split with unique evidence
+PASS tiny trailing dense chunk is explicitly reported
+PASS temporal null preserves trade counts, sizes and session
+PASS temporal rotation preserves within-block relative phase
+PASS temporal negative-control summary is deterministic and uncalibrated
+PASS invalid variable-size configuration or temporal null mode fails closed
+PASS flow footprints summarize known signed and unsigned lots
+PASS flow footprints count bursts and empty bins without fabricating bots
+PASS flow footprints partition venues and 5min intervals
+PASS unknown reported side does not invent order direction
+PASS flow footprint rejects invalid bin configuration
+PASS activity observation flags expected synthetic burst after quiet baseline
+PASS activity observation refuses balanced-side high volume
+PASS activity observation does not borrow baseline from other venue
+PASS activity observation resets after a missing bucket
+PASS activity observation is independent of later prints
+PASS activity observation thresholds reject invalid inputs
+PASS clock phase audit detects round-second concentration
+PASS clock audit recognizes evenly distributed intra-second controls
+PASS clock audit partitions venues and trading modes
+PASS clock audit refuses false certainty for small groups
+PASS clock audit random controls reproducible by seed
+PASS clock audit respects millisecond boundary precision
+PASS clock audit rejects invalid options and preserves uncertainty
+PASS phase maximum detects peaks outside the first 100ms
+PASS phase maximum uses maximum statistic in every null trial
+PASS phase maximum cannot create evidence on insufficient data
+PASS timestamp quality detects same-time collisions without dropping prints
+PASS timestamp quality distinguishes millisecond and microsecond alignment
+PASS timestamp quality isolates EXCHANGE/DEALER and sessions
+PASS timestamp quality preserves unknown coverage and owner status
+PASS timestamp quality handles empty and one-event sources
+PASS observable cluster view preserves every original execution and lot
+PASS observable clusters never mix exchange source, direction or price
+PASS cluster IDs and evidence mapping are deterministic under source reorder
+PASS derived cluster regularity can differ from row-level regularity
+PASS cluster comparison remains candidate-only, no owner identity
+PASS cluster grouping refuses duplicate original source event IDs
+PASS dashboard conserves all public prints and observed lots
+PASS dashboard isolates trade sources and sessions
+PASS dashboard does not deduplicate equal timestamps
+PASS dashboard highlights past-only activity windows
+PASS dashboard HTML escapes untrusted source labels
+PASS dashboard HTML is deterministic and contains no scripts
+PASS dashboard includes empty and different-width windows
+PASS dashboard refuses malformed aggregate reports
+PASS replay conserves source prints and lots
+PASS replay reorders within watermark without false late flag
+PASS replay counts late prints without dropping them
+PASS replay never loses prints when pending queue overflows
+PASS replay separates trade sources, sessions and clock windows
+PASS replay handles empty input
+PASS replay aggregates independent of row arrival order
+PASS replay rejects invalid configuration and nonpositive quantities
+PASS ideal event-time baseline removes file-order artifacts without changing counts
+PASS multi-file comparison conserves all independent source summaries
+PASS multi-file comparison rejects duplicate archive fingerprints
+PASS multi-file comparison rejects incompatible window widths
+PASS multi-file comparison HTML escapes unsafe source labels
+PASS multi-file comparison flags mixed data provenance
+PASS multi-file comparison handles empty sources
+PASS multi-file comparison HTML and JSON summaries deterministic
+PASS multi-file comparison refuses corrupted aggregate summaries
+PASS blind benchmark creates opaque public IDs separate from private truth
+PASS blind benchmark distinguishes fixed and variable synthetic execution
+PASS blind benchmark measures null false positives without recall denominator
+PASS blind benchmark models partial fills without owner leakage
+PASS blind benchmark demonstrates same public tape, different actual producer counts
+PASS blind benchmark cannot report real-market identity or confidence
+PASS blind benchmark results are deterministic by seed
+PASS blind benchmark rejects invalid scenarios and seed counts
+PASS clocked null has no controlled execution truth
+PASS clocked null summaries conserve attributed false positives
+PASS clocked null seeds deterministic and bounds validated
+PASS clocked null variable sizes preserve truth separation
+PASS ABIDES public/private execution truth scoring
+PASS ABIDES background-only recall denominator remains undefined
+PASS ABIDES public and private tampering rejected
+PASS volume response accurately measures public past-bin lag
+PASS volume response never treats missing populated bins as quiet zeros
+PASS volume response historical observations unaffected by later prints
+PASS volume response rejects spurious constant and cross-source correlations
+PASS volume response bounds and duplicate event identities fail closed
+PASS directional shift compares current share to six strictly prior bins
+PASS directional shift holds stable market null and labels common-market confounds
+PASS directional shift resets on gaps and unknown reported side
+PASS directional shift is future independent, source isolated and input-order invariant
+PASS directional shift rejects invalid input and oversized sources
+PASS directional shift cooldown bounds repeated candidate windows
+SelfTests: passed=134, failed=0

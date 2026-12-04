@@ -1,7 +1,7 @@
 {
   "schema_version": "market-robot-detector-seed-ledger-v1",
   "scope": "locally_known_studies_only_not_global_novelty_proof",
-  "description": "Previously evaluated development, validation and constructed toy seeds. All are spent for fresh blinded evaluation; reproducibility replays allowed only with explicit non-independent labels.",
+  "description": "Project-local known-spent seed sets, including two precommitted development seeds 2401/2402 for controlled public L2 TWAP-vs-background. No global novelty attestation; registered seeds cannot be called unused blind holdouts.; synthetic fixed-grid toy development and holdout seeds 2601-2604 and 2701-2704 are now spent, not genuine ABIDES or real-market holdouts.; preregistered genuine 10-second public-only ABIDES transfer seeds 2801/2802 (not globally certified blind).; pre-registered 2901/2902/2903 multiscale ABIDES development seeds for twelve original four-cohort matching-engine runs; source run NOT yet confirmed. Original multiscale source run #44935340284 succeeded: all 12 scenarios evaluated; seeds 2901-2903 now spent.; 3001-3004 reserved for preregistered independent 4-seed x 4-cohort background conditioned ratio evaluation. Source evidence not yet generated at reservation.; independent local 3101..3104 frozen split-half momentum robustness simulations, pre-existing 3001..3004 NOT treated as unseen.; locally reserved 3201..3204 for preregistered source-controlled ABIDES exact-time grouped public rhythm and original per-fill comparator; global blind novelty not certified.; 3301-3340 reserved after precommit for 40-seed x 4-cohort public grid replication (160 genuine ABIDES source cases); locally fresh only, real market FDR unknown.",
   "studies": [
     {
       "id": "initial_execution_development",
@@ -116,6 +116,316 @@
       ],
       "source_file": "tools/abides_l2_binwidth_sensitivity.py",
       "source_constant": "SEEDS"
+    },
+    {
+      "id": "l2_clock_phase_sensitivity",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        2101,
+        2102
+      ],
+      "source_file": "tools/abides_l2_binphase_sensitivity.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "controlled_twap_public_l2_phase_contrast",
+      "kind": "genuine_abides",
+      "phase": "development",
+      "seeds": [
+        2401,
+        2402
+      ],
+      "source_file": "tools/abides_l2_twap_phase_contrast.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "toy_fixed_grid_execution_development",
+      "kind": "constructed_toy",
+      "phase": "development",
+      "seeds": [
+        2601,
+        2602,
+        2603,
+        2604
+      ],
+      "source_file": "tools/toy_public_execution_rhythm.py",
+      "source_constant": "SEEDS_DEVELOPMENT"
+    },
+    {
+      "id": "toy_fixed_grid_execution_holdout",
+      "kind": "constructed_toy",
+      "phase": "evaluated",
+      "seeds": [
+        2701,
+        2702,
+        2703,
+        2704
+      ],
+      "source_file": "tools/toy_public_execution_rhythm.py",
+      "source_constant": "SEEDS_HOLDOUT"
+    },
+    {
+      "id": "genuine_fixed_grid_public_transfer",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        2801,
+        2802
+      ],
+      "source_file": "tools/abides_fixed_clock_transfer.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "genuine_abides_public_multiscale_l2_12run",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        2901,
+        2902,
+        2903
+      ],
+      "source_file": "tools/abides_multiscale_public_l2.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "genuine_abides_background_ratio_16run",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        3001,
+        3002,
+        3003,
+        3004
+      ],
+      "source_file": "tools/abides_background_ratio_holdout.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "genuine_abides_split_half_momentum_16run",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        3101,
+        3102,
+        3103,
+        3104
+      ],
+      "source_file": "tools/abides_split_half_momentum_holdout.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "genuine_abides_public_cluster_ratio_16run",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        3201,
+        3202,
+        3203,
+        3204
+      ],
+      "source_file": "tools/abides_clustered_grid_holdout.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "genuine_abides_public_grid_replicate_40seeds",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "seeds": [
+        3301,
+        3302,
+        3303,
+        3304,
+        3305,
+        3306,
+        3307,
+        3308,
+        3309,
+        3310,
+        3311,
+        3312,
+        3313,
+        3314,
+        3315,
+        3316,
+        3317,
+        3318,
+        3319,
+        3320,
+        3321,
+        3322,
+        3323,
+        3324,
+        3325,
+        3326,
+        3327,
+        3328,
+        3329,
+        3330,
+        3331,
+        3332,
+        3333,
+        3334,
+        3335,
+        3336,
+        3337,
+        3338,
+        3339,
+        3340
+      ],
+      "source_file": "tools/abides_grid_replication_160.py",
+      "source_constant": "SEEDS"
+    },
+    {
+      "id": "public_competing_recurrence_calibration_20261130",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "role": "calibration",
+      "seeds": [
+        1072253816,
+        1522112574,
+        2121314038,
+        1457109295,
+        973062450,
+        359277445,
+        1131317915,
+        708821017,
+        452391939,
+        1384888526,
+        836028098,
+        2015541384,
+        1911245672,
+        1951581818,
+        1496946409,
+        2121111753,
+        1188168372,
+        1362830718,
+        525503365,
+        262640675,
+        797802040,
+        1571561238,
+        159596161,
+        410124756,
+        1836396067,
+        972049588,
+        1713725123,
+        1104433074,
+        1191288243,
+        891213991,
+        28027201,
+        1531734429,
+        425630159,
+        1544140780,
+        328261761,
+        612450261,
+        1247262071,
+        362145971,
+        1072248669,
+        822463568,
+        748561272,
+        1732873003,
+        1857020132,
+        1517151506,
+        1077581663,
+        159546914,
+        641436859,
+        429052200,
+        1664360507,
+        476305406,
+        1638585192,
+        1325245039,
+        10885308,
+        38885466,
+        1376446056,
+        808009177,
+        1714699763,
+        448989519,
+        1566096302
+      ],
+      "source_file": "tools/public_recurrence_source_allocation.py",
+      "source_constant": "CALIBRATION_SEEDS",
+      "protocol": "research/public_recurrence_source_study_precommit_20261130.json",
+      "allocation_is_not_execution_evidence": true,
+      "execution_status": "all_registered_cases_completed",
+      "execution_evidence": "fixtures/public_recurrence_source_study_20261130/index.json",
+      "execution_observed_utc": "2026-11-30T18:02:32.808427+00:00",
+      "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643"
+    },
+    {
+      "id": "public_competing_recurrence_evaluation_20261130",
+      "kind": "genuine_abides",
+      "phase": "evaluated",
+      "role": "evaluation",
+      "seeds": [
+        1699615957,
+        272791899,
+        9056667,
+        1257851187,
+        547622218,
+        772821428,
+        1768730485,
+        1609896606,
+        1494128410,
+        1027923440,
+        883928570,
+        694301549,
+        1513855185,
+        1471548196,
+        48705764,
+        1287242371,
+        1684854717,
+        1130234031,
+        1215515247,
+        1683763548,
+        1184191216,
+        1635034893,
+        1642873552,
+        1786086654,
+        765281543,
+        768318173,
+        255608239,
+        1261638894,
+        1710140864,
+        957102521,
+        2119327866,
+        475413997,
+        648065666,
+        147424208,
+        2039012175,
+        742000647,
+        1890037994,
+        1613277127,
+        30063246,
+        555758638,
+        98975110,
+        370433559,
+        32465635,
+        39365185,
+        193362039,
+        296194987,
+        1723095569,
+        560840707,
+        61582364,
+        898842236,
+        1615388359,
+        1027662220,
+        1159045558,
+        1191720360,
+        1761879718,
+        765979754,
+        847034714,
+        1734085530,
+        1896111155,
+        1073496717
+      ],
+      "source_file": "tools/public_recurrence_source_allocation.py",
+      "source_constant": "EVALUATION_SEEDS",
+      "protocol": "research/public_recurrence_source_study_precommit_20261130.json",
+      "allocation_is_not_execution_evidence": true,
+      "execution_status": "all_registered_cases_completed",
+      "execution_evidence": "fixtures/public_recurrence_source_study_20261130/index.json",
+      "execution_observed_utc": "2026-11-30T18:02:32.808427+00:00",
+      "source_report_sha256": "66386bbbb2acc9f686c33126249e4bb26b1a1fe2530f32bc83055b1856739643"
     }
   ],
   "replays": [
@@ -126,6 +436,42 @@
         1501
       ],
       "classification": "non_independent_development_replay"
+    },
+    {
+      "study_id": "lossless_public_capture_replay_20261130",
+      "canonical_study_id": "genuine_abides_public_grid_replicate_40seeds",
+      "seeds": [
+        3301
+      ],
+      "classification": "non_independent_development_replay",
+      "attempted_engine_executions": 4,
+      "distinct_seed_cohort_pairs": 3,
+      "source_protocol": "research/abides_capture_replay_precommit_20261130.json",
+      "result": "fixtures/abides_public_capture_replay_20261130.json",
+      "result_sha256": "aa31ae971352cd9749e10d6f190b11bbcbf67790bb281aa6263c02f1cbb08510"
+    },
+    {
+      "study_id": "public_recurrence_calibration_repeat_20261130",
+      "canonical_study_id": "public_competing_recurrence_calibration_20261130",
+      "classification": "non_independent_development_replay",
+      "seeds": [
+        1072253816
+      ],
+      "planned_cohort_repetitions": 4,
+      "execution_status": "completed",
+      "attempted_engine_executions": 4,
+      "result": "fixtures/public_recurrence_source_study_20261130/summary.json"
+    },
+    {
+      "study_id": "public_event_stream_coverage_replay_20261130",
+      "canonical_study_id": "public_competing_recurrence_calibration_20261130",
+      "classification": "non_independent_development_replay",
+      "seeds": [
+        1072253816
+      ],
+      "planned_cohort_repetitions": 4,
+      "execution_status": "reserved_not_executed",
+      "source_protocol": "research/public_event_stream_coverage_audit_precommit_20261130.json"
     }
   ],
   "prohibited_claims": [

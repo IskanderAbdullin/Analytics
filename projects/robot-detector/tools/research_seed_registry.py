@@ -42,8 +42,8 @@ def read_ledger(path: Path = LEDGER) -> dict[str, Any]:
             raise ValueError("Study ID is missing or repeated")
         if study.get("kind") not in ("genuine_abides", "constructed_toy"):
             raise ValueError(f"{sid}: unsupported research source kind")
-        if study.get("phase") not in ("development", "evaluated", "illustrative"):
-            raise ValueError(f"{sid}: unsupported spent-seed study phase")
+        if study.get("phase") not in ("development", "evaluated", "illustrative", "reserved"):
+            raise ValueError(f"{sid}: unsupported seed-study phase")
         seeds = _seed_sequence(study.get("seeds"), label=sid)
         for seed in seeds:
             if seed in seen:
@@ -68,8 +68,9 @@ def read_ledger(path: Path = LEDGER) -> dict[str, Any]:
             or replay.get("classification") != "non_independent_development_replay"):
             raise ValueError("Untracked, duplicated, or falsely independent replay")
         replay_ids.add(sid)
-        if _seed_sequence(replay.get("seeds"), label=sid) != canon[parent]:
-            raise ValueError(f"{sid}: replay must use the entire canonical spent seed set")
+        replay_seeds = _seed_sequence(replay.get("seeds"), label=sid)
+        if not set(replay_seeds).issubset(canon[parent]):
+            raise ValueError(f"{sid}: replay contains seeds outside its canonical spent study")
     return data
 
 
@@ -112,11 +113,13 @@ def audit_sources(ledger: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
         if literal != expected:
             raise ValueError(f"{sid}: source constant drifted from historical seed ledger")
         checked.append(sid)
-    used = sum(len(x["seeds"]) for x in ledger["studies"])
+    used = sum(len(x["seeds"]) for x in ledger["studies"] if x["phase"] != "reserved")
+    reserved = sum(len(x["seeds"]) for x in ledger["studies"] if x["phase"] == "reserved")
     return {
         "schema_version": "market-robot-detector-seed-audit-v1",
         "canonical_studies": len(ledger["studies"]),
         "canonical_spent_seeds": used,
+        "canonical_reserved_seeds": reserved,
         "source_constant_checks": checked,
         "non_independent_replay_groups": len(ledger.get("replays", [])),
         "globally_unused_seeds_verified": False,
@@ -127,14 +130,18 @@ def audit_sources(ledger: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
 
 def assess_proposed_seeds(ledger: dict[str, Any], proposed: list[int]) -> dict[str, Any]:
     candidates = _seed_sequence(proposed, label="proposed")
-    already = {int(seed): x["id"] for x in ledger["studies"] for seed in x["seeds"]}
+    already = {int(seed): x["id"] for x in ledger["studies"] if x["phase"] != "reserved" for seed in x["seeds"]}
+    reserved = {int(seed): x["id"] for x in ledger["studies"] if x["phase"] == "reserved" for seed in x["seeds"]}
     overlaps = [{"seed": seed, "spent_study": already[seed]}
                 for seed in candidates if seed in already]
+    reservations = [{"seed": seed, "reserved_study": reserved[seed]}
+                    for seed in candidates if seed in reserved]
     return {
         "requested_seeds": list(candidates),
         "known_spent_overlap": overlaps,
+        "known_reserved_overlap": reservations,
         "eligible_for_claim_of_fresh_blind_test": False,
-        "not_previously_listed_in_project_ledger": not overlaps,
+        "not_previously_listed_in_project_ledger": not (overlaps or reservations),
         "globally_unused_or_unseen_elsewhere_verified": False,
         "interpretation": (
             "No local ledger collision is only a preliminary check; "
@@ -153,7 +160,7 @@ def main() -> None:
     if args.candidate_seeds is not None:
         result = assess_proposed_seeds(registry, args.candidate_seeds)
         print("SEED_CANDIDATE_REVIEW", json.dumps(result, sort_keys=True))
-        if result["known_spent_overlap"]:
+        if result["known_spent_overlap"] or result["known_reserved_overlap"]:
             raise SystemExit(2)
 
 

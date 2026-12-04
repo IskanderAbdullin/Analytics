@@ -1,0 +1,81 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "403c8241-3786-4d63-9b0b-223ecc1d2583",
+    "occurred_at": "2026-11-30T16:28:39.705111+00:00",
+    "type": "research",
+    "title": "Robot Detector recovery and full public capture preregistration",
+    "summary": "Recovered the existing research stack; reproduced 366 Python and 134 C# baseline checks; froze a bounded dependent simulator replay before capture implementation.",
+    "basis": "observed_by_agent",
+    "source_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/docs/RESEARCH_SYNTHESIS_20261130.md",
+      "action": "added",
+      "summary": "Consolidated prior work and selected exact public capture as next useful route."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-python-baseline-20261130",
+      "title": "Recovered Python source-free baseline",
+      "kind": "unit",
+      "status": "passed",
+      "command": "python3 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "tested_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6",
+      "counts": {
+        "passed": 366,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "projects/robot-detector/reports/20261130-baseline/verification.json"
+        }
+      ]
+    },
+    {
+      "id": "rd-csharp-baseline-20261130",
+      "title": "Recovered C# baseline",
+      "kind": "unit",
+      "status": "passed",
+      "command": "dotnet run --project tests/RobotDetector.SelfTests/RobotDetector.SelfTests.csproj --configuration Release",
+      "exit_code": 0,
+      "tested_commit": "bf2610a0632422f47a2eeff9c87c42b1b241dad6",
+      "counts": {
+        "passed": 134,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "test_log",
+          "ref": "projects/robot-detector/reports/20261130-baseline/csharp-selftests.log"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "rd-capture-spent-replay",
+      "title": "Implement and verify the frozen bounded capture engineering replay",
+      "state": "in_progress",
+      "priority": "high"
+    }
+  ],
+  "limitations": [
+    "Baseline source-free checks do not establish market FDR or scientific release.",
+    "No new source simulations executed at this planning checkpoint."
+  ],
+  "notes": [
+    "Observed start 2026-11-30T16:21:49Z; checkpoint 16:27:30Z; elapsed wall 341 s, exact active/idle split not measured.",
+    "Canonical Lab module verified by four exact Git blob hashes from Robots@41479a1114a3a55670017dad33ff5bc6e72f2434."
+  ]
+}

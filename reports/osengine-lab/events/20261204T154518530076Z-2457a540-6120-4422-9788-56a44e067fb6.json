@@ -1,0 +1,97 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "2457a540-6120-4422-9788-56a44e067fb6",
+    "occurred_at": "2026-12-04T15:45:18.451393+00:00",
+    "type": "research",
+    "title": "Independent bounded dispatch accounting",
+    "summary": "Source-free exhaustive model verifies conditional one-shot consumption; duplicate delivery and ambiguous outcomes block retry. Linux and Windows reproduced.",
+    "basis": "observed_by_agent",
+    "source_commit": "db32336371fae3f38514d822f5a56ed921f0d1e4"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/tools/public_abides_phase_restart.py",
+      "action": "reviewed",
+      "summary": "Separate source-free per-world dispatch state model; no detector or protocol edits."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-dispatch-linux",
+      "title": "Bounded exhaustive dispatch model Linux Python 3.13.5",
+      "kind": "research",
+      "status": "passed",
+      "command": "python check.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:94a256f1e02d81c20564d7cf9e454004f9ba6137fd52c0ee855a1c2eb1e71123",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7416253322"
+        }
+      ],
+      "summary": "9920/745/559 reachable states across three guards; maximum starts 8/2/1, duplicate states 8320/310/0. Two-world gate 144 assignments, 9 eligible."
+    },
+    {
+      "id": "rd-dispatch-windows",
+      "title": "Exact script repeat Windows Python 3.13.17",
+      "kind": "research",
+      "status": "passed",
+      "command": "py -3.13 check.py",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:94a256f1e02d81c20564d7cf9e454004f9ba6137fd52c0ee855a1c2eb1e71123",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7416253322"
+        }
+      ],
+      "summary": "Identical counts and traces; executed 2026-12-04T15:44:02.6612585Z through 15:44:03.4044195Z. Script verified exact SHA after CRLF normalization."
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original world allocation and controller integrity",
+      "state": "in_progress",
+      "severity": "high",
+      "description": "Durable dispatcher claim alone cannot ensure at-most-once invocation on duplicate delivery in the bounded model. Actual executor and independent semantic gates remain pending.",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7416253322"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-world-consume",
+      "title": "Integrate independently verified per-world durable one-shot consumption and terminal/in-doubt accounting into the controller",
+      "state": "todo",
+      "priority": "high",
+      "notes": "Require actual execution boundary or verified single-invocation transport, role isolation, exact complete outcome sets and external source/anchor trust. No ambiguous retries."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7416253322"
+    },
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/db32336371fae3f38514d822f5a56ed921f0d1e4"
+    }
+  ],
+  "limitations": [
+    "Abstract finite-state proof under modeled durable marks and bounded retransmission, not production transport/storage or actual simulator testing.",
+    "No new source runs, seeds, market data, orders, scientific acceptance or full CI. Historical 660-attempt negative study unchanged.",
+    "Actual source attestation, role isolation, controller integration and market FDR remain unresolved."
+  ]
+}

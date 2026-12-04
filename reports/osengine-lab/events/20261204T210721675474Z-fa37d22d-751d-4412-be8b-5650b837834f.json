@@ -1,0 +1,133 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "fa37d22d-751d-4412-be8b-5650b837834f",
+    "occurred_at": "2026-12-04T21:07:21.590111+00:00",
+    "type": "research",
+    "title": "RD #118 evaluation-summary sufficiency audit",
+    "summary": "Exact row verifier accepts three pairs of complete constructed matrices with identical global summaries and different study endpoints; 8/8 Linux and Windows, 599/599 Windows full source-free suite.",
+    "basis": "observed_by_agent",
+    "source_commit": "b1ae31d515955f634175c42db9f42d9e68b7f678"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/evaluation_summary_sufficiency_audit_20261204.py",
+      "action": "added",
+      "summary": "Independent source-free 8-test audit of global evaluation-summary insufficiency."
+    },
+    {
+      "path": "projects/robot-detector/docs/ABIDES_EVALUATION_SUMMARY_SUFFICIENCY_20261204.md",
+      "action": "added",
+      "summary": "Three exact counterexample pairs and independent numerical thresholds."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-118-summary-linux-20261204",
+      "title": "Exact pinned row verifier summary audit, Linux",
+      "kind": "research",
+      "status": "passed",
+      "command": "python evaluation_summary_sufficiency_audit.py",
+      "exit_code": 0,
+      "tested_commit": "b1ae31d515955f634175c42db9f42d9e68b7f678",
+      "summary": "Linux Python 3.13.5; pre-publication exact source blobs, 8/8 PASS in 0.090s at 21:01:29 UTC.",
+      "counts": {
+        "passed": 8,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "documentation",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/b1ae31d515955f634175c42db9f42d9e68b7f678/projects/robot-detector/docs/ABIDES_EVALUATION_SUMMARY_SUFFICIENCY_20261204.md"
+        },
+        {
+          "kind": "manual_observation",
+          "ref": "2026-12-04T21:01:29Z local output",
+          "detail": "Verifier blob b70bc11bfa09c07cf233bd1224467c4a9acacc24, audit blob 867f656a1b678d1b0a0ab53e4ae8e2735371afae; both match publication."
+        }
+      ]
+    },
+    {
+      "id": "rd-118-summary-windows-20261204",
+      "title": "Exact published checkout audit, Windows",
+      "kind": "research",
+      "status": "passed",
+      "command": "PYTHONPATH=tools; py -3.13 research/evaluation_summary_sufficiency_audit_20261204.py",
+      "exit_code": 0,
+      "tested_commit": "b1ae31d515955f634175c42db9f42d9e68b7f678",
+      "summary": "Windows 11 Python 3.13.17, exact two source blobs, 8/8 PASS in 0.214s at 21:05:54 UTC.",
+      "counts": {
+        "passed": 8,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "2026-12-04T21:05:54.2788354Z Windows output",
+          "detail": "All six matrices; exact counters, all eight tests, exit 0."
+        },
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/b1ae31d515955f634175c42db9f42d9e68b7f678/projects/robot-detector/research/evaluation_summary_sufficiency_audit_20261204.py"
+        }
+      ]
+    },
+    {
+      "id": "rd-118-suite-windows-20261204",
+      "title": "Full deterministic source-free Python suite",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p test_*.py",
+      "exit_code": 0,
+      "tested_commit": "b1ae31d515955f634175c42db9f42d9e68b7f678",
+      "summary": "Windows Python 3.13.17: 599/599 in 13.544s. Subsequent separate jsonschema import failed; no suite failure.",
+      "counts": {
+        "passed": 599,
+        "failed": 0
+      },
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "2026-12-04 Windows exact checkout suite output before 21:06:56Z",
+          "detail": "Ran 599 tests in 13.544s; OK. Same checkout SHA."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Study-level gates need verified row-level allocation, paired OR and repeat evidence",
+      "state": "in_progress",
+      "severity": "high"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-study-gate-integration",
+      "title": "Bind independent study-gate verification to same coherent snapshot and verified canonical evaluation rows",
+      "state": "todo",
+      "notes": "Use exact pinned cohort and seed allocation, paired negative OR, primary intention-to-inject denominator, per-cohort coverage and separate strict repeats; preserve external monotone anchors, source/model/score attestation."
+    }
+  ],
+  "limitations": [
+    "Constructed labels only; no simulator seeds or new sources. Global counter collisions are a documented verifier scope limitation, not a bug or historical misclassification.",
+    "No production collector integration, authorization, score generation attestation, strict-repeat verification, physical owner or market FDR claim. Frozen 660-attempt negative scientific result unchanged.",
+    "Linux and Windows test counts are not pooled as independent scientific observations. No new CI result asserted."
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/commit/b1ae31d515955f634175c42db9f42d9e68b7f678"
+    },
+    {
+      "kind": "documentation",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7424137465"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+test_actual_frozen_scripts_match_historical_registry (test_research_seed_registry.ResearchSeedLedgerTests.test_actual_frozen_scripts_match_historical_registry) ... ok
+test_all_prior_development_and_toy_seeds_are_blocked_for_blind_claim (test_research_seed_registry.ResearchSeedLedgerTests.test_all_prior_development_and_toy_seeds_are_blocked_for_blind_claim) ... ok
+test_invalid_candidate_inputs_fail_closed (test_research_seed_registry.ResearchSeedLedgerTests.test_invalid_candidate_inputs_fail_closed) ... ok
+test_modified_source_seed_literal_cannot_silently_pass (test_research_seed_registry.ResearchSeedLedgerTests.test_modified_source_seed_literal_cannot_silently_pass) ... ok
+test_registry_rejects_duplicate_canonical_seed_or_duplicate_id (test_research_seed_registry.ResearchSeedLedgerTests.test_registry_rejects_duplicate_canonical_seed_or_duplicate_id) ... ok
+test_replay_must_be_explicit_and_non_independent (test_research_seed_registry.ResearchSeedLedgerTests.test_replay_must_be_explicit_and_non_independent) ... ok
+test_unknown_seed_is_not_proven_globally_new (test_research_seed_registry.ResearchSeedLedgerTests.test_unknown_seed_is_not_proven_globally_new) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.037s
+
+OK

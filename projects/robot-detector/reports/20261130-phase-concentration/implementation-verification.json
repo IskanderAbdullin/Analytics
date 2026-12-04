@@ -1,0 +1,20 @@
+{
+  "schema_version": "robot-detector-phase-concentration-implementation-verification-v1",
+  "base_commit": "43001ac98ff43a5b0984b3efe470106526f6de3f",
+  "source_fingerprint": "sha256:130ea041f76a43afdb06689a1ace4189537b9c505d2235da8b831a1a607ca7c0",
+  "source_sha256": {
+    "tools/public_phase_concentration.py": "b62e12e570b3a3ee8951e067a3280b3565780b88103e45ad38db6deb29b45de5",
+    "tools/public_phase_development.py": "444d7d93a56a18ed2fa08f077f83d052259c9cce09f6cb32f2d7156a0dfc6277",
+    "tests/test_public_phase_concentration.py": "02cf11e0d31ce278bd7a709b7b1198c000b6b3aac483926e3487f9b636a6e122",
+    "tests/test_public_phase_development.py": "4cb7f5bfea7c30dce9d1fcd2ff99b171b2bcad4c8f192bd49cfaf68996cfb9f8"
+  },
+  "python_tests_passed": 437,
+  "python_tests_failed": 0,
+  "new_phase_tests": 16,
+  "exhaustive_small_clock_cases": 70,
+  "folded_mass_arithmetic": "exact integer common scale of frozen binary-float rates",
+  "score_tie_absolute_tolerance": 1e-12,
+  "actual_capture_phase_scoring_executed": false,
+  "new_engine_executions": 0,
+  "single_burst_control": "Large phase score with one occupied cycle retained as a limitation; no recurrence or alarm verdict."
+}

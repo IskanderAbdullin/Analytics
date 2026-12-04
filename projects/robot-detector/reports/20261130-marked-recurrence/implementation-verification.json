@@ -1,0 +1,19 @@
+{
+  "schema_version": "robot-detector-marked-recurrence-implementation-verification-v1",
+  "base_commit": "443d8c1a6646eff6aa3dc8839e7d47ac3a7da9fa",
+  "source_fingerprint": "sha256:288ef64ffa370f11126cb974977cd18a50f204f4ad868db0bf874e68f713856f",
+  "source_sha256": {
+    "tools/public_marked_recurrence.py": "4378a5303ac34dbdd1522889d4f7d9235240263d779f1f8a9266b89afc444de8",
+    "tools/public_marked_recurrence_development.py": "3d423e491f875ff3f8a4f0938f6141eff7410360a055eb885c1f27bfea2281b2",
+    "tests/test_public_marked_recurrence.py": "37c6ed9875b604c037bc75b2d1ebef493435f5ec1acee5e9546eb00b3dbfdc64",
+    "tests/test_public_marked_recurrence_development.py": "83499bf403e00a90499a0ed630fca9ce1beebbe12f95060b1f66f30504af2d18"
+  },
+  "python_tests_passed": 451,
+  "python_tests_failed": 0,
+  "new_marked_tests": 14,
+  "exhaustive_small_clock_cases": 90,
+  "initial_test_failure_retained": true,
+  "initial_failure_resolution": "Incorrect global-zero assertion corrected to the specified per-selected-pulse share constraint; implementation unchanged. A burst plus isolated events can create an eligible weaker subset.",
+  "actual_capture_marked_scoring_executed": false,
+  "new_engine_executions": 0
+}
