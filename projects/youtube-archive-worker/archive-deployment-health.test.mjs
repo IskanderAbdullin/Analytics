@@ -5,7 +5,7 @@ const config={dispatchEnabled:false,quotaConfigured:true,projectIdConfigured:tru
 const good={ok:true,service:"youtube-archive",version:ARCHIVE_WORKER_VERSION,cloudArchivePilot:true,googleOAuthConfigured:true,oauthDiagnostics:"private-stage-v1",manualRedirectSupported:true,captionCensusMaxIds:50,uploadsCaptionCensus:true,quotaDispatchEnabled:false,quotaCoordinatorConfigured:true,quotaProjectConfigured:true,archiveConsentConfigured:true,archivePolicyConfigured:true,archivePolicyPublished:true};
 test("propagation waits past old code and same-version wrong configuration",async()=>{
  let calls=0,sleeps=0;
- const values=[{...good,version:"0.2.6"},{...good,quotaDispatchEnabled:true},{...good,archivePolicyPublished:false},good];
+ const values=[{...good,version:"0.2.7"},{...good,quotaDispatchEnabled:true},{...good,archivePolicyPublished:false},good];
  const h=await waitForArchiveHealth("https://fixture.invalid",config,{fetcher:async(u,o)=>{
   assert.equal(u,"https://fixture.invalid/healthz");assert.equal(o.redirect,"error");assert.equal(o.cache,"no-store");return Response.json(values[calls++]);
  },sleep:async()=>{sleeps++}});
@@ -27,4 +27,10 @@ test("transient read and malformed response cannot be accepted as health",async(
   return Response.json(good);
  }});
  assert.deepEqual(h,good);assert.equal(calls,4);
+});
+
+test("the previous deployed journal-free release cannot satisfy current health",()=>{
+ assert.equal(ARCHIVE_WORKER_VERSION,"0.2.8");
+ assert.equal(matchesArchiveHealth({...good,version:"0.2.7"},config),false);
+ assert.equal(matchesArchiveHealth(good,config),true);
 });

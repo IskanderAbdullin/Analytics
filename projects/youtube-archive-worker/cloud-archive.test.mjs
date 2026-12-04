@@ -41,7 +41,7 @@ function fakeConsentNamespace(env,seed=true){
  if(seed)map.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:now-1,verifiedAt:now-1});
  return {idFromName:x=>x,get:()=>({fetch:r=>s.fetch(r)}),map};
 }
-function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=0,gh=0,heart=now;
+function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.preexistingRelease??null,asset=null,writes=0,yt=0,gh=0,heart=now;
  const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(opts.trustedObservation),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const sha=s=>createHash("sha256").update(s).digest("hex");
  const expected={videoId,trackSha256:sha(track),operation:"p3-download-"+sha(videoId+":"+track).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString()};
@@ -56,6 +56,7 @@ function fixture(opts={}){let claimed=false,release=null,asset=null,writes=0,yt=
   if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:!opts.noPush},default_branch:"main"});
   if(m==="GET"&&p==="/repos/owner/fixture-"&&opts.renamed)return Response.json({id:opts.otherId?99999:12345,full_name:"owner/fixture-",private:true,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
   if(p.endsWith("/collaborators"))return Response.json(opts.collaborators??[{login:"owner"}]);
+  if(p.endsWith("/git/ref/tags/"+TAG)&&m==="GET"){if(opts.claimLookupStatus)return new Response(null,{status:opts.claimLookupStatus});if(!claimed)return new Response(null,{status:404});return Response.json(opts.badClaimIdentity?{ref:"refs/tags/unexpected",object:{sha:"a".repeat(40)}}:{ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40),type:"commit"}})}
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
   if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
   if(p.endsWith("/releases")&&m==="GET")return Response.json(release?[release]:[]);
@@ -425,8 +426,45 @@ test("authenticated status reports redacted lease transition times without treat
  assert.equal(s.quota.activeLease.reservedUnits,291);
  assert.equal(s.quota.activeLease.startedUtc,new Date(now).toISOString());
  assert.equal(s.quota.activeLease.settledUtc,new Date(now).toISOString());
- assert.equal(s.quota.activeLease.evidenceScope,"ledger-transition-times-only");
+ assert.equal(s.quota.activeLease.evidenceScope,"coordinator-source-journal");
+ assert.deepEqual(s.quota.activeLease.sourceJournal.map(x=>[x.kind,x.httpStatus]),[["channels",200],["videos",200],["captions",null]]);
  assert.ok(!("operationId" in s.quota.activeLease));
  assert.equal(f.stats().yt,before.yt);assert.equal(f.stats().writes,before.writes);
  assert.equal(f.quota.status().activeLease.status,"unknown");
+});
+
+test("successful synthetic transfer persists only four bounded source steps",async()=>{
+ const f=fixture(),a=await args();await observeQuota(f);
+ const receipt=await run(f,a);assert.equal(receipt.verified,true);
+ const journal=f.quota.sourceJournal(a.operation);
+ assert.deepEqual(journal.map(s=>[s.kind,s.units,s.httpStatus]),[["channels",1,200],["videos",1,200],["captions",50,200],["caption_content",200,200]]);
+ assert.ok(journal.every(s=>Object.keys(s).sort().join(",")==="completedUtc,httpStatus,kind,ordinal,startedUtc,units"&&s.completedUtc!==null));
+ assert.equal(f.stats().yt,4);
+});
+
+test("existing empty draft and historical unknown remain unchanged before source access",async()=>{
+ const a=await args(),old="p3-download-"+"b".repeat(32),projectId="test-youtube-project";
+ const release={id:11,name:TAG,tag_name:TAG,draft:true,body:JSON.stringify({schema:MARK,phase:"intent",videoId,trackSha256:"a".repeat(64),expiresUtc:new Date(now+7*86400000).toISOString()})};
+ for(const withLease of [false,true]){
+  const f=fixture({preexistingClaim:true,preexistingRelease:release});await observeQuota(f);
+  if(withLease){f.quota.reserve({projectId,operationId:old,clientId:"youtube-archive-owner",units:291});f.quota.transition({operationId:old,projectId},"started");f.quota.transition({operationId:old},"unknown")}
+  await assert.rejects(()=>run(f,a),/existing_pilot_reconcile/);
+  assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
+  assert.equal(f.stats().claimed,true);assert.equal(f.stats().release.id,11);
+  assert.equal(f.quota.status().chargedUnits,withLease?291:0);
+  assert.equal(f.quota.status().activeLease?.status,withLease?"unknown":undefined);
+ }
+});
+test("orphaned one-shot tag is detected before reservation or source access",async()=>{
+ const f=fixture({preexistingClaim:true}),a=await args();await observeQuota(f);
+ await assert.rejects(()=>run(f,a),/existing_pilot_claim_reconcile/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);assert.equal(f.stats().claimed,true);
+ assert.equal(f.stats().release,null);assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.quota.status().activeLease,null);
+});
+test("uncertain one-shot claim read fails closed before source access",async()=>{
+ for(const [opts,err] of [[{claimLookupStatus:403},/github_get_403/],[{claimLookupStatus:503},/github_get_503/],[{preexistingClaim:true,badClaimIdentity:true},/pilot_claim_identity_unverified/]]){
+  const f=fixture(opts),a=await args();await observeQuota(f);
+  await assert.rejects(()=>run(f,a),err);assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
+  assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.quota.status().activeLease,null);
+ }
 });
