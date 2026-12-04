@@ -1,5 +1,5 @@
 // Shared code version and bounded propagation check. No secrets or source data.
-export const ARCHIVE_WORKER_VERSION="0.2.13";
+export const ARCHIVE_WORKER_VERSION="0.2.14";
 export function matchesArchiveHealth(h,config){
  return h?.ok===true&&h.service==="youtube-archive"&&h.version===ARCHIVE_WORKER_VERSION&&
   h.cloudArchivePilot===true&&h.googleOAuthConfigured===true&&h.oauthDiagnostics==="private-stage-v1"&&

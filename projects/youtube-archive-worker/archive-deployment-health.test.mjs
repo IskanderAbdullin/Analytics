@@ -30,8 +30,8 @@ test("transient read and malformed response cannot be accepted as health",async(
 });
 
 test("the previous deployed release cannot satisfy current generation-aware health",()=>{
- assert.equal(ARCHIVE_WORKER_VERSION,"0.2.13");
- assert.equal(matchesArchiveHealth({...good,version:"0.2.12"},config),false);
+ assert.equal(ARCHIVE_WORKER_VERSION,"0.2.14");
+ assert.equal(matchesArchiveHealth({...good,version:"0.2.13"},config),false);
  assert.equal(matchesArchiveHealth(good,config),true);
 });
 

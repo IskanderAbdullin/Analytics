@@ -16,9 +16,9 @@ export function parsePilotAuthorization(raw,projectId,observation,now=Date.now()
  const nextKeys="coverageReviewSha256,destination,expiresUtc,projectId,quotaObservedUtc,requestSha256";
  const nextDurationKeys="coverageReviewSha256,destination,expectedDurationSeconds,expiresUtc,projectId,quotaObservedUtc,requestSha256";
  if(keys!==legacyKeys&&(keys!==nextKeys&&keys!==nextDurationKeys||!isNextDestination(x.destination)))return null;
- // Only the two reviewed short candidates are allowed; each activation selects one exact duration.
+ // Only reviewed short candidates are allowed; each activation selects one exact duration.
  // A caller cannot set this administrative field or widen the existing 18-second pilot.
- if(keys===nextDurationKeys&&![23,40].includes(x.expectedDurationSeconds))return null;
+ if(keys===nextDurationKeys&&![23,40,60].includes(x.expectedDurationSeconds))return null;
  if(typeof projectId!=="string"||x.projectId!==projectId||!observation||observation.projectId!==projectId||
     typeof x.coverageReviewSha256!=="string"||!HEX.test(x.coverageReviewSha256)||
     typeof x.requestSha256!=="string"||!HEX.test(x.requestSha256)||

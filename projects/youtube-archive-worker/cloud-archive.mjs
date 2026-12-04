@@ -148,14 +148,15 @@ async function destinationFor(gh,activation){
  else need(await gh.readRelease(d.legacyReleaseId)===null,"legacy_release_absence_unverified");
  await gh.requireUnclaimed(TAG2);return TAG2;
 }
+const nativeAsrKind=kind=>kind==="ASR"||kind==="asr";
 async function trackDiagnostics(items,selectedSha256){
  const rejected={language:0,kind:0,status:0,draft:0},tracks=[];let selectedTrackPresent=false;
  for(const x of items){
   const s=x.snippet,trackSha256=await hash(encoder.encode(x.id));
   if(trackSha256===selectedSha256)selectedTrackPresent=true;
-  if(s.language!=="ru")rejected.language++;if(s.trackKind!=="ASR")rejected.kind++;
+  if(s.language!=="ru")rejected.language++;if(!nativeAsrKind(s.trackKind))rejected.kind++;
   if(s.status!=="serving")rejected.status++;if(s.isDraft)rejected.draft++;
-  if(tracks.length<10)tracks.push({trackSha256,language:typeof s.language==="string"&&/^[A-Za-z0-9-]{1,64}$/.test(s.language)?s.language:null,trackKind:["ASR","standard","forced"].includes(s.trackKind)?s.trackKind:null,status:["serving","syncing","failed"].includes(s.status)?s.status:null,isDraft:s.isDraft});
+  if(tracks.length<10)tracks.push({trackSha256,language:typeof s.language==="string"&&/^[A-Za-z0-9-]{1,64}$/.test(s.language)?s.language:null,trackKind:["ASR","asr","standard","forced"].includes(s.trackKind)?s.trackKind:null,status:["serving","syncing","failed"].includes(s.status)?s.status:null,isDraft:s.isDraft});
  }
  return {totalTracks:items.length,selectedTrackPresent,rejected,tracks,truncated:items.length>tracks.length};
 }
@@ -181,12 +182,13 @@ async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownl
  const v=await get("videos",{part:"snippet,status,contentDetails",id:a.videoId,fields:"items(id,snippet(channelId),status(privacyStatus),contentDetails(duration))"},1);need(v.items?.length===1&&v.items[0].id===a.videoId&&v.items[0].snippet?.channelId===channel&&v.items[0].status?.privacyStatus==="public","public_pilot_video_changed");
  const duration=v.items[0].contentDetails?.duration;
  need(typeof duration==="string"&&/^PT(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+S)?$/.test(duration)&&duration.length<=32,"invalid_video_duration");
- if(duration!==`PT${expectedDurationSeconds}S`){
+ const durationMatches=expectedDurationSeconds===60?["PT1M","PT60S"].includes(duration):duration===`PT${expectedDurationSeconds}S`;
+ if(!durationMatches){
   // Fully received, journaled metadata; do not initiate a caption list or content request.
   return {terminalNoContent:true,evidence:{outcome:"public_pilot_duration_changed",steps},candidate:null,eligibleTrackCount:0,used};
  }
  const t=await get("captions",{part:"id,snippet",videoId:a.videoId},50);need(Array.isArray(t.items)&&t.items.length<=1000,"invalid_tracks");const seen=new Set(),found=[];
- for(const x of t.items){const s=x.snippet;need(/^[A-Za-z0-9_-]{1,200}$/.test(x.id)&&!seen.has(x.id)&&s?.videoId===a.videoId&&typeof s.isDraft==="boolean","track_identity");seen.add(x.id);if(s.language==="ru"&&s.trackKind==="ASR"&&s.status==="serving"&&!s.isDraft)found.push(x.id)}
+ for(const x of t.items){const s=x.snippet;need(/^[A-Za-z0-9_-]{1,200}$/.test(x.id)&&!seen.has(x.id)&&s?.videoId===a.videoId&&typeof s.isDraft==="boolean","track_identity");seen.add(x.id);if(s.language==="ru"&&nativeAsrKind(s.trackKind)&&s.status==="serving"&&!s.isDraft)found.push(x.id)}
  const candidate=found.length===1?{trackSha256:await hash(encoder.encode(found[0])),operation:"p3-download-"+(await hash(encoder.encode(a.videoId+":"+found[0]))).slice(0,32)}:null;
  if(metadataOnly){
   // A distinct quota-coordinated diagnostic can never reach content or a destination write.
@@ -198,7 +200,7 @@ async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownl
   return {terminalNoContent:true,evidence:{outcome:"selected_track_changed",steps},candidate,eligibleTrackCount:found.length,used};
  }
  await beforeDownload();
- const raw=await get("captions/"+found[0],{tfmt:"srt"},200,true);return {raw,cues:validateSrt(raw,expectedDurationSeconds*1000),used};
+ const raw=await get("captions/"+found[0],{tfmt:"srt"},200,true);return {raw,cues:validateSrt(raw,expectedDurationSeconds*1000),used,sourceTrackKind:t.items.find(x=>x.id===found[0]).snippet.trackKind};
 }
 function pacificDay(t){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t))}
 export function validateRequest(a,now){
@@ -289,7 +291,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  const activation=pilotAuthorization(env,now);
  need(activation,"pilot_authorization_required");
  need(await pilotRequestDigest(a)===activation.requestSha256,"pilot_request_not_authorized");
- if(x.metadataOnly)need(activation.destination?.generation===2&&[23,40].includes(activation.expectedDurationSeconds),"inspection_authorization_required");
+ if(x.metadataOnly)need(activation.destination?.generation===2&&[23,40,60].includes(activation.expectedDurationSeconds),"inspection_authorization_required");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
  const branch=await gh.check();const tag=await destinationFor(gh,activation);
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS,projectId});
@@ -334,7 +336,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   const listed=await gh.assets(rid);need(listed.length===1&&listed[0].id===asset.id&&listed[0].size===result.raw.length,"asset_list_unverified");
   await consent();
   await gh.update(rid,{...meta,phase:"verified",sha256:digest,size:result.raw.length,cues:result.cues,receivedUtc:new Date(clock()).toISOString()},tag);
-  return {verified:true,bytes:result.raw.length,sha256:digest,cues:result.cues,unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,expiresUtc:x.expiresUtc};
+  return {verified:true,bytes:result.raw.length,sha256:digest,cues:result.cues,sourceTrackKind:result.sourceTrackKind,unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,expiresUtc:x.expiresUtc};
  }catch(e){
   try{
    if(sourceStarted)await quotaCall(env,"/unknown",{operationId:a.operation});

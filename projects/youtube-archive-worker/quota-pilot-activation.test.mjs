@@ -27,12 +27,12 @@ test("activation requires same observed project and timestamp, exact fields, and
 test("reviewed short durations require exact generation two and reject all other durations",()=>{
  const destination={generation:2,legacyClaimSha:"a".repeat(40),legacyReleaseBodySha256:"b".repeat(64),legacyReleaseId:11};
  const a={...auth,destination,expectedDurationSeconds:23};
- for(const duration of [23,40]){
+ for(const duration of [23,40,60]){
   const accepted={...a,expectedDurationSeconds:duration};
   assert.equal(parsePilotAuthorization(raw(accepted),project,observation,now)?.expectedDurationSeconds,duration);
   assert.equal(config(raw(accepted)).dispatchEnabled,true);
  }
- for(const patch of [{expectedDurationSeconds:41},{expectedDurationSeconds:18},{expectedDurationSeconds:"23"},{expectedDurationSeconds:"40"},{expectedDurationSeconds:0},{expectedDurationSeconds:40.1},{destination:undefined},{destination:{...destination,generation:1}}]){
+ for(const patch of [{expectedDurationSeconds:41},{expectedDurationSeconds:59},{expectedDurationSeconds:61},{expectedDurationSeconds:18},{expectedDurationSeconds:"23"},{expectedDurationSeconds:"40"},{expectedDurationSeconds:"60"},{expectedDurationSeconds:0},{expectedDurationSeconds:40.1},{destination:undefined},{destination:{...destination,generation:1}}]){
   assert.equal(parsePilotAuthorization(raw({...a,...patch}),project,observation,now),null);
  }
  assert.equal(parsePilotAuthorization(raw(auth),project,observation,now)?.expectedDurationSeconds,undefined);

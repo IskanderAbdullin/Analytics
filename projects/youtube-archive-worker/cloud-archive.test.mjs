@@ -685,3 +685,34 @@ test("ambiguous metadata inspection remains unknown and cannot replay",async()=>
  assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);
  await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,3);
 });
+
+const captionWithKind=kind=>[{id:track,snippet:{videoId,language:"ru",trackKind:kind,status:"serving",isDraft:false}}];
+test("both observed and documented native ASR spellings transfer an exact one-minute pilot",async()=>{
+ for(const [kind,duration] of [["asr","PT1M"],["ASR","PT60S"]]){
+  const captionRaw=new TextEncoder().encode("1\n00:00:59,000 --> 00:00:59,900\nfixture\n");
+  const g=await generationFixture({duration,expectedDurationSeconds:60,captionItems:captionWithKind(kind),captionRaw});await observeQuota(g.f);
+  const r=await run(g.f,g.a);assert.equal(r.verified,true);assert.equal(r.sourceTrackKind,kind);assert.equal(r.unitsAttempted,252);
+  assert.equal(r.sha256,await hash(captionRaw));assert.equal(g.assets.size,1);assert.equal(g.f.quota.status().activeLease,null);
+  assert.deepEqual(g.releases.get(11),g.old);assert.equal(g.f.quota.status().chargedUnits,291);
+  await assert.rejects(()=>run(g.f,g.a),/existing_pilot_reconcile/);assert.equal(g.f.stats().yt,4);
+ }
+});
+test("ASR compatibility does not admit standard, forced or invented spellings",async()=>{
+ for(const kind of ["standard","forced","Asr","ASR ",""]){
+  const g=await generationFixture({duration:"PT40S",expectedDurationSeconds:40,captionItems:captionWithKind(kind)});await observeQuota(g.f);
+  const r=await run(g.f,g.a);assert.equal(r.verified,false);assert.equal(r.eligibleTrackCount,0);assert.equal(r.sourceOutcome,"selected_track_changed");
+  assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().activeLease,null);
+ }
+});
+test("diagnostic preserves the actual lowercase ASR spelling without normalization",async()=>{
+ const g=await inspectionFixture({captionItems:captionWithKind("asr")});await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.sourceOutcome,"metadata_inspected");assert.equal(r.eligibleTrackCount,1);assert.equal(r.diagnostics.rejected.kind,0);
+ assert.equal(r.diagnostics.tracks[0].trackKind,"asr");assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);
+});
+test("one-minute authorization still rejects different duration before listing tracks",async()=>{
+ for(const duration of ["PT59S","PT1M1S"]){
+  const g=await generationFixture({duration,expectedDurationSeconds:60});await observeQuota(g.f);const r=await run(g.f,g.a);
+  assert.equal(r.sourceOutcome,"public_pilot_duration_changed");assert.equal(r.unitsAttempted,2);
+  assert.equal(g.f.stats().yt,2);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().activeLease,null);
+ }
+});
