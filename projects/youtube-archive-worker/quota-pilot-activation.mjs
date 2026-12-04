@@ -7,9 +7,12 @@ const MAX_AGE=10*60*1000;
 const HEX=/^[a-f0-9]{64}$/;
 const iso=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString()===v;
 export function parsePilotAuthorization(raw,projectId,observation,now=Date.now()){
- if(typeof raw!=="string"||raw.length>512||!Number.isFinite(now))return null;
+ if(typeof raw!=="string"||raw.length>768||!Number.isFinite(now))return null;
  let x;try{x=JSON.parse(raw)}catch{return null}
- if(!x||typeof x!=="object"||Array.isArray(x)||Object.keys(x).sort().join(",")!=="coverageReviewSha256,expiresUtc,projectId,quotaObservedUtc,requestSha256")return null;
+ if(!x||typeof x!=="object"||Array.isArray(x))return null;
+ const keys=Object.keys(x).sort().join(","),legacy=keys==="coverageReviewSha256,expiresUtc,projectId,quotaObservedUtc,requestSha256",second=keys==="coverageReviewSha256,destinationGeneration,expiresUtc,previousDraftSha256,previousOperationId,projectId,quotaObservedUtc,requestSha256";
+ if(!legacy&&!second)return null;
+ if(second&&(x.destinationGeneration!==2||!/^p3-download-[a-f0-9]{32}$/.test(x.previousOperationId??"")||!(x.previousDraftSha256==="absent"||HEX.test(x.previousDraftSha256??""))))return null;
  if(typeof projectId!=="string"||x.projectId!==projectId||!observation||observation.projectId!==projectId||
     typeof x.coverageReviewSha256!=="string"||!HEX.test(x.coverageReviewSha256)||
     typeof x.requestSha256!=="string"||!HEX.test(x.requestSha256)||

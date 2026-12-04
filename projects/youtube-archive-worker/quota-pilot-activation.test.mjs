@@ -23,3 +23,13 @@ test("activation requires same observed project and timestamp, exact fields, and
  assert.equal(parsePilotAuthorization(raw(auth),project,observation,now-2000),null);
  assert.throws(()=>quotaDeploymentConfig([],"YES",project,"",raw(auth),now),/quota_pilot_authorization_invalid/);
 });
+
+test("second destination authorization is explicit and requires complete prior identity",()=>{
+ const second={...auth,destinationGeneration:2,previousOperationId:"p3-download-"+"e".repeat(32),previousDraftSha256:"f".repeat(64)};
+ assert.equal(parsePilotAuthorization(raw(second),project,observation,now).destinationGeneration,2);
+ assert.equal(config(raw(second)).dispatchEnabled,true);
+ for(const patch of [{destinationGeneration:3},{previousOperationId:"unknown"},{previousDraftSha256:"bad"},{extra:"no"}]){
+  assert.equal(parsePilotAuthorization(raw({...second,...patch}),project,observation,now),null);
+ }
+ assert.equal(parsePilotAuthorization(raw({...auth,destinationGeneration:2}),project,observation,now),null);
+});

@@ -562,3 +562,24 @@ test("journal admits each source step once and preserves incomplete evidence on 
  const j=f.coordinator.status().activeLease.sourceJournal;assert.equal(j.length,2);assert.equal(j[0].httpStatus,200);assert.equal(j[1].httpStatus,null);assert.equal(j[1].completedUtc,null);
  assert.equal(f.coordinator.status().chargedUnits,291);
 });
+
+test("read-only prior terminal verification crosses the Pacific day without changing charge or lease",()=>{
+ const f=fixture(),operationId="p3-download-"+"4".repeat(32),projectId="test-youtube-project";
+ f.observe();f.reserve(operationId);f.coordinator.transition({operationId,projectId},"started");
+ for(const [i,kind] of ["channels","videos","captions"].entries()){
+  const step={operationId,projectId,ordinal:i+1,kind};f.coordinator.sourceStep(step);f.coordinator.sourceStep({...step,httpStatus:200},true);
+ }
+ f.coordinator.terminalNoContent({operationId,projectId,evidence:terminalEvidence()});
+ const next=new QuotaCoordinator({storage:f.storage},{CLOCK:()=>Date.parse("2026-12-01T18:00:00Z"),YOUTUBE_QUOTA_PROJECT_ID:projectId});
+ const before=next.status();assert.equal(before.chargedUnits,0);assert.equal(before.activeLease,null);
+ assert.deepEqual(next.priorTerminal({operationId,projectId}),{operationId,status:"terminal_no_content",chargedUnits:291});
+ assert.deepEqual(next.status(),before);assert.equal(f.coordinator.status().chargedUnits,291);
+ assert.throws(()=>next.priorTerminal({operationId,projectId:"wrong-project"}),/quota_project_id_mismatch/);
+});
+test("prior terminal check never changes or resolves a historical unknown",()=>{
+ const f=fixture(),operationId="p3-download-"+"5".repeat(32),projectId="test-youtube-project";
+ f.observe();f.reserve(operationId);f.coordinator.transition({operationId,projectId},"started");f.coordinator.transition({operationId},"unknown");
+ const next=new QuotaCoordinator({storage:f.storage},{CLOCK:()=>Date.parse("2026-12-01T18:00:00Z"),YOUTUBE_QUOTA_PROJECT_ID:projectId});
+ const before=next.status();assert.throws(()=>next.priorTerminal({operationId,projectId}),/prior_terminal_evidence_required/);
+ assert.deepEqual(next.status(),before);assert.equal(before.activeLease.reservedUnits,291);
+});
