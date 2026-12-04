@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { QuotaCoordinator } from "./quota-coordinator.mjs";
+import { QuotaCoordinator, historicalLeaseBinding } from "./quota-coordinator.mjs";
 
 class FakeSql {
   constructor(db) { this.db = db; }
@@ -561,4 +561,67 @@ test("journal admits each source step once and preserves incomplete evidence on 
  assert.throws(()=>f.coordinator.sourceStep({...first,ordinal:2,kind:"videos",httpStatus:200},true),/source_journal_operation_not_started/);
  const j=f.coordinator.status().activeLease.sourceJournal;assert.equal(j.length,2);assert.equal(j[0].httpStatus,200);assert.equal(j[1].httpStatus,null);assert.equal(j[1].completedUtc,null);
  assert.equal(f.coordinator.status().chargedUnits,291);
+});
+
+function historicalFixture() {
+  const when=Date.parse("2026-11-30T18:00:00Z"), f=fixture(when), id="fixture-legacy-unknown";
+  f.observe();f.reserve(id);
+  f.coordinator.transition({operationId:id,projectId:"test-youtube-project"},"started");
+  f.coordinator.transition({operationId:id},"unknown");
+  const row=()=>f.storage.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",id).one();
+  const later=Date.parse("2026-12-01T18:00:00Z");
+  const restart=(patch={})=>new QuotaCoordinator({storage:f.storage},{CLOCK:()=>later,YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",YOUTUBE_QUOTA_CONSOLE_OBSERVATION:trustedBinding(later),QUOTA_DISPATCH_ENABLED:"false",...patch});
+  return {...f,id,row,restart,later};
+}
+test("owner-approved exact historical deferral preserves original unknown row, full charge, journal and replay",async()=>{
+  const f=historicalFixture(), original={...f.row()}, binding=await historicalLeaseBinding(original), c=f.restart();
+  assert.equal(await c.reconcileApprovedHistoricalLease(binding),true);
+  assert.deepEqual({...f.row()},original);
+  assert.equal(c.status().activeLease,null);
+  assert.deepEqual(c.status().historicalDeferrals.map(x=>[x.operationId,x.originalStatus,x.chargedUnits,x.reason]),[[f.id,"unknown",291,"owner_deferred_historical_unknown"]]);
+  assert.equal(await c.reconcileApprovedHistoricalLease(binding),false);
+  assert.equal(f.restart().status().historicalDeferrals.length,1);
+  const previousTotal=f.storage.sql.exec("SELECT SUM(units) AS units FROM quota_operations WHERE pacific_day=?",original.pacific_day).one();
+  assert.equal(previousTotal.units,291);
+  const replay={operationId:f.id,clientId:"youtube-archive-owner",units:291,projectId:"test-youtube-project"};
+  assert.equal(c.reserve(replay).status,"unknown");
+  assert.throws(()=>c.transition({operationId:f.id,projectId:replay.projectId},"started"),/operation_not_reservable/);
+  assert.throws(()=>c.reserve({...replay,operationId:"fixture-next-operation"}),/fresh_quota_observation_required/);
+  c.observe({ownerVerification:"owner_grant_verified",ownerPrincipal:"UCaaaaaaaaaaaaaaaaaaaaaa",projectId:replay.projectId,source:"google_cloud_console",observedUtc:new Date(f.later-30000).toISOString(),limitUnits:10000,usedUnits:100});
+  assert.equal(c.reserve({...replay,operationId:"fixture-next-operation"}).status,"reserved");
+  assert.equal(await c.reconcileApprovedHistoricalLease(binding),false);
+  assert.equal(c.status().activeLease.operationId,"fixture-next-operation");
+});
+test("historical deferral fails closed for different binding, enabled or absent dispatch gate, and wrong project",async()=>{
+  const f=historicalFixture(), binding=await historicalLeaseBinding(f.row());
+  assert.equal(await f.restart().reconcileApprovedHistoricalLease(),false);
+  assert.equal(await f.restart().reconcileApprovedHistoricalLease("0".repeat(64)),false);
+  assert.equal(await f.restart({QUOTA_DISPATCH_ENABLED:"true"}).reconcileApprovedHistoricalLease(binding),false);
+  assert.equal(await f.restart({QUOTA_DISPATCH_ENABLED:undefined}).reconcileApprovedHistoricalLease(binding),false);
+  assert.equal(await f.restart({YOUTUBE_QUOTA_PROJECT_ID:"different-project"}).reconcileApprovedHistoricalLease(binding),false);
+  assert.equal(f.restart().status().activeLease.operationId,f.id);
+  assert.equal(f.restart().status().historicalDeferrals.length,0);
+});
+test("historical deferral never releases a same-day, unexpired, altered, or journaled lease",async()=>{
+  const f=historicalFixture(), binding=await historicalLeaseBinding(f.row());
+  assert.equal(await f.restart({CLOCK:()=>Date.parse("2026-11-30T18:01:00Z")}).reconcileApprovedHistoricalLease(binding),false);
+  f.storage.sql.exec("UPDATE quota_operations SET settled_utc=? WHERE operation_id=?","2026-11-30T18:00:01.000Z",f.id);
+  assert.equal(await f.restart().reconcileApprovedHistoricalLease(binding),false);
+  const altered=await historicalLeaseBinding(f.row());
+  f.storage.sql.exec("INSERT INTO quota_source_journal(operation_id,ordinal,kind,units,started_utc) VALUES(?,1,'channels',1,?)",f.id,f.row().started_utc);
+  assert.equal(await f.restart().reconcileApprovedHistoricalLease(altered),false);
+  assert.equal(f.restart().status().activeLease.operationId,f.id);
+});
+test("historical deferral transaction rolls back audit if lease removal fails",async()=>{
+  const f=historicalFixture(), binding=await historicalLeaseBinding(f.row()), c=f.restart();
+  f.storage.db.exec("CREATE TRIGGER reject_deferral BEFORE DELETE ON quota_active_lease BEGIN SELECT RAISE(ABORT,'fixture rollback'); END;");
+  await assert.rejects(()=>c.reconcileApprovedHistoricalLease(binding),/fixture rollback/);
+  assert.equal(c.status().historicalDeferrals.length,0);
+  assert.equal(c.status().activeLease.operationId,f.id);
+});
+test("historical deferral has no callable coordinator HTTP route",async()=>{
+  const f=historicalFixture(), c=f.restart();
+  const r=await c.fetch(new Request("https://quota.internal/reconcile-approved-historical-lease",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}));
+  assert.equal(r.status,404);
+  assert.equal(c.status().activeLease.operationId,f.id);
 });
