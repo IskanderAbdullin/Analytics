@@ -1,7 +1,0 @@
-# Info #65: суточная граница резерва квоты
-
-Base: Analytics [PR #107](https://github.com/IskanderAbdullin/Analytics/pull/107), `f087a502c5eecfc4dc62f9f22d0d17fecc284c9b`, `quota-coordinator.mjs` Git blob `8dd221ef35d920b0322d17fb3a57a10f8fe6f2ca`.
-
-Before this change, a reservation near Pacific midnight could remain usable during the next Pacific quota day. Reservation expiry only used the ten-minute observation horizon, and resumptions of an existing reserved ticket did not reconcile its calendar day. The change caps new reservation expiry at the next date boundary of America/Los_Angeles, and checks the Pacific day again on replay and first transition to started, including pre-fix rows. A mismatch does not release the lease or reset the original charge/history. A source call already in flight at the date boundary cannot be remotely preempted; the existing bounded caller refuses a new source call at/after expiry. No historical terminal-state replay became dispatch authorization.
-
-New tests: exact original source 0/2, scoped candidate 2/2. Cutoffs include winter, summer, after spring DST change and after fall DST change. 61/61 combined regression suite using synthetic data and local Node SQLite. No actual API calls, production scope, live credentials, changes to Desktop clients, or quota administration. Exact production project identity and complete authorized-client inventory still require independent evidence.

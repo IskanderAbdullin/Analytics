@@ -1,0 +1,22 @@
+name: Generic decimal lattice diagnostic
+on:
+  push:
+    branches:
+      - research/dotnet-decimal-grid-probe-20261204
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.402'
+      - run: |
+          dotnet --version
+          dotnet --list-runtimes
+          dotnet run --configuration Release --project Probe.csproj

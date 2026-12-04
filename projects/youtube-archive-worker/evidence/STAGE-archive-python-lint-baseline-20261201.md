@@ -1,7 +1,0 @@
-# Archive Worker Python lint — 2026-12-01
-
-Corrected diagnosis of CI [run 46491741094](https://github.com/IskanderAbdullin/Analytics/actions/runs/46491741094), job 142105836327, exact PR #102 head. The reported 151 errors are repository-wide, not all in probe.py: 20 in `projects/youtube-archive-worker/probe.py`, 16 in `deploy.py`, 115 in the unrelated cloudflare-control and vps-api-control project files (16 files). Do not change or exclude unrelated projects merely to obtain green CI.
-
-On a source-only isolated test copy of PR #107 head `38e67baa165d5c42529e6d12f6eef2e8dff0243c`, Ruff 0.17.6 (same version as the recorded CI) and exact pyproject.toml reported 36 errors in the two archive Python files. Applied safe Ruff fixes, formatting, moved standard-library import time to the top, and shortened the probe module docstring. No changes to the executable AST beyond import ordering; AST normalized comparison and Python compile passed on both files. `ruff check probe.py deploy.py` and `ruff format --check probe.py deploy.py` passed. No execution of these operational scripts, no credentials, deployment, API calls, or caption uploads. The initial deployment script is historical; current deployment uses deploy-oauth.mjs.
-
-The broader repository CI baseline is not resolved and no full CI run is claimed. Both existing PRs remain draft; no new ticket. Existing runtime and consent gates remain mandatory.

@@ -1,7 +1,0 @@
-# Info #64: локальный отзыв при недоступном Google Refresh
-
-Base Analytics [PR #107](https://github.com/IskanderAbdullin/Analytics/pull/107) `f087a502c5eecfc4dc62f9f22d0d17fecc284c9b`. Blobs: `oauth.mjs 7e544a8a7cf0fb75a3f3b8d71d68583cb9968eb3`, `worker.mjs 08e4c0a9d94a75fc8dceac53a400255a5886bdca`, verified by Git blob hash.
-
-The exact candidate's authenticated Worker refreshed the Google grant before requesting any tool, including the local consent revoke. If Google denies or is unavailable, the owner cannot record withdrawal even though the MCP grant is already verified. A cloud transfer with missing consent also attempts refresh before checking the missing consent. The later draft resolves the Google bearer lazily; local withdrawal goes through the same MCP owner, scope and explicit confirmation checks but requires no Google credential or external call. A normal stale upstream-dependent operation still returns 401 on failed refresh. The outbound bearer in MCP mode only comes from server properties, never the incoming header.
-
-Fixture: production source modules and Worker API handler loaded with model-only OAuth provider, mocked transient Google transport and transactional local store. Exact baseline: 1/4 pass; three failures. Candidate: 4/4, and 59/59 existing Node regression tests. No real Google endpoint, OAuth flow, caption data, production policy, deployment, grants or token scopes changed. This evidence does not settle actual provider runtime, consent notice, all-client quota coverage or release.
