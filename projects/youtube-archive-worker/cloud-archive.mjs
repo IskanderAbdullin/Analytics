@@ -1,7 +1,7 @@
 import {verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
 import {pilotAuthorization,pilotRequestDigest} from "./quota-pilot-activation.mjs";
 // Owner-authorized one-shot cloud pilot: no PC, no transcript in RPC or Git history.
-const TAG="archive-cloud-pilot-v1", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
+const TAG="archive-cloud-pilot-v1", TAG2="archive-cloud-pilot-v2", MARK="owner-cloud-archive-v1", HEART="ytarchive:cloud-pilot:v1:maintenance", CRON="*/5 * * * *", LIMIT=4*1024*1024, DAY=86400000;
 const QUOTA_COORDINATOR_NAME="youtube-data-api-project-v1", QUOTA_CLIENT="youtube-archive-owner", QUOTA_UNITS=291;
 const QUOTA_SNAPSHOT_MAX_AGE_MS=10*60*1000;
 const encoder=new TextEncoder();
@@ -79,7 +79,7 @@ export const archiveTools=[
  {name:"youtube_cloud_archive_one",description:"After explicit owner acceptance of the cloud processing notice and a fresh quota snapshot already stored in the shared project coordinator, retrieve one existing public native Russian ASR track and store it directly in the owner's configured private GitHub repository as a deletable asset. No computer, no caption text in tool output. No retries or bulk.",inputSchema:{type:"object",properties:{videoId:{type:"string"},trackSha256:{type:"string"},operation:{type:"string"},sourceExpiresUtc:{type:"string"}},required:["videoId","trackSha256","operation","sourceExpiresUtc"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}},
  {name:"youtube_cloud_archive_consent_revoke",description:"Revoke this owner grant’s consent to cloud-caption transfer. Stops new transfers and causes scheduled cleanup of the pilot bound to this grant. Does not revoke Google OAuth; use the separate scoped purge for immediate deletion.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-cloud-transfer-consent"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}},
  {name:"youtube_cloud_archive_authorization_revoke",description:"Only on an explicit owner request to revoke Google authorization for the shared Google Cloud project. This can revoke other registered clients, including T-Invest. Stops new archive transfers and schedules deletion of the bound pilot. Does not delete YouTube videos. An uncertain Google result is reported, not retried.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["revoke-google-project-authorization"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}},
- {name:"youtube_cloud_archive_purge",description:"Delete only the verified identity of this cloud pilot's draft release and caption asset, not the YouTube video. Owner deletion request only.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["delete-cloud-pilot"]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}}
+ {name:"youtube_cloud_archive_purge",description:"Delete only the verified identity of the explicitly selected cloud pilot draft release and caption asset, not the YouTube video. Owner deletion request only. If both generations exist, specify generation 1 or 2.",inputSchema:{type:"object",properties:{confirm:{type:"string",enum:["delete-cloud-pilot"]},generation:{type:"integer",enum:[1,2]}},required:["confirm"],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}}
 ];
 async function bytes(res,max=LIMIT){
  const n=res.headers.get("content-length");if(n!==null)need(/^\d+$/.test(n)&&+n>0&&+n<=max,"invalid_length");
@@ -120,11 +120,13 @@ function github(env,fetcher){
     const approved=await Promise.all(c.map(async x=>eq(x?.login,owner)||eq(x?.login,"donshoute-lang")||(typeof x?.login==="string"&&await hash(encoder.encode(x.login.toLowerCase()))===ARCHIVE_APPROVED_COLLABORATOR_SHA256)));
     need(approved.every(Boolean),"archive_collaborator_not_approved");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
- async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>r.tag_name===TAG)},
- async requireUnclaimed(){const r=await request("https://api.github.com"+path+"/git/ref/tags/"+TAG,"GET",undefined,undefined,true);if(r===null)return;const ref=await r.json();need(ref?.ref==="refs/tags/"+TAG&&/^[a-f0-9]{40}$/.test(ref.object?.sha),"pilot_claim_identity_unverified");throw new Error("existing_pilot_claim_reconcile")},
- async claim(branch){const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+TAG,sha:r.object.sha});need(made?.ref==="refs/tags/"+TAG&&made.object?.sha===r.object.sha,"claim_unverified")},
- async create(meta){const r=await api(path+"/releases","POST",{tag_name:TAG,name:TAG,draft:true,body:JSON.stringify(meta)});need(r?.tag_name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0,"release_identity");return r.id},
- async update(rid,meta){const r=await api(path+"/releases/"+rid,"PATCH",{body:JSON.stringify(meta)});need(r?.id===rid&&r.tag_name===TAG&&r.draft===true,"release_update_unverified")},
+ async managedReleases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");const managed=rows.filter(r=>[TAG,TAG2].includes(r.tag_name));need(new Set(managed.map(r=>r.tag_name)).size===managed.length,"ambiguous_release");return managed},
+ async releases(tag=TAG){return (await this.managedReleases()).filter(r=>r.tag_name===tag)},
+ async claimState(tag=TAG){need([TAG,TAG2].includes(tag),"invalid_pilot_generation");const r=await request("https://api.github.com"+path+"/git/ref/tags/"+tag,"GET",undefined,undefined,true);if(r===null)return false;const ref=await r.json();need(ref?.ref==="refs/tags/"+tag&&/^[a-f0-9]{40}$/.test(ref.object?.sha),"pilot_claim_identity_unverified");return true},
+ async requireUnclaimed(tag=TAG){need(!await this.claimState(tag),"existing_pilot_claim_reconcile")},
+ async claim(branch,tag=TAG){need([TAG,TAG2].includes(tag),"invalid_pilot_generation");const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+tag,sha:r.object.sha});need(made?.ref==="refs/tags/"+tag&&made.object?.sha===r.object.sha,"claim_unverified")},
+ async create(meta,tag=TAG){need([TAG,TAG2].includes(tag),"invalid_pilot_generation");const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,body:JSON.stringify(meta)});need(r?.tag_name===tag&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0,"release_identity");return r.id},
+ async update(rid,meta,tag=TAG){need([TAG,TAG2].includes(tag),"invalid_pilot_generation");const r=await api(path+"/releases/"+rid,"PATCH",{body:JSON.stringify(meta)});need(r?.id===rid&&r.tag_name===tag&&r.draft===true,"release_update_unverified")},
  async assets(rid){const a=await api(path+"/releases/"+rid+"/assets?per_page=100");need(Array.isArray(a)&&a.length<=1,"unexpected_assets");return a},
  async upload(rid,raw){return (await request("https://uploads.github.com"+path+"/releases/"+rid+"/assets?name=caption.srt","POST",raw)).json()},
  async readback(aid){const r=await fetcher("https://api.github.com"+path+"/releases/assets/"+aid,{headers:{...headers,Accept:"application/octet-stream"},redirect:"manual"});if(r.status===200)return bytes(r);need(r.status===302,"asset_readback_failed");const u=new URL(r.headers.get("location"));need(u.protocol==="https:"&&["release-assets.githubusercontent.com","objects.githubusercontent.com","github-releases.githubusercontent.com"].includes(u.hostname)&&!u.username&&!u.password&&!u.port,"asset_redirect_denied");const body=await fetcher(u,{redirect:"manual"});need(body.status===200,"asset_readback_failed");return bytes(body)},
@@ -132,7 +134,23 @@ function github(env,fetcher){
  async deleteRelease(rid){await api(path+"/releases/"+rid,"DELETE");need(await api(path+"/releases/"+rid,"GET",undefined,true)===null,"release_absence_unverified")}
  };
 }
-function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(r.tag_name===TAG&&r.name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256)),"unexpected_pilot_release");return m}
+function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need([TAG,TAG2].includes(r.tag_name)&&r.name===r.tag_name&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256)),"unexpected_pilot_release");return m}
+// Second one-shot destination is explicit administrative authorization, never a reset.
+async function destinationPreflight(gh,env,activation,operationId,rows){
+ const tag=activation.destinationGeneration===2?TAG2:TAG;
+ if(tag===TAG){need(rows.length===0,"existing_pilot_reconcile");await gh.requireUnclaimed(TAG);return tag}
+ need(operationId===undefined||operationId!==activation.previousOperationId,"prior_operation_replay");
+ need(!rows.some(r=>r.tag_name===TAG2),"existing_pilot_reconcile");
+ const prior=await quotaCall(env,"/prior-terminal",{operationId:activation.previousOperationId,projectId:activation.projectId});
+ need(prior.operationId===activation.previousOperationId&&prior.status==="terminal_no_content"&&prior.chargedUnits===291,"prior_terminal_evidence_required");
+ need(await gh.claimState(TAG),"prior_claim_missing");
+ const old=rows.find(r=>r.tag_name===TAG);
+ if(old){
+  need(metaOf(old).phase==="intent"&&(await gh.assets(old.id)).length===0,"prior_destination_not_empty");
+  need(await hash(encoder.encode(JSON.stringify([old.id,old.tag_name,old.body])))===activation.previousDraftSha256,"prior_draft_identity_mismatch");
+ }else need(activation.previousDraftSha256==="absent","prior_draft_identity_mismatch");
+ await gh.requireUnclaimed(TAG2);return TAG2;
+}
 async function source(fetcher,token,channel,a,deadline,clock,consent,beforeDownload,journal){
  let used=0;const steps=[];
  const get=async(path,params,cost,raw=false)=>{
@@ -182,12 +200,13 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  const consent=()=>verifyArchiveConsent(env,channel,env.archiveConsentGrantId,clock);
  if(name==="youtube_cloud_archive_status"){
   await gh.check();
-  const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");
+  const rows=await gh.managedReleases();for(const row of rows)metaOf(row);
+  const displayed=rows.find(r=>r.tag_name===TAG2)??rows[0];
   const heartbeat=Number(await env.OAUTH_KV.get(HEART));
   const maintenanceHealthy=heartbeat>now-20*60000&&heartbeat<=now;
   let quota;
   try{quota=await quotaCall(env,"/status")}catch(e){
-   return {configured:true,maintenanceHealthy,phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",dispatch:false,quotaCoordinatorConfigured:false,quotaCoordinatorError:/^[a-z0-9_]+$/.test(e?.message??"")?e.message:"quota_coordinator_unavailable"};
+   return {configured:true,maintenanceHealthy,phase:displayed?metaOf(displayed).phase:"not_uploaded",dispatch:false,quotaCoordinatorConfigured:false,quotaCoordinatorError:/^[a-z0-9_]+$/.test(e?.message??"")?e.message:"quota_coordinator_unavailable"};
   }
   let ownerConsentVerified=false;try{ownerConsentVerified=await consent()}catch{}
   const snapshot=quota.snapshot;
@@ -195,12 +214,15 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   const snapshotProjectMatches=!!snapshot&&snapshot.projectIdentityMatches===true&&snapshot.projectId===env.YOUTUBE_QUOTA_PROJECT_ID;
   const observed=Date.parse(snapshot?.observedUtc??"");
   const snapshotFresh=!!snapshot&&snapshot.independentlyAttested===true&&snapshotProjectMatches&&Number.isFinite(observed)&&observed<=now&&now-observed<=QUOTA_SNAPSHOT_MAX_AGE_MS&&quota.pacificDay===pacificDay(now);
+  const activation=pilotAuthorization(env,now);
+  let dispatch=!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!activation||activation.quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":"ready";
+  if(dispatch==="ready"){try{await destinationPreflight(gh,env,activation,undefined,rows)}catch(e){dispatch=/^[a-z0-9_]+$/.test(e?.message??"")?e.message:"destination_preflight_unverified"}}
   return {
    configured:true,
    ownerConsentVerified,
    maintenanceHealthy,
-   phase:rows.length?metaOf(rows[0]).phase:"not_uploaded",
-   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!pilotAuthorization(env,now)||pilotAuthorization(env,now).quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":"ready",
+   phase:displayed?metaOf(displayed).phase:"not_uploaded",
+   dispatch,
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
@@ -238,7 +260,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   });
   return {stored:true,source,...result};
  }
- if(name==="youtube_cloud_archive_purge"){need(a&&Object.keys(a).length===1&&a.confirm==="delete-cloud-pilot","delete_confirmation_required");await gh.check();return purge(gh,now,true)}
+ if(name==="youtube_cloud_archive_purge"){const keys=a&&Object.keys(a).sort().join(",");need(a?.confirm==="delete-cloud-pilot"&&(keys==="confirm"||(keys==="confirm,generation"&&[1,2].includes(a.generation))),"delete_confirmation_required");await gh.check();const rows=await gh.managedReleases();need(a.generation!==undefined||rows.length<=1,"ambiguous_release");return purge(gh,now,true,env,a.generation===2?TAG2:a.generation===1?TAG:rows[0]?.tag_name??TAG)}
  need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
  const x=validateRequest(a,now);
  await consent();
@@ -249,7 +271,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  need(activation,"pilot_authorization_required");
  need(await pilotRequestDigest(a)===activation.requestSha256,"pilot_request_not_authorized");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
- const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");await gh.requireUnclaimed();
+ const branch=await gh.check();const tag=await destinationPreflight(gh,env,activation,a.operation,await gh.managedReleases());
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS,projectId});
  need(ticket.operationId===a.operation&&ticket.clientId===QUOTA_CLIENT&&ticket.projectId===projectId&&ticket.reservedUnits===QUOTA_UNITS&&ticket.status==="reserved","quota_operation_not_reservable");
  const deadline=Math.min(Date.parse(ticket.expiresUtc),Date.parse(activation.expiresUtc));
@@ -271,8 +293,8 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    // Global lease already excludes competitors. Claim only after exact metadata
    // matches, still before any caption-content GET or upload.
    await consent();need(clock()<deadline,"pilot_authorization_expired");
-   await gh.claim(branch);
-   await consent();rid=await gh.create(meta);
+   await gh.claim(branch,tag);
+   await consent();rid=await gh.create(meta,tag);
    need(clock()<deadline,"pilot_authorization_expired");
   },(route,body)=>quotaCall(env,route,{operationId:a.operation,projectId,...body}));
   if(result.terminalNoContent){
@@ -289,7 +311,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   const reread=await gh.readback(asset.id);need(reread.length===result.raw.length&&await hash(reread)===digest,"readback_mismatch");
   const listed=await gh.assets(rid);need(listed.length===1&&listed[0].id===asset.id&&listed[0].size===result.raw.length,"asset_list_unverified");
   await consent();
-  await gh.update(rid,{...meta,phase:"verified",sha256:digest,size:result.raw.length,cues:result.cues,receivedUtc:new Date(clock()).toISOString()});
+  await gh.update(rid,{...meta,phase:"verified",sha256:digest,size:result.raw.length,cues:result.cues,receivedUtc:new Date(clock()).toISOString()},tag);
   return {verified:true,bytes:result.raw.length,sha256:digest,cues:result.cues,unitsAttempted:result.used,reservedUnits:QUOTA_UNITS,expiresUtc:x.expiresUtc};
  }catch(e){
   try{
@@ -299,13 +321,13 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
   throw e;
  }
 }
-async function purge(gh,now,force=false,env){const rows=await gh.releases();need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY){
+async function purge(gh,now,force=false,env,tag=TAG){const rows=await gh.releases(tag);need(rows.length<=1,"ambiguous_release");if(!rows.length)return {purged:false,reason:"no_pilot_release"};const r=rows[0],m=metaOf(r);if(!force&&now<Date.parse(m.expiresUtc)-DAY){
  if(!m.consentGrantSha256||!env)return {purged:false,reason:"not_due"};
  const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now);
  // A missing or unavailable binding cannot renew a maintenance heartbeat.
  // Expiry and an explicit owner purge remain independent of this lookup.
  need(state!=="missing","archive_pilot_consent_binding_unverified");
  if(state!=="revoked"&&state!=="verification_expired")return {purged:false,reason:"not_due"};
-}const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases()).length===0,"release_list_absence_unverified");return {purged:true}}
-export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock(),false,env);await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
-export {MARK,CRON,HEART,TAG};
+}const assets=await gh.assets(r.id);if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}await gh.deleteRelease(r.id);need((await gh.releases(tag)).length===0,"release_list_absence_unverified");return {purged:true}}
+export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();const rows=await gh.managedReleases();let failure=null;for(const row of rows){try{await purge(gh,clock(),false,env,row.tag_name)}catch(e){failure??=e}}if(failure)throw failure;await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
+export {MARK,CRON,HEART,TAG,TAG2};

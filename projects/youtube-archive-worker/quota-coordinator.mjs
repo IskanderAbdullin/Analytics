@@ -462,6 +462,16 @@ export class QuotaCoordinator {
     });
   }
 
+  // Read-only verification of a distinct historical terminal result; never releases a lease.
+  priorTerminal(body) {
+    need(body&&Object.keys(body).sort().join(",")==="operationId,projectId"&&/^p3-download-[a-f0-9]{32}$/.test(body.operationId??""),"invalid_prior_operation");
+    need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&body.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID,"quota_project_id_mismatch");
+    const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",body.operationId).toArray()[0];
+    need(row&&row.project_id===body.projectId&&row.client_id==="youtube-archive-owner"&&row.status==="terminal_no_content"&&Number(row.units)===291&&Number(row.observation_attested)===1&&typeof row.terminal_evidence==="string"&&row.terminal_evidence.length>0,"prior_terminal_evidence_required");
+    need(!this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray().length,"quota_lease_busy");
+    return {operationId:body.operationId,status:"terminal_no_content",chargedUnits:291};
+  }
+
   status() {
     const now = this.now();
     const day = pacificDay(now);
@@ -522,6 +532,7 @@ export class QuotaCoordinator {
       else if (url.pathname === "/success") result = this.transition(body, "success");
       else if (url.pathname === "/unknown") result = this.transition(body, "unknown");
       else if (url.pathname === "/terminal-no-content") result = this.terminalNoContent(body);
+      else if (url.pathname === "/prior-terminal") result = this.priorTerminal(body);
       else if (url.pathname === "/source-open") result = this.sourceStep(body);
       else if (url.pathname === "/source-complete") result = this.sourceStep(body,true);
       else if (url.pathname === "/close-unused") result = this.transition(body, "closed_unused");

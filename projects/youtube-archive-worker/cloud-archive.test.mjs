@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,CRON,archiveTools} from "./cloud-archive.mjs";
+import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,TAG2,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {createHash} from "node:crypto";
 import {pilotRequestCanonical} from "./quota-pilot-activation.mjs";
@@ -41,7 +41,7 @@ function fakeConsentNamespace(env,seed=true){
  if(seed)map.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:now-1,verifiedAt:now-1});
  return {idFromName:x=>x,get:()=>({fetch:r=>s.fetch(r)}),map};
 }
-function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.preexistingRelease??null,asset=null,writes=0,yt=0,gh=0,heart=now;
+function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.preexistingRelease??null,asset=null,writes=0,yt=0,gh=0,heart=now;let second=false,historical=null,historicalClaim=false,historicalAsset=null;
  const env={...policyEnv,YOUTUBE_OWNER_CHANNEL_ID:channel,archiveConsentGrantId:grantId,ARCHIVE_REPOSITORY:"owner/fixture",ARCHIVE_GITHUB_TOKEN:"synthetic-only",QUOTA_COORDINATOR:fakeQuotaNamespace(opts.trustedObservation),QUOTA_DISPATCH_ENABLED:"true",YOUTUBE_QUOTA_PROJECT_ID:"test-youtube-project",OAUTH_KV:{get:async k=>k===HEART?String(heart):null,put:async(k,v)=>{heart=+v}}};
  const sha=s=>createHash("sha256").update(s).digest("hex");
  const expected={videoId,trackSha256:sha(track),operation:"p3-download-"+sha(videoId+":"+track).slice(0,32),sourceExpiresUtc:new Date(now+20*86400000).toISOString()};
@@ -56,10 +56,13 @@ function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.
   if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:!opts.noPush},default_branch:"main"});
   if(m==="GET"&&p==="/repos/owner/fixture-"&&opts.renamed)return Response.json({id:opts.otherId?99999:12345,full_name:"owner/fixture-",private:true,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
   if(p.endsWith("/collaborators"))return Response.json(opts.collaborators??[{login:"owner"}]);
-  if(p.endsWith("/git/ref/tags/"+TAG)&&m==="GET"){if(opts.claimLookupStatus)return new Response(null,{status:opts.claimLookupStatus});if(!claimed)return new Response(null,{status:404});return Response.json(opts.badClaimIdentity?{ref:"refs/tags/unexpected",object:{sha:"a".repeat(40)}}:{ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40),type:"commit"}})}
+  if([TAG,TAG2].some(x=>p.endsWith("/git/ref/tags/"+x))&&m==="GET"){const tag=p.endsWith("/"+TAG2)?TAG2:TAG;if(opts.claimLookupStatus)return new Response(null,{status:opts.claimLookupStatus});if(!(second&&tag===TAG?historicalClaim:tag===(second?TAG2:TAG)&&claimed))return new Response(null,{status:404});return Response.json(opts.badClaimIdentity?{ref:"refs/tags/unexpected",object:{sha:"a".repeat(40)}}:{ref:"refs/tags/"+tag,object:{sha:"a".repeat(40),type:"commit"}})}
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
-  if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
-  if(p.endsWith("/releases")&&m==="GET")return Response.json(release?[release]:[]);
+  if(p.endsWith("/git/refs")&&m==="POST"){assert.equal(JSON.parse(o.body).ref,"refs/tags/"+(second?TAG2:TAG));if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+(second?TAG2:TAG),object:{sha:"a".repeat(40)}})}
+  if(p.endsWith("/releases")&&m==="GET")return Response.json([historical,release].filter(Boolean));
+  if(p.endsWith("/releases/10/assets")&&m==="GET")return Response.json(historicalAsset?[historicalAsset]:[]);
+  if(p.endsWith("/releases/10")&&m==="DELETE"){historical=null;return new Response(null,{status:204})}
+  if(p.endsWith("/releases/10")&&m==="GET")return historical?Response.json(historical):new Response(null,{status:404});
   if(p.endsWith("/releases")&&m==="POST"){writes++;release={...JSON.parse(o.body),id:11};return Response.json(release)}
   if(p.endsWith("/releases/11")&&m==="PATCH"){release={...release,...JSON.parse(o.body)};return Response.json(release)}
   if(p.endsWith("/releases/11/assets")&&m==="POST"){writes++;asset={id:22,name:"caption.srt",size:o.body.length,state:"uploaded"};if(opts.ambiguous)return new Response(null,{status:503});return Response.json(asset)}
@@ -70,7 +73,7 @@ function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.
   if(p.endsWith("/releases/11")&&m==="GET")return release?Response.json(release):new Response(null,{status:404});
   throw Error("unexpected GitHub path "+p);
  };
- return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,gh,release,asset,claimed}),setHeartbeat:t=>{heart=t}};
+ return {env,fetcher,quota:env.QUOTA_COORDINATOR.coordinator,stats:()=>({writes,yt,gh,release,asset,claimed,historical,historicalClaim}),seedHistory:(r,claim=true,a=null)=>{second=true;historical=r;historicalClaim=claim;historicalAsset=a},setHeartbeat:t=>{heart=t}};
 }
 const observeQuota=(f,patch={})=>cloudCall("youtube_cloud_archive_quota_observe",{projectId:"test-youtube-project",observedUtc:new Date(now-1000).toISOString(),limitUnits:10000,usedUnits:0,confirm:"owner-observed-google-cloud-console",...patch},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
 const run=(f,a)=>cloudCall("youtube_cloud_archive_one",a,"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
@@ -467,4 +470,72 @@ test("uncertain one-shot claim read fails closed before source access",async()=>
   await assert.rejects(()=>run(f,a),err);assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);
   assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.quota.status().activeLease,null);
  }
+});
+
+const legacyDraft=()=>({id:10,tag_name:TAG,name:TAG,draft:true,body:JSON.stringify({schema:MARK,phase:"intent",videoId,trackSha256:"a".repeat(64),expiresUtc:new Date(now+7*86400000).toISOString()})});
+async function secondAuth(f,a,previous,draft,patch={}){
+ const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ Object.assign(auth,{destinationGeneration:2,previousOperationId:previous,previousDraftSha256:draft?await hash(JSON.stringify([draft.id,draft.tag_name,draft.body])):"absent",requestSha256:await hash(pilotRequestCanonical(a)),...patch});
+ f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+}
+async function terminalFixture(){
+ const f=fixture({changedTrack:true}),old=await args();await observeQuota(f);
+ const first=await run(f,old);assert.equal(first.sourceOutcome,"selected_track_changed");
+ return {f,old,next:{...old,...first.currentCandidate}};
+}
+test("explicit second generation retains old claim and draft after proven terminal result",async()=>{
+ const {f,old,next}=await terminalFixture(),draft=legacyDraft();f.seedHistory(draft);
+ await secondAuth(f,next,old.operation,draft);
+ assert.equal((await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock)).dispatch,"ready");
+ const receipt=await run(f,next);assert.equal(receipt.verified,true);
+ assert.equal(f.stats().historical.id,10);assert.equal(f.stats().historicalClaim,true);
+ assert.equal(f.stats().release.tag_name,TAG2);assert.equal(f.quota.status().chargedUnits,582);
+ assert.equal(f.quota.status().activeLease,null);assert.equal(f.stats().yt,7);
+ await assert.rejects(()=>run(f,next));assert.equal(f.stats().yt,7);
+ await assert.rejects(()=>cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot"},"Bearer synthetic-google",channel,f.env,f.fetcher,clock),/ambiguous_release/);
+ assert.equal(f.stats().historical.id,10);assert.ok(f.stats().asset);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+6*86400000+1000);
+ assert.equal(f.stats().historical,null);assert.equal(f.stats().release,null);assert.equal(f.stats().asset,null);
+ assert.equal(f.stats().historicalClaim,true);assert.equal(f.stats().claimed,true);
+});
+test("second generation cannot resolve an unknown predecessor or start a new source call",async()=>{
+ const f=fixture(),a=await args(),old="p3-download-"+"b".repeat(32),projectId="test-youtube-project",draft=legacyDraft();
+ f.seedHistory(draft);await observeQuota(f);
+ f.quota.reserve({projectId,operationId:old,clientId:"youtube-archive-owner",units:291});f.quota.transition({operationId:old,projectId},"started");f.quota.transition({operationId:old},"unknown");
+ await secondAuth(f,a,old,draft);
+ await assert.rejects(()=>run(f,a),/prior_terminal_evidence_required/);
+ assert.equal(f.stats().yt,0);assert.equal(f.stats().writes,0);assert.equal(f.stats().historical.id,10);
+ assert.equal(f.quota.status().activeLease.status,"unknown");assert.equal(f.quota.status().chargedUnits,291);
+});
+test("second generation refuses unverified predecessor, nonempty old draft and replay",async()=>{
+ for(const mode of ["missingClaim","wrongDraft","nonempty","replay"]){
+  const {f,old,next}=await terminalFixture(),draft=legacyDraft();
+  f.seedHistory(draft,mode!=="missingClaim",mode==="nonempty"?{id:90,name:"caption.srt",size:10}:null);
+  const a=mode==="replay"?old:next;
+  await secondAuth(f,a,old.operation,draft,mode==="wrongDraft"?{previousDraftSha256:"e".repeat(64)}:{});
+  const error={missingClaim:/prior_claim_missing/,wrongDraft:/prior_draft_identity_mismatch/,nonempty:/prior_destination_not_empty/,replay:/prior_operation_replay/}[mode];
+  await assert.rejects(()=>run(f,a),error);assert.equal(f.stats().yt,3);assert.equal(f.stats().writes,0);assert.equal(f.stats().historical.id,10);assert.equal(f.quota.status().chargedUnits,291);
+ }
+});
+test("explicit second generation can use confirmed absence after prior scheduled cleanup",async()=>{
+ const {f,old,next}=await terminalFixture();f.seedHistory(null);
+ await secondAuth(f,next,old.operation,null);
+ const r=await run(f,next);assert.equal(r.verified,true);assert.equal(f.stats().release.tag_name,TAG2);assert.equal(f.stats().historicalClaim,true);
+});
+
+test("explicit generation deletion never deletes the other generation or either claim",async()=>{
+ const {f,old,next}=await terminalFixture(),draft=legacyDraft();f.seedHistory(draft);
+ await secondAuth(f,next,old.operation,draft);await run(f,next);
+ const purge=(generation)=>cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot",generation},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ await assert.rejects(()=>purge(3),/delete_confirmation_required/);
+ assert.equal((await purge(2)).purged,true);assert.equal(f.stats().release,null);assert.equal(f.stats().asset,null);
+ assert.equal(f.stats().historical.id,10);assert.equal(f.stats().historicalClaim,true);assert.equal(f.stats().claimed,true);
+ assert.equal((await purge(2)).purged,false);assert.equal(f.stats().historical.id,10);
+});
+test("scheduled cleanup still processes the other exact generation when a historical release is malformed",async()=>{
+ const {f,old,next}=await terminalFixture(),draft=legacyDraft();f.seedHistory(draft);
+ await secondAuth(f,next,old.operation,draft);await run(f,next);
+ f.seedHistory({...draft,name:"unexpected"});
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+6*86400000+1000),/unexpected_pilot_release/);
+ assert.equal(f.stats().historical.name,"unexpected");assert.equal(f.stats().release,null);assert.equal(f.stats().asset,null);assert.equal(f.stats().historicalClaim,true);
 });
