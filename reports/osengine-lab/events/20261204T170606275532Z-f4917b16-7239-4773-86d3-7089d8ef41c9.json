@@ -1,0 +1,81 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "f4917b16-7239-4773-86d3-7089d8ef41c9",
+    "occurred_at": "2026-12-04T17:06:06.218568+00:00",
+    "type": "research",
+    "title": "Joint rank and incomplete-block coverage feasibility audit",
+    "summary": "Exact source-free finite-population arithmetic with Windows reproduction; no new source cases, thresholds, or detector changes",
+    "basis": "observed_by_agent",
+    "source_commit": "2b73e472875483c17df4b9fb2fe9fc821a900804"
+  },
+  "changes": [
+    {
+      "path": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7418320172",
+      "action": "reviewed",
+      "summary": "Independent source-free rank/coverage feasibility calculation and reproducible exact code; no detector/controller changes."
+    }
+  ],
+  "checks": [
+    {
+      "id": "RD-JOINT-RANK-20261204",
+      "title": "Exact joint rank/coverage finite-population arithmetic",
+      "kind": "research",
+      "status": "passed",
+      "command": "Node v24.22.3: node check.js",
+      "exit_code": 0,
+      "source_fingerprint": "sha256:139d64d0d6242303923c82117fedaabe00f7cda5100bf7a347d4a8c043c14a0e",
+      "evidence": [
+        {
+          "kind": "test_report",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7418418124",
+          "detail": "Windows reproduction 17:04:13.7578902–17:04:14.2177981 UTC; 5347 checks and 196740 disjoint allocations; 15 result rows matched."
+        }
+      ],
+      "summary": "Exact BigInt arithmetic and independent exhaustive allocations; not the project test suite.",
+      "counts": {
+        "passed": 5347,
+        "failed": 0
+      }
+    }
+  ],
+  "issues": [],
+  "next_actions": [
+    {
+      "id": "RD-ABIDES-WORLD-ALLOCATION-118",
+      "title": "Finish trusted source/role/parent capture controller and independent acceptance",
+      "state": "in_progress",
+      "priority": "high",
+      "notes": "Existing issue #118; unchanged canonical checkpoint."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "issue",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7418294797",
+      "detail": "Preregistered side calculation."
+    },
+    {
+      "kind": "test_report",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7418320172",
+      "detail": "Formula, exact reproducibility code and outcomes."
+    },
+    {
+      "kind": "test_report",
+      "ref": "https://github.com/IskanderAbdullin/Analytics/issues/97#issuecomment-7418418124"
+    }
+  ],
+  "limitations": [
+    "Distinct finite complete negative-block scores; hypothetical coverage fractions; incomplete scored cohorts may still alert.",
+    "T(12) only an optimistic bound for the stated joint negative gates; positive sensitivity omitted. Not a selected design, real-market FDR or owner inference.",
+    "No new source simulations, seeds, orders, full project suite, or scientific acceptance. Frozen 660-attempt negative result unchanged."
+  ],
+  "notes": [
+    "Initial decimal display bug corrected, then all exact checks and Windows reproduction succeeded. Canonical Lab code reconstructed byte-exact from 37 Git blobs; no source data copied."
+  ]
+}
