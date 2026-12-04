@@ -323,23 +323,28 @@ async function purge(gh,now,force=false,env,generation){
  let rows=inventory(await gh.releases());
  if(force&&generation!==undefined)rows=rows.filter(x=>x.r.tag_name===(generation===1?TAG:TAG2));
  if(!rows.length)return {purged:false,reason:"no_pilot_release"};
- // Existing explicit purge is singular; never widen a user deletion request to two generations.
  if(force)need(rows.length===1,"ambiguous_release");
- const due=[];
+ let purged=false,failed=false,firstError;
+ // Inventory identity is verified globally above. Once identities are known,
+ // an unavailable grant or failed purge must not strand another due generation.
  for(const {r,m} of rows){
-  if(!force&&now<Date.parse(m.expiresUtc)-DAY){
-   if(!m.consentGrantSha256||!env)continue;
-   const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now);
-   need(state!=="missing","archive_pilot_consent_binding_unverified");
-   if(state!=="revoked"&&state!=="verification_expired")continue;
-  }
-  const assets=await gh.assets(r.id);
-  if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset")}
-  due.push({r,assets});
+  try{
+   if(!force&&now<Date.parse(m.expiresUtc)-DAY){
+    if(!m.consentGrantSha256||!env)continue;
+    const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now);
+    need(state!=="missing","archive_pilot_consent_binding_unverified");
+    if(state!=="revoked"&&state!=="verification_expired")continue;
+   }
+   const assets=await gh.assets(r.id);
+   if(assets.length){const a=assets[0];need(Number.isSafeInteger(a.id)&&a.id>0&&a.name==="caption.srt"&&(!m.size||a.size===m.size)&&(!m.sha256||!a.digest||a.digest==="sha256:"+m.sha256),"unexpected_asset");await gh.deleteAsset(a.id)}
+   await gh.deleteRelease(r.id);
+   need(!inventory(await gh.releases()).some(x=>x.r.id===r.id),"release_list_absence_unverified");
+   purged=true;
+  }catch(e){if(!failed)firstError=e;failed=true}
  }
- if(!due.length)return {purged:false,reason:"not_due"};
- for(const {r,assets} of due){if(assets.length)await gh.deleteAsset(assets[0].id);await gh.deleteRelease(r.id);need(!inventory(await gh.releases()).some(x=>x.r.id===r.id),"release_list_absence_unverified")}
- return {purged:true};
+ // A partial cleanup is not success; maintainCloud must not renew heartbeat.
+ if(failed)throw firstError;
+ return purged?{purged:true}:{purged:false,reason:"not_due"};
 }
 export async function maintainCloud(controller,env,fetcher=fetch,clock=Date.now){if(controller.cron!==CRON||!ready(env))return;const gh=github(env,fetcher);await gh.check();await purge(gh,clock(),false,env);await env.OAUTH_KV.put(HEART,String(clock()),{expirationTtl:1200})}
 export {MARK,CRON,HEART,TAG,TAG2};

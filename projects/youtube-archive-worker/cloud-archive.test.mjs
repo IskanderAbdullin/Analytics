@@ -558,3 +558,28 @@ test("scheduled expiry removes due generation without deleting other not-yet-due
  await maintainCloud({cron:CRON},f.env,f.fetcher,()=>at);
  assert.equal(g.releases.has(11),false);assert.equal(g.releases.has(12),true);assert.equal(g.assets.has(12),true);assert.equal(g.tags.size,2);
 });
+
+test("a failed legacy asset inventory cannot strand a separately due generation",async()=>{
+ const g=await generationFixture(),{f,a}=g;await observeQuota(f);assert.equal((await run(f,a)).verified,true);
+ const original=f.fetcher;f.fetcher=async(u,o)=>new URL(u).pathname.endsWith("/releases/11/assets")?new Response(null,{status:503}):original(u,o);
+ let heartbeatWrites=0;f.env.OAUTH_KV.put=async()=>{heartbeatWrites++};
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+8*86400000),/github_get_503/);
+ assert.equal(g.releases.has(11),true);assert.equal(g.releases.has(12),false);
+ assert.equal(g.assets.size,0);assert.equal(g.tags.size,2);assert.equal(heartbeatWrites,0);
+});
+test("an unavailable legacy grant cannot strand a separately expired generation",async()=>{
+ const g=await generationFixture(),{f,a}=g;await observeQuota(f);assert.equal((await run(f,a)).verified,true);
+ const old=g.releases.get(11);old.body=JSON.stringify({...JSON.parse(old.body),consentGrantSha256:"b".repeat(64),expiresUtc:new Date(now+7*86400000).toISOString()});
+ const current=g.releases.get(12);current.body=JSON.stringify({...JSON.parse(current.body),expiresUtc:new Date(now+2*86400000).toISOString()});
+ let heartbeatWrites=0;f.env.OAUTH_KV.put=async()=>{heartbeatWrites++};
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+2*86400000),/archive_pilot_consent_binding_unverified/);
+ assert.equal(g.releases.has(11),true);assert.equal(g.releases.has(12),false);assert.equal(g.assets.size,0);assert.equal(heartbeatWrites,0);
+});
+test("a failed second-generation purge reports error without renewing maintenance after other cleanup",async()=>{
+ const g=await generationFixture(),{f,a}=g;await observeQuota(f);assert.equal((await run(f,a)).verified,true);
+ const original=f.fetcher;f.fetcher=async(u,o)=>new URL(u).pathname.endsWith("/releases/12")&&o?.method==="DELETE"?new Response(null,{status:503}):original(u,o);
+ let heartbeatWrites=0;f.env.OAUTH_KV.put=async()=>{heartbeatWrites++};
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,()=>now+8*86400000),/github_delete_503/);
+ assert.equal(g.releases.has(11),false);assert.equal(g.releases.has(12),true);
+ assert.equal(g.assets.size,0);assert.equal(g.tags.size,2);assert.equal(heartbeatWrites,0);
+});
