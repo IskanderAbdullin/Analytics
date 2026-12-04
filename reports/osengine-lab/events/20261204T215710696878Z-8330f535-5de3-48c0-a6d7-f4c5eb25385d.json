@@ -1,0 +1,141 @@
+{
+  "schema_version": "2.0.0",
+  "document_type": "development_event",
+  "project": {
+    "repository": "IskanderAbdullin/Analytics",
+    "branch": "agent/robot-detector-l2-binphase-20261121"
+  },
+  "event": {
+    "id": "8330f535-5de3-48c0-a6d7-f4c5eb25385d",
+    "occurred_at": "2026-12-04T21:57:10.609424+00:00",
+    "type": "research",
+    "title": "Declared same-snapshot scientific gate composition",
+    "summary": "Source-free composition of verified evaluation rows and four strict repeats; 13 focused and 599 existing tests; no authority or scientific release.",
+    "basis": "observed_by_agent",
+    "source_commit": "78699a215cff40428e31689d9f891088678a090a"
+  },
+  "changes": [
+    {
+      "path": "projects/robot-detector/research/coherent_declared_study_gate_reference_20261204.py",
+      "action": "added",
+      "summary": "Standalone same-snapshot composition of exact evaluation matrix, paired numeric gates and strict dependent repeat evidence; no production controller change."
+    }
+  ],
+  "checks": [
+    {
+      "id": "rd-composition-exact",
+      "title": "Exact published composition reference on isolated Windows",
+      "kind": "unit",
+      "status": "passed",
+      "command": "py -3.13 -m research.coherent_declared_study_gate_reference_20261204",
+      "exit_code": 0,
+      "tested_commit": "78699a215cff40428e31689d9f891088678a090a",
+      "source_fingerprint": "sha256:799b20268f4f1fd726acc22d94c8964c50cb7d04d5a90fe92825754fbaa2c942",
+      "counts": {
+        "passed": 13,
+        "failed": 0
+      },
+      "summary": "Python 3.13.17; exact published Git blob ad1211cbea1ca5ca7f672aa486c0f247707cb416; 13/13, 2.112 s, 2026-12-04T21:55:24.6540684Z completion; clean checkout.",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/blob/78699a215cff40428e31689d9f891088678a090a/projects/robot-detector/research/coherent_declared_study_gate_reference_20261204.py",
+          "source_commit": "78699a215cff40428e31689d9f891088678a090a"
+        }
+      ]
+    },
+    {
+      "id": "rd-composition-win-full",
+      "title": "Exact published Windows source-free suite",
+      "kind": "regression",
+      "status": "passed",
+      "command": "py -3.13 -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "tested_commit": "78699a215cff40428e31689d9f891088678a090a",
+      "counts": {
+        "passed": 599,
+        "failed": 0
+      },
+      "summary": "Windows Python 3.13.17, 599/599, 12.588 s, UTC 21:56:30.177–21:56:43.807; clean exact checkout. Separate standalone tests not pooled.",
+      "evidence": [
+        {
+          "kind": "manual_observation",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/commit/78699a215cff40428e31689d9f891088678a090a",
+          "detail": "Observed isolated Windows terminal exit 0; exact source and test commands recorded."
+        }
+      ]
+    },
+    {
+      "id": "rd-composition-ci-3.13",
+      "title": "Exact public CI Python 3.13",
+      "kind": "ci",
+      "status": "passed",
+      "command": "python -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "tested_commit": "78699a215cff40428e31689d9f891088678a090a",
+      "counts": {
+        "passed": 599,
+        "failed": 0
+      },
+      "summary": "Job 145391276739; logs checked exact SHA, 599/599 in 4.675s. Standalone 13 not included.",
+      "evidence": [
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/47433118216/job/145391276739",
+          "source_commit": "78699a215cff40428e31689d9f891088678a090a"
+        }
+      ]
+    },
+    {
+      "id": "rd-composition-ci-3.11",
+      "title": "Exact public CI Python 3.11",
+      "kind": "ci",
+      "status": "passed",
+      "command": "python -m unittest discover -s tests -p 'test_*.py'",
+      "exit_code": 0,
+      "tested_commit": "78699a215cff40428e31689d9f891088678a090a",
+      "counts": {
+        "passed": 599,
+        "failed": 0
+      },
+      "summary": "Job 145391277234; logs checked exact SHA, 599/599 in 5.414s. Standalone 13 not included.",
+      "evidence": [
+        {
+          "kind": "workflow",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/actions/runs/47433118216/job/145391277234",
+          "source_commit": "78699a215cff40428e31689d9f891088678a090a"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "118",
+      "title": "Original-world allocation and trusted collector",
+      "state": "in_progress",
+      "evidence": [
+        {
+          "kind": "issue",
+          "ref": "https://github.com/IskanderAbdullin/Analytics/issues/118#issuecomment-7425233227"
+        }
+      ]
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "rd-118-coherent-collector",
+      "title": "Integrate verified composition through trusted coherent collector and monotone external pins",
+      "state": "todo",
+      "notes": "Independent acceptance; bind actual source/parent/model/score and repeat attempt evidence, preserve orphan/in-doubt and role isolation; no new source runs."
+    }
+  ],
+  "limitations": [
+    "Constructed data and labels only, not genuine simulator worlds, market measurements or independent source evidence.",
+    "Declared numerical and repeat conjunction is not storage coherence, external authority, actual repeat execution, scientific release or authorization.",
+    "Exact frozen-shaped population/cohort protocol is checked, not independently authenticated seed allocation. Original 660 attempts, 516 scored, 144 abstained, zero flags and scientific usefulness FAIL unchanged.",
+    "No new source runs, simulator seeds, raw data, trading or production integration."
+  ],
+  "notes": [
+    "Direct repeat reference accepts a self-consistent malformed risk/population spec because it checks declared repeat structure only; integrated reference requires verified calibration semantics and frozen shape. Scope limitation, not misclassification of original study."
+  ]
+}
