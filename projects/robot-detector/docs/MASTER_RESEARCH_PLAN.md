@@ -1,5 +1,9 @@
 # Market Robot Detector — единый живой научный план и техническое задание
 
+## 2026-12-04 — coherent local snapshot read transaction reference (#118)
+
+[Report](ABIDES_SNAPSHOT_READ_TRANSACTION_20261204.md), exact source 07c89cbf: Linux and exact Windows 10/10 each, six WAL interleavings coherent vs six mixed autocommit refusals; official pinned Lab PASS 31 events. Constructed local reference only, not external anchor freshness, trusted collector, score generation or execution authority. No new seeds/source use; canonical #118 next action unchanged. Prior opt-in evaluation-verifier Lab status remains separate.
+
 ## 2026-12-03 — prospective phase receipt linkage (#118)
 
 Standalone structural context/intent/outcome chain + atomic no-replace publication; local 11/11, exact candidate 87b145fa 562/562 on each Python 3.11/3.13 and intensity CI PASS. [Report](ABIDES_PHASE_RECEIPTS_20261203.md). No new source runs, no changes to frozen study. Next: integrate trusted controller and role projection, verify actual artifacts and recompute calibration, reconcile incomplete intent on restart, external attestation, official Lab and independent acceptance. The primitives do not establish actual phase authority or OS isolation.
