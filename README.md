@@ -1,0 +1,5 @@
+# Generic System.Decimal lattice diagnostic
+
+This isolated, temporary branch contains only a generic synthetic arithmetic experiment. It is not a product branch and must not be merged into main. No business data, private source code, network data, credentials or production changes.
+
+The mathematical oracle compares exact rational results to the nearest point on the union of 29 nonnegative decimal coefficient lattices. The runtime's arithmetic may use a different rounding rule at a coefficient-limit boundary. For example, with M=2^96-1, multiplication of the representable coefficient (M+1)/2 at scale 1 by 2 produces exact rational (M+1)/10, which is not representable at scale 1; M/10 and nearby integers are independent candidates. The executable logs the actual arithmetic, distances, and generic JSON roundtrip observations. The theoretical nearest point is not a claim about the runtime. Run `dotnet run --configuration Release --project Probe.csproj` on the pinned SDK. The public CI run must be observed before any runtime claim.
