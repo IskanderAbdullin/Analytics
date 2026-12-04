@@ -121,6 +121,7 @@ function github(env,fetcher){
     need(approved.every(Boolean),"archive_collaborator_not_approved");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
  async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>r.tag_name===TAG)},
+ async requireUnclaimed(){const r=await request("https://api.github.com"+path+"/git/ref/tags/"+TAG,"GET",undefined,undefined,true);if(r===null)return;const ref=await r.json();need(ref?.ref==="refs/tags/"+TAG&&/^[a-f0-9]{40}$/.test(ref.object?.sha),"pilot_claim_identity_unverified");throw new Error("existing_pilot_claim_reconcile")},
  async claim(branch){const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+TAG,sha:r.object.sha});need(made?.ref==="refs/tags/"+TAG&&made.object?.sha===r.object.sha,"claim_unverified")},
  async create(meta){const r=await api(path+"/releases","POST",{tag_name:TAG,name:TAG,draft:true,body:JSON.stringify(meta)});need(r?.tag_name===TAG&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0,"release_identity");return r.id},
  async update(rid,meta){const r=await api(path+"/releases/"+rid,"PATCH",{body:JSON.stringify(meta)});need(r?.id===rid&&r.tag_name===TAG&&r.draft===true,"release_update_unverified")},
@@ -248,7 +249,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  need(activation,"pilot_authorization_required");
  need(await pilotRequestDigest(a)===activation.requestSha256,"pilot_request_not_authorized");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
- const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");
+ const branch=await gh.check();need((await gh.releases()).length===0,"existing_pilot_reconcile");await gh.requireUnclaimed();
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS,projectId});
  need(ticket.operationId===a.operation&&ticket.clientId===QUOTA_CLIENT&&ticket.projectId===projectId&&ticket.reservedUnits===QUOTA_UNITS&&ticket.status==="reserved","quota_operation_not_reservable");
  const deadline=Math.min(Date.parse(ticket.expiresUtc),Date.parse(activation.expiresUtc));
