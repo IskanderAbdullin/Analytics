@@ -499,7 +499,7 @@ async function generationFixture(opts={}){
   const match=/^\/repos\/owner\/fixture\/releases\/(\d+)(\/assets)?$/.exec(p);
   if(match){const id=+match[1],r=releases.get(id);
    if(match[2]){if(m==="GET")return Response.json(assets.has(id)?[assets.get(id)]:[]);if(m==="POST"){assert.ok(r);const asset={id:23,name:"caption.srt",size:o.body.length,state:"uploaded"};assets.set(id,asset);writes++;return Response.json(asset)}}
-   else {if(m==="GET")return r?Response.json(r):new Response(null,{status:404});if(m==="PATCH"){assert.ok(r);Object.assign(r,JSON.parse(o.body));writes++;return Response.json(r)}if(m==="DELETE"){releases.delete(id);writes++;return new Response(null,{status:204})}}
+   else {if(m==="GET"){const value=opts.releaseReadbackDrift&&r&&JSON.parse(r.body).phase==="verified"?{...r,tag_name:"untagged-fixture"}:r;return value?Response.json(value):new Response(null,{status:404})}if(m==="PATCH"){assert.ok(r);const patch=JSON.parse(o.body);if(opts.retagPartialUpdate&&!Object.hasOwn(patch,"tag_name"))patch.tag_name="untagged-fixture";Object.assign(r,patch);if(opts.patchWrongBody)r.body+=" ";if(opts.patchWrongName)r.name="unexpected";writes++;return Response.json(r)}if(m==="DELETE"){releases.delete(id);writes++;return new Response(null,{status:204})}}
   }
   const am=/^\/repos\/owner\/fixture\/releases\/assets\/(\d+)$/.exec(p);
   if(am){const id=+am[1],entry=[...assets].find(([,x])=>x.id===id);if(m==="GET")return entry?new Response(captionRaw):new Response(null,{status:404});if(m==="DELETE"){if(entry)assets.delete(entry[0]);writes++;return new Response(null,{status:204})}}
@@ -715,4 +715,24 @@ test("one-minute authorization still rejects different duration before listing t
   assert.equal(r.sourceOutcome,"public_pilot_duration_changed");assert.equal(r.unitsAttempted,2);
   assert.equal(g.f.stats().yt,2);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().activeLease,null);
  }
+});
+test("finalization preserves the exact draft identity when a partial PATCH would retag it",async()=>{
+ const g=await generationFixture({retagPartialUpdate:true});await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.verified,true);const saved=g.releases.get(12);
+ assert.equal(saved.tag_name,TAG2);assert.equal(saved.name,TAG2);assert.equal(saved.draft,true);
+ assert.equal(JSON.parse(saved.body).phase,"verified");assert.equal(g.assets.size,1);assert.equal(g.f.stats().yt,4);
+ assert.deepEqual(g.releases.get(11),g.old);
+});
+test("HTTP-success release finalization cannot hide an altered body or name",async()=>{
+ for(const opts of [{patchWrongBody:true},{patchWrongName:true}]){
+  const g=await generationFixture(opts);await observeQuota(g.f);
+  await assert.rejects(()=>run(g.f,g.a),/release_update_unverified/);
+  assert.equal(g.assets.size,1);assert.equal(g.f.stats().yt,4);assert.equal(g.f.quota.status().activeLease,null);
+ }
+});
+test("independent release readback must retain identity after a correct PATCH response",async()=>{
+ const g=await generationFixture({releaseReadbackDrift:true});await observeQuota(g.f);
+ await assert.rejects(()=>run(g.f,g.a),/release_readback_unverified/);
+ assert.equal(g.assets.size,1);assert.equal(g.f.stats().yt,4);assert.equal(g.f.quota.status().activeLease,null);
+ await assert.rejects(()=>run(g.f,g.a));assert.equal(g.f.stats().yt,4);
 });

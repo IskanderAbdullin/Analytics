@@ -126,7 +126,13 @@ function github(env,fetcher){
  async requireUnclaimed(tag=TAG){need(await this.readClaim(tag)===null,"existing_pilot_claim_reconcile")},
  async claim(branch,tag=TAG){need(tag===TAG||tag===TAG2,"invalid_pilot_generation");const r=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));need(/^[a-f0-9]{40}$/.test(r?.object?.sha),"branch_identity");const made=await api(path+"/git/refs","POST",{ref:"refs/tags/"+tag,sha:r.object.sha});need(made?.ref==="refs/tags/"+tag&&made.object?.sha===r.object.sha,"claim_unverified")},
  async create(meta,tag=TAG){need(tag===TAG||tag===TAG2,"invalid_pilot_generation");const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,body:JSON.stringify(meta)});need(r?.tag_name===tag&&r.name===tag&&r.body===JSON.stringify(meta)&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0,"release_identity");return r.id},
- async update(rid,meta,tag=TAG){need(tag===TAG||tag===TAG2,"invalid_pilot_generation");const r=await api(path+"/releases/"+rid,"PATCH",{body:JSON.stringify(meta)});need(r?.id===rid&&r.tag_name===tag&&r.draft===true,"release_update_unverified")},
+ async update(rid,meta,tag=TAG){
+  need(tag===TAG||tag===TAG2,"invalid_pilot_generation");const body=JSON.stringify(meta),endpoint=path+"/releases/"+rid;
+  const matches=r=>r?.id===rid&&r.tag_name===tag&&r.name===tag&&r.draft===true&&r.body===body;
+  // Preserve the draft's identity explicitly; a body-only PATCH can produce an untagged draft.
+  const r=await api(endpoint,"PATCH",{tag_name:tag,name:tag,draft:true,body});need(matches(r),"release_update_unverified");
+  need(matches(await api(endpoint)),"release_readback_unverified");
+ },
  async assets(rid){const a=await api(path+"/releases/"+rid+"/assets?per_page=100");need(Array.isArray(a)&&a.length<=1,"unexpected_assets");return a},
  async upload(rid,raw){return (await request("https://uploads.github.com"+path+"/releases/"+rid+"/assets?name=caption.srt","POST",raw)).json()},
  async readback(aid){const r=await fetcher("https://api.github.com"+path+"/releases/assets/"+aid,{headers:{...headers,Accept:"application/octet-stream"},redirect:"manual"});if(r.status===200)return bytes(r);need(r.status===302,"asset_readback_failed");const u=new URL(r.headers.get("location"));need(u.protocol==="https:"&&["release-assets.githubusercontent.com","objects.githubusercontent.com","github-releases.githubusercontent.com"].includes(u.hostname)&&!u.username&&!u.password&&!u.port,"asset_redirect_denied");const body=await fetcher(u,{redirect:"manual"});need(body.status===200,"asset_readback_failed");return bytes(body)},
