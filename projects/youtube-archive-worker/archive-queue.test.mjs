@@ -91,6 +91,7 @@ test("inspection produces unique track work and download is prioritized ahead of
   const done=f.q.completeInspection(r);assert.equal(done.enqueued.length,2);
   assert.equal(f.q.completeInspection(r).replayed,true);
   assert.throws(()=>f.q.completeInspection({...r,evidenceSha256:track}),/terminal_conflict/);
+  assert.throws(()=>f.q.completeInspection({...r,trackSha256s:[track]}),/terminal_conflict/);
   assert.equal(f.q.claimNext().job.kind,"download");
   assert.equal(f.q.status().catalog,2);
   assert.equal(f.q.status().coveredVideos,0);
@@ -119,6 +120,7 @@ test("transfer requires exact identity, verified destination evidence and immuta
   assert.equal(f.q.completeTransfer(r).state,"verified");
   assert.deepEqual(f.q.completeTransfer(r),f.q.completeTransfer(r));
   assert.throws(()=>f.q.completeTransfer({...r,bytes:101}),/terminal_conflict/);
+  f.advance(1000);assert.throws(()=>f.q.completeTransfer({...r,receivedUtc:iso(f.now)}),/terminal_conflict/);
   assert.equal(f.q.status().coveredVideos,1);assert.equal(f.q.status().counts.unknown,0);
  }finally{f.close()}
 });
@@ -140,6 +142,14 @@ test("refresh needs actual new catalog and track observations; preserves old rec
   f.advance(7*DAY);
   assert.equal(f.q.retentionDue()[0].expired,true);
   assert.equal(f.q.status().coveredVideos,1);
+  assert.equal(f.q.claimNext().reason,"expired_asset_reconciliation_required");
+  const proof={operationId:old.operationId,releaseId:123,assetId:456,status:"verified_absent",evidenceSha256:track};
+  assert.throws(()=>f.q.confirmExpiredAssetAbsent({...proof,assetId:457}),/purge_identity_mismatch/);
+  assert.equal(f.q.confirmExpiredAssetAbsent(proof).reason,"expired_asset_absent");
+  assert.equal(f.q.confirmExpiredAssetAbsent(proof).reason,"expired_asset_absent");
+  assert.equal(f.q.retentionDue().length,0);
+  assert.equal(f.q.status().coveredVideos,1);
+  assert.notEqual(f.q.claimNext().reason,"expired_asset_reconciliation_required");
  }finally{f.close()}
 });
 test("pause stops claims; expired pending tasks never start",()=>{
