@@ -1,3 +1,4 @@
+import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
 import {isSequentialPolicyTransition,isSequentialArchivePolicy} from "./archive-sequential-policy.mjs";
 import {configuredArchivePolicy} from "./archive-consent.mjs";
 import { createHash } from "node:crypto";
@@ -52,6 +53,9 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
   need(oldCount === 0 || oldCount === POLICY_KEYS.length, "consent_policy_incomplete");
   for (const candidate of [oldCount ? old : null, provided.length ? supplied : null]) {
     if (!candidate) continue;
+    // The bundled full notice is implemented and testable, but publishing it
+    // before the consent-update flow and full executor are ready is forbidden.
+    need(candidate.ARCHIVE_CONSENT_POLICY_VERSION !== FULL_ARCHIVE_POLICY.version, "full_archive_runtime_not_ready");
     const publication = archivePublicationShape(candidate);
     need(publication && publication.policy.url === candidate.ARCHIVE_CONSENT_POLICY_URL &&
       createHash("sha256").update(publication.bytes).digest("hex") === publication.policy.sha256,

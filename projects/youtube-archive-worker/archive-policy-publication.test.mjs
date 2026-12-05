@@ -40,3 +40,21 @@ test("UTF-8 size measured in bytes, not characters",()=>{
  const text="я".repeat(MAX_NOTICE_BYTES/2+1);
  assert.equal(archivePublicationShape({...policy,ARCHIVE_CONSENT_POLICY_TEXT:text}),null);
 });
+
+import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING,FULL_ARCHIVE_NOTICE_TEXT,FULL_ARCHIVE_NOTICE_BYTES} from "./archive-full-notice.mjs";
+const fullEnv={ARCHIVE_CONSENT_POLICY_VERSION:FULL_ARCHIVE_POLICY.version,ARCHIVE_CONSENT_POLICY_SHA256:FULL_ARCHIVE_POLICY.sha256,ARCHIVE_CONSENT_POLICY_URL:FULL_ARCHIVE_POLICY.url,ARCHIVE_CONSENT_POLICY_TEXT:FULL_ARCHIVE_NOTICE_BINDING};
+test("the long bundled full notice has exact immutable bytes and fits without an oversized binding",async()=>{
+ assert.equal(Buffer.byteLength(FULL_ARCHIVE_NOTICE_TEXT,"utf8"),FULL_ARCHIVE_NOTICE_BYTES);
+ assert.ok(FULL_ARCHIVE_NOTICE_BYTES>MAX_NOTICE_BYTES);
+ assert.equal(createHash("sha256").update(FULL_ARCHIVE_NOTICE_TEXT).digest("hex"),FULL_ARCHIVE_POLICY.sha256);
+ const p=await verifiedArchivePublication(fullEnv);
+ assert.equal(p.text,FULL_ARCHIVE_NOTICE_TEXT);
+ assert.equal(p.bytes.length,FULL_ARCHIVE_NOTICE_BYTES);
+ assert.equal(await (await archiveNoticeResponse(new Request(ARCHIVE_NOTICE_URL),fullEnv)).text(),FULL_ARCHIVE_NOTICE_TEXT);
+ // A code version change is not a change to the processing notice.
+ assert.deepEqual((await verifiedArchivePublication({...fullEnv,WORKER_VERSION:"next-release"})).policy,p.policy);
+});
+test("the full notice cannot be substituted, aliased, or enabled before production readiness",async()=>{
+ for(const patch of [{ARCHIVE_CONSENT_POLICY_VERSION:"other"},{ARCHIVE_CONSENT_POLICY_SHA256:"0".repeat(64)},{ARCHIVE_CONSENT_POLICY_URL:"https://other.invalid/privacy"},{ARCHIVE_CONSENT_POLICY_TEXT:FULL_ARCHIVE_NOTICE_TEXT},{ARCHIVE_CONSENT_POLICY_TEXT:"changed",ARCHIVE_CONSENT_POLICY_SHA256:createHash("sha256").update("changed").digest("hex")}])assert.equal(await verifiedArchivePublication({...fullEnv,...patch}),null);
+ assert.throws(()=>archiveDeploymentConfig([],{consentNamespace:"YES",policy:fullEnv}),/full_archive_runtime_not_ready/);
+});
