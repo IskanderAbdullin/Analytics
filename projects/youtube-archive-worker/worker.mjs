@@ -90,12 +90,25 @@ export default {async fetch(req,env={}){
  if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.6"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
- if(msg.method==="tools/list")return rpc(msg.id,{tools:env.cloudArchiveEnv?[...tools,...archiveTools]:tools});
+ const fullConsentTools=[
+ ...(typeof env.fullArchiveControl?.prepare==="function"&&typeof env.fullArchiveControl?.complete==="function"?[
+  {name:"youtube_cloud_archive_full_consent_prepare",description:"Prepare a one-time owner-facing full archive consent form using the existing authenticated connection. Does not accept conditions or grant new Google permissions.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"youtube_cloud_archive_full_consent_complete",description:"Complete the same already authenticated owner grant after an actual explicit confirmation in the separate browser form. Never accepts on behalf of the owner.",inputSchema:{type:"object",properties:{},additionalProperties:false}}
+ ]:[]),
+ ...(typeof env.fullArchiveControl?.stop==="function"?[{name:"youtube_cloud_archive_full_consent_stop",description:"Explicit owner request only: stop full scheduled archive consent locally, cancel pending enrollment, preserve unrelated Google authorizations.",inputSchema:{type:"object",properties:{confirm:{const:"stop-full-archive"}},required:["confirm"],additionalProperties:false}}]:[])
+ ];
+ if(msg.method==="tools/list")return rpc(msg.id,{tools:env.cloudArchiveEnv?[...tools,...archiveTools,...fullConsentTools]:tools});
  if(msg.method!=="tools/call")return error(msg.id,-32601,"Method not found");
  try{
   const name=msg.params?.name,args=msg.params?.arguments??{};
   if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("Invalid arguments");
   const serverAuthenticated=typeof env.getGoogleBearer==="function";
+  if(["youtube_cloud_archive_full_consent_prepare","youtube_cloud_archive_full_consent_complete","youtube_cloud_archive_full_consent_stop"].includes(name)){
+   if(!serverAuthenticated||!fullConsentTools.some(t=>t.name===name))throw Error("owner_grant_required");
+   const action=name.endsWith("_prepare")?"prepare":name.endsWith("_complete")?"complete":"stop";
+   if(action==="stop"?Object.keys(args).length!==1||args.confirm!=="stop-full-archive":Object.keys(args).length!==0)throw Error("invalid_archive_request");
+   const result=await env.fullArchiveControl[action]();return rpc(msg.id,{content:[{type:"text",text:JSON.stringify(result)}]});
+  }
   if(name==="youtube_cloud_archive_authorization_revoke"){
    if(!serverAuthenticated||typeof env.revokeGoogleAuthorization!=="function")throw new Error("owner_grant_required");
    if(Object.keys(args).length!==1||args.confirm!=="revoke-google-project-authorization")throw new Error("project_revocation_confirmation_required");

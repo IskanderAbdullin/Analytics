@@ -1,4 +1,5 @@
 import { observationMatches } from "./quota-observation.mjs";
+import {FULL_QUEUE_OPERATION,fullPlanUnits,fullPlanBinding,readFullPlan,fullOutcomeAllowed} from "./archive-full-quota-plan.mjs";
 
 const VERSION = "youtube-quota-coordinator-v2";
 const PACIFIC = "America/Los_Angeles";
@@ -23,7 +24,7 @@ export async function historicalLeaseBinding(row) {
   const [operation,...facts]=historicalLeaseTuple(row);
   return sha256Text(JSON.stringify(["archive-owner-historical-deferral-v1",await sha256Text(operation),...facts]));
 }
-const SOURCE_COSTS = Object.freeze({channels:1,videos:1,captions:50,caption_content:200});
+const SOURCE_COSTS = Object.freeze({channels:1,playlist_items:1,videos:1,captions:50,caption_content:200});
 
 function need(condition, code) {
   if (!condition) throw new Error(code);
@@ -132,6 +133,10 @@ export class QuotaCoordinator {
           deferred_utc TEXT NOT NULL,
           reason TEXT NOT NULL CHECK(reason='owner_deferred_historical_unknown')
         );
+        CREATE TABLE IF NOT EXISTS quota_full_receipts (
+          operation_id TEXT PRIMARY KEY,
+          evidence TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS quota_source_journal (
           operation_id TEXT NOT NULL,
           ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),
@@ -187,6 +192,28 @@ export class QuotaCoordinator {
           DROP TABLE quota_operations;
           ALTER TABLE quota_operations_terminal_v3 RENAME TO quota_operations;
           CREATE INDEX quota_operations_by_day ON quota_operations(pacific_day,status);
+        `);
+      }
+      // Add the catalog-only journal step without reinterpreting old rows.
+      // A version marker makes this transactional migration restart-safe.
+      this.sql.exec("CREATE TABLE IF NOT EXISTS quota_schema_migrations (name TEXT PRIMARY KEY)");
+      if(!this.sql.exec("SELECT name FROM quota_schema_migrations WHERE name='catalog-journal-v1'").toArray().length){
+        this.sql.exec(`
+          CREATE TABLE quota_source_journal_catalog_v1 (
+            operation_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),
+            kind TEXT NOT NULL CHECK(kind IN ('channels','playlist_items','videos','captions','caption_content')),
+            units INTEGER NOT NULL CHECK(units > 0),
+            started_utc TEXT NOT NULL,
+            completed_utc TEXT,
+            http_status INTEGER CHECK(http_status = 200),
+            CHECK((completed_utc IS NULL) = (http_status IS NULL)),
+            PRIMARY KEY(operation_id,ordinal)
+          );
+          INSERT INTO quota_source_journal_catalog_v1 SELECT operation_id,ordinal,kind,units,started_utc,completed_utc,http_status FROM quota_source_journal;
+          DROP TABLE quota_source_journal;
+          ALTER TABLE quota_source_journal_catalog_v1 RENAME TO quota_source_journal;
+          INSERT INTO quota_schema_migrations(name) VALUES ('catalog-journal-v1');
         `);
       }
       // Preserve idempotent replay when upgrading records written by coordinator v1.
@@ -275,18 +302,28 @@ export class QuotaCoordinator {
     return this.reserve({operationId:body.operationId,projectId:body.projectId,clientId:BOOTSTRAP_CLIENT,units:BOOTSTRAP_UNITS},true);
   }
 
-  reserve(body, bootstrap = false) {
+  // Internal candidate only. No fetch route or MCP tool calls this method.
+  // A future trusted executor must verify the owner, full consent, exact queue
+  // job/source evidence and admission gates before calling it.
+  reserveFull(body) {
+    need(body&&Object.keys(body).sort().join(",")==="evidenceSha256,kind,operationId,projectId"&&FULL_QUEUE_OPERATION.test(body.operationId??""),"full_plan_invalid");
+    const binding=fullPlanBinding(body.kind,body.evidenceSha256);
+    return this.reserve({operationId:body.operationId,clientId:"youtube-archive-owner",units:fullPlanUnits(body.kind),projectId:body.projectId},false,binding);
+  }
+
+  reserve(body, bootstrap = false, fullBinding = null) {
     const now = this.now();
     const operationId = body.operationId;
     const clientId = body.clientId;
     const units = body.units;
     need(operationShape(operationId), "invalid_operation_id");
+    need(fullBinding===null?!operationId.startsWith("archive-q-"):(!bootstrap&&FULL_QUEUE_OPERATION.test(operationId)),"full_plan_required");
     need(clientShape(clientId), "invalid_client_id");
     need(bootstrap ? clientId === BOOTSTRAP_CLIENT && units === BOOTSTRAP_UNITS : ALLOWED_CLIENTS.has(clientId), "client_not_registered");
     need(Number.isSafeInteger(units) && units > 0 && units <= LOCAL_CAP, "invalid_reservation_units");
     const day = pacificDay(now);
     // Operation identity and request shape remain stable across Pacific quota-day boundaries.
-    const requestHash = `${VERSION}|${clientId}|${units}`;
+    const requestHash = fullBinding===null?`${VERSION}|${clientId}|${units}`:`${VERSION}|${clientId}|${fullBinding}`;
 
     return this.ctx.storage.transactionSync(() => {
       const existing = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", operationId).toArray()[0];
@@ -406,8 +443,9 @@ export class QuotaCoordinator {
     if(complete)need(body.httpStatus===200,"invalid_source_step");
     return this.ctx.storage.transactionSync(()=>{
       const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",body.operationId).toArray()[0];
-      need(row&&row.status==="started"&&row.client_id==="youtube-archive-owner"&&Number(row.units)===291&&Number(row.observation_attested)===1,"source_journal_operation_not_started");
-      need(!(row.operation_id.startsWith("p3-inspect-")&&body.kind==="caption_content"),"inspection_content_forbidden");
+      const full=readFullPlan(row);
+      need(row&&row.status==="started"&&row.client_id==="youtube-archive-owner"&&(full||Number(row.units)===291)&&Number(row.observation_attested)===1,"source_journal_operation_not_started");
+      need(!((row.operation_id.startsWith("p3-inspect-")||full?.kind==="inspect")&&body.kind==="caption_content"),"inspection_content_forbidden");
       need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&row.project_id===body.projectId&&this.env.YOUTUBE_QUOTA_PROJECT_ID===body.projectId,"quota_project_id_mismatch");
       const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
       need(lease?.operation_id===body.operationId,"source_lease_mismatch");
@@ -421,7 +459,9 @@ export class QuotaCoordinator {
       need(now>=isoTime(row.started_utc,"source_journal_time_invalid")&&now<isoTime(row.expires_utc,"stored_ticket_invalid"),"source_step_expired");
       need(body.ordinal===entries.length+1&&(!last||last.completedUtc!==null),"source_step_already_opened");
       if(last)need(now>=isoTime(last.completedUtc,"source_journal_time_invalid"),"source_journal_time_invalid");
-      const allowed=!last?["channels"]:last.kind==="channels"?(entries.length<20?["channels","videos"]:["videos"]):last.kind==="videos"?["captions"]:last.kind==="captions"?["caption_content"]:[];
+      const catalog=full?.kind==="catalog_page";
+      const afterOwner=catalog?"playlist_items":"videos";
+      const allowed=!last?["channels"]:last.kind==="channels"?(entries.length<20?["channels",afterOwner]:[afterOwner]):catalog?(last.kind==="playlist_items"?["videos"]:[]):last.kind==="videos"?["captions"]:last.kind==="captions"?["caption_content"]:[];
       need(allowed.includes(body.kind),"source_sequence_invalid");
       const units=SOURCE_COSTS[body.kind];
       need(entries.reduce((sum,r)=>sum+r.units,0)+units<=Number(row.units),"source_budget_exhausted");
@@ -471,12 +511,63 @@ export class QuotaCoordinator {
     });
   }
 
+  // Read exact durable full operation status for internal reconciliation.
+  fullOperationState(operationId) {
+    need(FULL_QUEUE_OPERATION.test(operationId??""),"full_plan_invalid");
+    const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",operationId).toArray()[0];
+    if(!row)return null;
+    const plan=readFullPlan(row);
+    return {...this.ticket(row),plan,sourceJournal:this.sourceJournal(operationId)};
+  }
+
+  // Internal candidate only. Settle a full operation against its own durable
+  // journal and exact evidence binding. The whole reserved amount remains
+  // charged; no refunds or changes to existing quota observations.
+  settleFull(body) {
+    need(body&&Object.keys(body).sort().join(",")==="evidenceSha256,operationId,outcome,projectId,receiptSha256"&&FULL_QUEUE_OPERATION.test(body.operationId??"")&&typeof body.receiptSha256==="string"&&/^[a-f0-9]{64}$/.test(body.receiptSha256)&&body.receiptSha256!=="0".repeat(64),"full_receipt_invalid");
+    return this.ctx.storage.transactionSync(()=>{
+      const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",body.operationId).toArray()[0];
+      const plan=readFullPlan(row);
+      need(plan&&plan.evidenceSha256===body.evidenceSha256&&Number(row.observation_attested)===1,"full_plan_binding_invalid");
+      need(projectShape(this.env.YOUTUBE_QUOTA_PROJECT_ID)&&body.projectId===row.project_id&&body.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID,"quota_project_id_mismatch");
+      const journal=this.sourceJournal(row.operation_id);
+      need(fullOutcomeAllowed(plan,body.outcome,journal),"full_receipt_journal_mismatch");
+      const evidence=JSON.stringify([body.evidenceSha256,body.outcome,body.receiptSha256]);
+      const prior=this.sql.exec("SELECT evidence FROM quota_full_receipts WHERE operation_id=?",row.operation_id).toArray()[0];
+      const result={operationId:row.operation_id,status:"success",outcome:body.outcome,chargedUnits:Number(row.units),unitsAttempted:journal.reduce((sum,step)=>sum+step.units,0)};
+      if(row.status==="success"){
+        need(prior?.evidence===evidence,"full_receipt_replay_mismatch");
+        return result;
+      }
+      let recovered=false;
+      if(row.status==="unknown"&&body.outcome==="asset_verified"&&plan.kind==="one_track"){
+        // Only the private full queue can stage a verified-copy recovery.
+        // A bare unknown operation or a caller assertion is insufficient.
+        const tables=this.sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('archive_full_reconciled_receipts','archive_queue_combined_receipts')").toArray();
+        if(tables.length===2){
+          const r=this.sql.exec("SELECT * FROM archive_full_reconciled_receipts WHERE operation_id=?",row.operation_id).toArray()[0];
+          const s=this.sql.exec("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",row.operation_id).toArray()[0];
+          recovered=!!r&&!!s&&r.evidence_sha256===body.evidenceSha256&&s.evidence_sha256===body.evidenceSha256&&r.receipt_sha256===body.receiptSha256&&s.receipt_sha256===body.receiptSha256&&r.prior_settled_utc===row.settled_utc;
+        }
+      }
+      need(!prior&&(row.status==="started"||recovered),"full_operation_not_started");
+      const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
+      need(lease?.operation_id===row.operation_id,"source_lease_mismatch");
+      this.sql.exec("INSERT INTO quota_full_receipts(operation_id,evidence) VALUES(?,?)",row.operation_id,evidence);
+      this.sql.exec("UPDATE quota_operations SET status='success',settled_utc=? WHERE operation_id=? AND status=?",new Date(this.now()).toISOString(),row.operation_id,row.status);
+      this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?",row.operation_id);
+      return result;
+    });
+  }
+
   transition(body, target) {
     const now = this.now();
     need(operationShape(body.operationId), "invalid_operation_id");
     return this.ctx.storage.transactionSync(() => {
       const row = this.sql.exec("SELECT * FROM quota_operations WHERE operation_id = ?", body.operationId).toArray()[0];
       need(row, "operation_not_found");
+      const full=readFullPlan(row);
+      need(!(full&&target==="success"),"full_receipt_required");
       // A repeated identical transition is a read of the committed result, not a second mutation.
       if (row.status === target) {
         return { operationId: body.operationId, status: target, chargedUnits: target === "closed_unused" ? 0 : Number(row.units), ...(target==="started"?{newlyStarted:false}:{}) };

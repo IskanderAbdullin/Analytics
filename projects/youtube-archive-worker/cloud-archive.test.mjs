@@ -61,7 +61,10 @@ function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.
   if(p.endsWith("/git/ref/tags/"+TAG)&&m==="GET"){if(opts.claimLookupStatus)return new Response(null,{status:opts.claimLookupStatus});if(!claimed)return new Response(null,{status:404});return Response.json(opts.badClaimIdentity?{ref:"refs/tags/unexpected",object:{sha:"a".repeat(40)}}:{ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40),type:"commit"}})}
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
   if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
-  if(p.endsWith("/releases")&&m==="GET")return Response.json(release?[release]:[]);
+  if(p.endsWith("/releases")&&m==="GET"){
+   if(opts.releasePages){const page=Number(url.searchParams.get("page")??"1");return Response.json(opts.releasePages[page-1]??(release?[release]:[]));}
+   return Response.json(release?[release]:[]);
+  }
   if(p.endsWith("/releases")&&m==="POST"){writes++;release={...JSON.parse(o.body),id:11};return Response.json(release)}
   if(p.endsWith("/releases/11")&&m==="PATCH"){release={...release,...JSON.parse(o.body)};return Response.json(release)}
   if(p.endsWith("/releases/11/assets")&&m==="POST"){writes++;asset={id:22,name:"caption.srt",size:o.body.length,state:"uploaded"};if(opts.ambiguous)return new Response(null,{status:503});return Response.json(asset)}
@@ -883,4 +886,52 @@ test("681-second discovery returns no candidate for empty, ambiguous or wrong du
   assert.equal(g.writes(),0);assert.equal(g.tags.has(TAG3),false);assert.deepEqual(g.assets.get(13),g.previousAsset);
   assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().activeLease,null);
  }
+});
+
+import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
+test("full notice acceptance is stable across software releases but cannot admit the old pilot executor",async()=>{
+ const g=await sequentialFixture(),{f,a}=g;
+ applyPolicy(f.env,FULL_ARCHIVE_POLICY);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,secondGrant,clock),/owner_consent_required/);
+ const newGrant="32345678-1234-4123-8123-123456789abc";
+ await recordArchiveAcceptance(f.env,channel,newGrant,configuredArchivePolicy(f.env),clock);
+ f.env.archiveConsentGrantId=newGrant;
+ assert.equal(await verifyArchiveConsent(f.env,channel,newGrant,clock),true);
+ f.env.WORKER_VERSION="compatible-next-release";
+ assert.equal(await verifyArchiveConsent(f.env,channel,newGrant,clock),true);
+ await observeQuota(f);
+ await assert.rejects(()=>run(f,a),/full_archive_runtime_not_ready/);
+ assert.equal((await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock)).dispatch,"full_archive_runtime_not_ready");
+ assert.equal(f.stats().yt,0);assert.equal(g.writes(),0);assert.equal(f.quota.status().chargedUnits,0);
+ await revokeArchiveConsent(f.env,channel,newGrant);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,newGrant,clock),/owner_consent_required/);
+});
+test("hypothetical full notice transition preserves both earlier copies without extending either deadline",async()=>{
+ const g=await sequentialFixture(),{f,a}=g;await observeQuota(f);await run(f,a);
+ const older=structuredClone(g.releases.get(13)),newer=structuredClone(g.releases.get(12));
+ const assets=structuredClone(g.assets),written=g.writes(),calls=f.stats().yt;
+ applyPolicy(f.env,FULL_ARCHIVE_POLICY);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,secondGrant,clock),/owner_consent_required/);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.deepEqual(g.releases.get(13),older);assert.deepEqual(g.releases.get(12),newer);
+ assert.deepEqual(g.assets,assets);assert.equal(g.writes(),written);assert.equal(f.stats().yt,calls);
+ await revokeArchiveConsent(f.env,channel,secondGrant);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(g.releases.has(12),false);assert.deepEqual(g.releases.get(13),older);
+});
+
+test("legacy maintenance and status find retained pilots after 200 unrelated full-archive drafts",async()=>{
+ const pages=Array.from({length:2},(_,p)=>Array.from({length:100},(_,i)=>({id:1000+p*100+i,tag_name:"full-fixture-"+p+"-"+i,name:"full-fixture-"+p+"-"+i,draft:true,body:JSON.stringify({schema:"owner-full-archive-v1"})})));
+ const f=fixture({releasePages:pages});await observeQuota(f);
+ const result=await run(f,await args());assert.equal(result.verified,true);
+ const s=await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+ assert.equal(s.phase,"verified");const writes=f.stats().writes;
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(f.stats().writes,writes);assert.equal(f.stats().release.id,11);assert.ok(f.stats().asset);
+});
+test("repeated release page fails closed before maintenance or archive mutation",async()=>{
+ const page=Array.from({length:100},(_,i)=>({id:1000+i,tag_name:"fixture-"+i,draft:true,body:""}));
+ const f=fixture({releasePages:[page,page]});
+ await assert.rejects(()=>maintainCloud({cron:CRON},f.env,f.fetcher,clock),/release_inventory_incomplete/);
+ assert.equal(f.stats().writes,0);assert.equal(f.stats().yt,0);
 });

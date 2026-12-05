@@ -1,3 +1,5 @@
+import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
+import {FULL_QUEUE_OPERATION} from "./archive-full-quota-plan.mjs";
 import {isSequentialArchivePolicy} from "./archive-sequential-policy.mjs";
 import {configuredArchivePolicy,verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
 import {pilotAuthorization,pilotRequestDigest} from "./quota-pilot-activation.mjs";
@@ -44,6 +46,12 @@ function quotaStub(env){
  const stub=ns.get(ns.idFromName(QUOTA_COORDINATOR_NAME));
  need(stub&&typeof stub.fetch==="function","quota_coordinator_unavailable");
  return stub;
+}
+export async function callFullScheduledTick(env){
+ const stub=quotaStub(env),res=await stub.fetch(new Request("https://quota.internal/full-scheduled",{method:"POST"}));
+ let result;try{result=await res.json()}catch{throw Error("full_scheduled_invalid_response")}
+ need(res.ok&&["idle","blocked","verified","deferred"].includes(result?.state),"full_scheduled_failed");
+ return result;
 }
 async function quotaCall(env,path,body){
  const stub=quotaStub(env);
@@ -122,7 +130,25 @@ function github(env,fetcher){
     const approved=await Promise.all(c.map(async x=>eq(x?.login,owner)||eq(x?.login,"donshoute-lang")||(typeof x?.login==="string"&&await hash(encoder.encode(x.login.toLowerCase()))===ARCHIVE_APPROVED_COLLABORATOR_SHA256)));
     need(approved.every(Boolean),"archive_collaborator_not_approved");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
- async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>{if(PILOT_TAGS.includes(r.tag_name)||PILOT_TAGS.includes(r.name))return true;try{return JSON.parse(r.body)?.schema===MARK}catch{return false}})},
+ async releases(){
+  // Full archive drafts may grow well beyond a single 100-item page.
+  // Only legacy pilot records are returned; unrelated/full-archive drafts
+  // are never inspected as pilot assets or purged by the legacy maintenance.
+  // Use fixed same-repository page numbers; never follow an arbitrary URL.
+  const seen=new Set(),pilots=[];
+  for(let page=1;page<=100;page++){
+   const rows=await probe("release_list",path+"/releases?per_page=100"+(page===1?"":"&page="+page));
+   need(Array.isArray(rows)&&rows.length<=100,"release_inventory_incomplete");
+   for(const r of rows){
+    need(Number.isSafeInteger(r?.id)&&r.id>0&&!seen.has(r.id),"release_inventory_incomplete");
+    seen.add(r.id);
+    let marked=false;try{marked=JSON.parse(r.body)?.schema===MARK}catch{}
+    if(PILOT_TAGS.includes(r.tag_name)||PILOT_TAGS.includes(r.name)||marked)pilots.push(r);
+   }
+   if(rows.length<100)return pilots;
+  }
+  throw Error("release_inventory_incomplete");
+ },
  async readRelease(rid){need(Number.isSafeInteger(rid)&&rid>0,"release_identity");return api(path+"/releases/"+rid,"GET",undefined,true)},
  async readClaim(tag=TAG){need(PILOT_TAGS.includes(tag),"invalid_pilot_generation");const r=await request("https://api.github.com"+path+"/git/ref/tags/"+tag,"GET",undefined,undefined,true);if(r===null)return null;const ref=await r.json();need(ref?.ref==="refs/tags/"+tag&&ref.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(ref.object?.sha),"pilot_claim_identity_unverified");return ref.object.sha},
  async requireUnclaimed(tag=TAG){need(await this.readClaim(tag)===null,"existing_pilot_claim_reconcile")},
@@ -138,9 +164,80 @@ function github(env,fetcher){
  async assets(rid){const a=await api(path+"/releases/"+rid+"/assets?per_page=100");need(Array.isArray(a)&&a.length<=1,"unexpected_assets");return a},
  async upload(rid,raw){return (await request("https://uploads.github.com"+path+"/releases/"+rid+"/assets?name=caption.srt","POST",raw)).json()},
  async readback(aid){const r=await fetcher("https://api.github.com"+path+"/releases/assets/"+aid,{headers:{...headers,Accept:"application/octet-stream"},redirect:"manual"});if(r.status===200)return bytes(r);need(r.status===302,"asset_readback_failed");const u=new URL(r.headers.get("location"));need(u.protocol==="https:"&&["release-assets.githubusercontent.com","objects.githubusercontent.com","github-releases.githubusercontent.com"].includes(u.hostname)&&!u.username&&!u.password&&!u.port,"asset_redirect_denied");const body=await fetcher(u,{redirect:"manual"});need(body.status===200,"asset_readback_failed");return bytes(body)},
+ // Full-archive operation transport: the random durable operation ID is the
+ // claim namespace. Pilot tags, releases and assets are never selected here.
+ fullOperation(operationId){
+  need(typeof operationId==="string"&&FULL_QUEUE_OPERATION.test(operationId),"full_destination_operation_invalid");
+  const tag="archive-full-v1-"+operationId.slice("archive-q-".length),ref="refs/tags/"+tag;
+  const refPath=()=>path+"/git/ref/tags/"+tag;
+  const positive=n=>Number.isSafeInteger(n)&&n>0;
+  const readClaim=async()=>{const r=await api(refPath(),"GET",undefined,true);if(r===null)return null;
+   need(r?.ref===ref&&r.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(r.object.sha),"full_destination_claim_identity");return r.object.sha};
+  const match=(r,rid,body)=>r?.id===rid&&positive(rid)&&r.tag_name===tag&&r.name===tag&&r.draft===true&&r.prerelease===false&&r.body===body;
+  const releasePath=rid=>{need(positive(rid),"full_destination_release_identity");return path+"/releases/"+rid};
+  const verifyRelease=async(rid,body)=>{need(match(await api(releasePath(rid)),rid,body),"full_destination_release_readback");};
+  const self=this;
+  return {
+   async claim(branch){
+    need(await readClaim()===null,"full_destination_claim_exists");
+    need(typeof branch==="string"&&/^[A-Za-z0-9_.-]+$/.test(branch),"full_destination_branch_invalid");
+    const b=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));
+    need(b?.ref==="refs/heads/"+branch&&b.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(b.object.sha),"full_destination_branch_identity");
+    const sha=b.object.sha,made=await api(path+"/git/refs","POST",{ref,sha});
+    need(made?.ref===ref&&made.object?.type==="commit"&&made.object.sha===sha&&await readClaim()===sha,"full_destination_claim_unverified");
+    return sha;
+   },
+   async verifyClaim(sha){need(await readClaim()===sha,"full_destination_claim_changed")},
+   async create(body){need(typeof body==="string"&&body.length<=4096,"full_destination_metadata_invalid");
+    const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
+    need(match(r,r?.id,body),"full_destination_release_identity");await verifyRelease(r.id,body);return r.id;},
+   verifyRelease,
+   // Draft releases may not be returned by the published-tag lookup.
+   // Scan the exact repository inventory, never arbitrary URLs or tags.
+   async findRelease(){
+    const seen=new Set();let found=null;
+    for(let page=1;page<=100;page++){
+     const rows=await probe("release_list",path+"/releases?per_page=100"+(page===1?"":"&page="+page));
+     need(Array.isArray(rows)&&rows.length<=100,"full_destination_inventory_incomplete");
+     for(const r of rows){
+      need(positive(r?.id)&&!seen.has(r.id),"full_destination_inventory_incomplete");seen.add(r.id);
+      if(r.tag_name===tag||r.name===tag){
+       need(!found&&typeof r.body==="string"&&match(r,r.id,r.body),"full_destination_release_identity");
+       found={id:r.id,body:r.body};
+      }
+     }
+     if(rows.length<100)return found;
+    }
+    throw Error("full_destination_inventory_incomplete");
+   },
+   async readRelease(rid){const r=await api(releasePath(rid),"GET",undefined,true);if(r===null)return null;
+    need(typeof r.body==="string"&&match(r,rid,r.body),"full_destination_release_identity");return r.body},
+   async assetMeta(aid){need(positive(aid),"full_destination_asset_identity");return api(path+"/releases/assets/"+aid,"GET",undefined,true)},
+   async removeAsset(rid,body,aid){await verifyRelease(rid,body);const assets=await self.assets(rid);
+    need(assets.length===1&&assets[0].id===aid,"full_destination_asset_identity");await self.deleteAsset(aid);
+    need((await self.assets(rid)).length===0,"full_destination_asset_absence_unverified")},
+   async removeRelease(rid,body){await verifyRelease(rid,body);need((await self.assets(rid)).length===0,"full_destination_release_not_empty");await self.deleteRelease(rid)},
+   async assets(rid){const rows=await self.assets(rid);return rows},
+   async upload(rid,raw){need(positive(rid),"full_destination_release_identity");return self.upload(rid,raw)},
+   async readback(aid){need(positive(aid),"full_destination_asset_identity");return self.readback(aid)},
+   async finish(rid,body){need(typeof body==="string"&&body.length<=4096,"full_destination_metadata_invalid");
+    const r=await api(releasePath(rid),"PATCH",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
+    need(match(r,rid,body),"full_destination_release_identity");await verifyRelease(rid,body);
+   }
+  };
+ },
  async deleteAsset(aid){await api(path+"/releases/assets/"+aid,"DELETE");need(await api(path+"/releases/assets/"+aid,"GET",undefined,true)===null,"asset_absence_unverified")},
  async deleteRelease(rid){await api(path+"/releases/"+rid,"DELETE");need(await api(path+"/releases/"+rid,"GET",undefined,true)===null,"release_absence_unverified")}
  };
+}
+// Trusted internal transport only. Production construction must call
+// prepareArchiveEnv on its own Worker bindings, never accept MCP inputs.
+// The existing exact repo ID, private visibility, token owner and collaborator
+// checks apply before any mutation of a full archive operation.
+export function createFullArchiveGitHubTransport(preparedEnv,fetcher=fetch){
+ need(preparedEnv?.archiveDestinationVerified===true&&hex(preparedEnv.archiveRepositoryIdDigest),"full_destination_not_verified");
+ const gh=github(preparedEnv,fetcher);
+ return {check:()=>gh.check(),operation:op=>gh.fullOperation(op)};
 }
 function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(PILOT_TAGS.includes(r.tag_name)&&r.name===r.tag_name&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256))&&(r.tag_name===TAG?m.generation===undefined:m.generation===generationOf(r.tag_name)&&hex(m.operationSha256)&&hex(m.consentGrantSha256))&&(r.tag_name!==TAG3||m.phase!=="verified"||Number.isSafeInteger(m.assetId)&&m.assetId>0&&Number.isSafeInteger(m.size)&&m.size>0&&hex(m.sha256)&&Number.isSafeInteger(m.cues)&&m.cues>0),"unexpected_pilot_release");return m}
 function inventory(rows){need(rows.length<=PILOT_TAGS.length&&new Set(rows.map(r=>r.tag_name)).size===rows.length&&new Set(rows.map(r=>r.id)).size===rows.length,"ambiguous_release");return rows.map(r=>({r,m:metaOf(r)}))}
@@ -266,7 +363,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    ownerConsentVerified,
    maintenanceHealthy,
    phase:currentPhase(rows),
-   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length&&!activation?.destination?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!activation||activation.quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":destinationError??"ready",
+   dispatch:env.ARCHIVE_CONSENT_POLICY_VERSION===FULL_ARCHIVE_POLICY.version?"full_archive_runtime_not_ready":!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length&&!activation?.destination?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!activation||activation.quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":destinationError??"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
@@ -307,6 +404,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  }
  if(name==="youtube_cloud_archive_purge"){need(a&&a.confirm==="delete-cloud-pilot"&&(Object.keys(a).sort().join(",")==="confirm"||(Object.keys(a).sort().join(",")==="confirm,generation"&&[1,2,3].includes(a.generation))),"delete_confirmation_required");await gh.check();return purge(gh,now,true,undefined,a.generation)}
  need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
+ need(env.ARCHIVE_CONSENT_POLICY_VERSION!==FULL_ARCHIVE_POLICY.version,"full_archive_runtime_not_ready");
  const x=validateRequest(a,now);
  if(x.metadataOnly)need(a.operation==="p3-inspect-"+(await hash(encoder.encode(a.videoId+":"+a.trackSha256))).slice(0,32),"inspection_identity_mismatch");
  await consent();
@@ -388,7 +486,7 @@ async function purge(gh,now,force=false,env,generation){
   try{
    if(!force&&now<Date.parse(m.expiresUtc)-DAY){
     if(!m.consentGrantSha256||!env)continue;
-    const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now,r.tag_name!==TAG3);
+    const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now,r.tag_name!==TAG3,r.tag_name===TAG3);
     need(state!=="missing","archive_pilot_consent_binding_unverified");
     if(state!=="revoked"&&state!=="verification_expired")continue;
    }

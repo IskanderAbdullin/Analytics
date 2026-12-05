@@ -663,3 +663,128 @@ test("journal-bound duration mismatch may settle only completed channels and exa
  assert.equal(f.coordinator.status().activeLease,null);assert.equal(f.reserve(id).status,"terminal_no_content");
 });
 
+
+import {fullPlanUnits} from "./archive-full-quota-plan.mjs";
+const fullProject="test-youtube-project",fullEvidence="e".repeat(64),fullReceipt="f".repeat(64);
+const fullArgs=(i=1,kind="one_track")=>({operationId:"archive-q-00000000-0000-4000-8000-"+String(i).padStart(12,"0"),projectId:fullProject,kind,evidenceSha256:fullEvidence});
+function fullStart(f,args){
+ const t=f.coordinator.reserveFull(args);
+ assert.equal(t.reservedUnits,fullPlanUnits(args.kind));
+ assert.equal(f.coordinator.transition({operationId:args.operationId,projectId:fullProject},"started").newlyStarted,true);
+ return t;
+}
+function fullSteps(f,args,kinds){
+ for(const [i,kind] of kinds.entries()){
+  const step={operationId:args.operationId,projectId:fullProject,ordinal:i+1,kind};
+  f.coordinator.sourceStep(step);
+  f.coordinator.sourceStep({...step,httpStatus:200},true);
+ }
+}
+const finishArgs=(a,outcome)=>({operationId:a.operationId,projectId:a.projectId,evidenceSha256:a.evidenceSha256,receiptSha256:fullReceipt,outcome});
+test("full source plans reserve fixed worst-case units; legacy and bootstrap cannot claim queue identity",async()=>{
+ const f=fixture();f.observe();const a=fullArgs(1,"inspect");
+ assert.equal(fullPlanUnits("inspect"),71);assert.equal(fullPlanUnits("one_track"),271);
+ assert.throws(()=>f.reserve(a.operationId,{units:1}),/full_plan_required/);
+ assert.throws(()=>f.coordinator.reserveFull({...a,units:1}),/full_plan_invalid/);
+ assert.throws(()=>f.coordinator.reserveFull({...a,kind:"arbitrary"}),/full_plan_invalid/);
+ assert.throws(()=>f.coordinator.reserveFull({...a,evidenceSha256:"0".repeat(64)}),/full_plan_evidence_invalid/);
+ assert.throws(()=>f.coordinator.reserveFull({...a,projectId:"other-project-id"}),/quota_project_id_mismatch/);
+ const t=f.coordinator.reserveFull(a);
+ assert.equal(t.reservedUnits,71);assert.deepEqual(f.coordinator.reserveFull(a),t);
+ assert.throws(()=>f.coordinator.reserveFull({...a,kind:"one_track"}),/operation_replay_mismatch/);
+ assert.throws(()=>f.coordinator.reserveFull({...a,evidenceSha256:fullReceipt}),/operation_replay_mismatch/);
+ assert.throws(()=>f.coordinator.reserveFull(fullArgs(2)),/shared_executor_lease_busy/);
+ assert.equal(f.coordinator.status().chargedUnits,71);
+ const res=await f.coordinator.fetch(new Request("https://quota.internal/reserve-full",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(fullArgs(3))}));
+ assert.equal(res.ok,false);
+});
+test("typed inspection journals forbid caption content and cannot settle through generic success",()=>{
+ const f=fixture();f.observe();const a=fullArgs(1,"inspect");fullStart(f,a);
+ fullSteps(f,a,["channels","videos","captions"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:a.operationId,projectId:fullProject,ordinal:4,kind:"caption_content"}),/inspection_content_forbidden/);
+ assert.throws(()=>f.coordinator.transition({operationId:a.operationId},"success"),/full_receipt_required/);
+ assert.throws(()=>f.coordinator.settleFull(finishArgs(a,"asset_verified")),/full_receipt_journal_mismatch/);
+ const r=f.coordinator.settleFull(finishArgs(a,"metadata_verified"));
+ assert.equal(r.unitsAttempted,52);assert.equal(r.chargedUnits,71);
+ assert.deepEqual(f.coordinator.settleFull(finishArgs(a,"metadata_verified")),r);
+ assert.throws(()=>f.coordinator.settleFull({...finishArgs(a,"metadata_verified"),receiptSha256:fullEvidence}),/full_receipt_replay_mismatch/);
+ assert.equal(f.coordinator.status().activeLease,null);
+});
+test("combined single-track operation retains all owner and video checks and complete journal",()=>{
+ const f=fixture();f.observe();const a=fullArgs();fullStart(f,a);
+ assert.throws(()=>f.coordinator.settleFull(finishArgs(a,"asset_verified")),/full_receipt_journal_mismatch/);
+ fullSteps(f,a,[...Array(20).fill("channels"),"videos","captions","caption_content"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:a.operationId,projectId:fullProject,ordinal:23,kind:"caption_content"}),/source_step_already_opened/);
+ assert.throws(()=>f.coordinator.settleFull(finishArgs(a,"no_eligible_track")),/full_receipt_journal_mismatch/);
+ const r=f.coordinator.settleFull(finishArgs(a,"asset_verified"));
+ assert.equal(r.unitsAttempted,271);assert.equal(r.chargedUnits,271);
+ assert.equal(f.coordinator.status().chargedUnits,271);
+ const again=new QuotaCoordinator({storage:f.storage},f.coordinator.env);
+ assert.deepEqual(again.settleFull(finishArgs(a,"asset_verified")),r);
+ assert.equal(again.reserveFull(a).status,"success");
+});
+test("no eligible track is a completed no-content outcome with no quota refund",()=>{
+ const f=fixture();f.observe();const a=fullArgs();fullStart(f,a);
+ fullSteps(f,a,["channels","videos","captions"]);
+ const result=f.coordinator.settleFull(finishArgs(a,"no_eligible_track"));
+ assert.equal(result.unitsAttempted,52);assert.equal(result.chargedUnits,271);
+ assert.equal(f.coordinator.status().chargedUnits,271);
+});
+test("full plan must have real attestation and cannot close an incomplete or unknown source call",()=>{
+ const f=fixture();const a=fullArgs();
+ assert.throws(()=>f.coordinator.reserveFull(a),/fresh_quota_observation_required/);
+ f.observe();fullStart(f,a);
+ const s={operationId:a.operationId,projectId:fullProject,ordinal:1,kind:"channels"};
+ f.coordinator.sourceStep(s);
+ assert.throws(()=>f.coordinator.settleFull(finishArgs(a,"video_unavailable")),/full_receipt_journal_mismatch/);
+ f.coordinator.transition({operationId:a.operationId},"unknown");
+ assert.throws(()=>f.coordinator.reserveFull(fullArgs(2)),/shared_executor_lease_busy/);
+ assert.throws(()=>f.coordinator.transition({operationId:a.operationId,proof:"source_not_started"},"closed_unused"),/unused_close_requires_unstarted_operation/);
+ assert.equal(f.coordinator.status().chargedUnits,271);
+});
+test("full reservations use existing daily cap and leave 1000-unit reserve untouched",()=>{
+ const f=fixture();f.observe();
+ for(let i=1;i<=32;i++){
+  const a=fullArgs(i);fullStart(f,a);
+  fullSteps(f,a,["channels","videos","captions","caption_content"]);
+  f.coordinator.settleFull(finishArgs(a,"asset_verified"));
+ }
+ assert.equal(f.coordinator.status().chargedUnits,32*271);
+ // Fixture observation includes 100 units of other usage: 33*271+100>9000.
+ assert.throws(()=>f.coordinator.reserveFull(fullArgs(33)),/quota_allocation_insufficient/);
+ assert.equal(f.coordinator.status().activeLease,null);
+});
+
+test("catalog page uses a separate bounded plan; no caption calls and no generic settlement",()=>{
+ const f=fixture();f.observe();const a=fullArgs(1,"catalog_page");fullStart(f,a);
+ assert.equal(fullPlanUnits("catalog_page"),22);
+ fullSteps(f,a,["channels","playlist_items","videos"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:a.operationId,projectId:fullProject,ordinal:4,kind:"captions"}),/source_sequence_invalid/);
+ assert.throws(()=>f.coordinator.transition({operationId:a.operationId},"success"),/full_receipt_required/);
+ for(const outcome of ["asset_verified","no_eligible_track","video_unavailable"])assert.throws(()=>f.coordinator.settleFull(finishArgs(a,outcome)),/full_receipt_journal_mismatch/);
+ const done=f.coordinator.settleFull(finishArgs(a,"catalog_page_verified"));assert.equal(done.unitsAttempted,3);assert.equal(done.chargedUnits,22);
+ const again=new QuotaCoordinator({storage:f.storage},f.coordinator.env);
+ assert.deepEqual(again.settleFull(finishArgs(a,"catalog_page_verified")),done);
+ const b=fullArgs(2,"catalog_page");fullStart(f,b);fullSteps(f,b,["channels","playlist_items"]);
+ assert.equal(f.coordinator.settleFull(finishArgs(b,"catalog_page_verified")).unitsAttempted,2);
+ const c=fullArgs(3);fullStart(f,c);fullSteps(f,c,["channels"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:c.operationId,projectId:fullProject,ordinal:2,kind:"playlist_items"}),/source_sequence_invalid/);
+});
+test("catalog journal migration preserves complete and unknown historical rows exactly",()=>{
+ const f=fixture();f.observe();const a=fullArgs(1);fullStart(f,a);fullSteps(f,a,["channels","videos"]);
+ f.coordinator.transition({operationId:a.operationId},"unknown");
+ const before=f.coordinator.sourceJournal(a.operationId),operation=f.coordinator.fullOperationState(a.operationId);
+ // Recreate the exact pre-catalog schema with its historical rows and remove
+ // the migration marker. The constructor must perform a real upgrade.
+ f.storage.db.exec(`
+ CREATE TABLE quota_source_journal_before_catalog(operation_id TEXT NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),kind TEXT NOT NULL CHECK(kind IN ('channels','videos','captions','caption_content')),units INTEGER NOT NULL CHECK(units > 0),started_utc TEXT NOT NULL,completed_utc TEXT,http_status INTEGER CHECK(http_status=200),CHECK((completed_utc IS NULL)=(http_status IS NULL)),PRIMARY KEY(operation_id,ordinal));
+ INSERT INTO quota_source_journal_before_catalog SELECT * FROM quota_source_journal;
+ DROP TABLE quota_source_journal;
+ ALTER TABLE quota_source_journal_before_catalog RENAME TO quota_source_journal;
+ DELETE FROM quota_schema_migrations WHERE name='catalog-journal-v1';
+ `);
+ const reopened=new QuotaCoordinator({storage:f.storage},f.coordinator.env);
+ assert.deepEqual(reopened.sourceJournal(a.operationId),before);
+ assert.deepEqual(reopened.fullOperationState(a.operationId),operation);
+ assert.equal(reopened.status().activeLease.status,"unknown");assert.equal(reopened.status().chargedUnits,271);
+});
