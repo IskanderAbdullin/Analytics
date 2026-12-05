@@ -58,17 +58,22 @@ export function analyzeQuotaSeries(series,pin,window){
  const start=time(window.startUtc),end=time(window.throughUtc),seen=new Map();let sum=0,points=0;
  for(const s of series){
   const labels=s?.resource?.labels,m=s?.metric?.labels;
-  need(s?.resource?.type==="consumer_quota"&&labels?.project_id===pin.projectId&&labels.service===SERVICE&&labels.location==="global"&&Object.keys(labels).sort().join(",")==="location,project_id,service"&&s?.metric?.type===TYPE&&m?.quota_metric===pin.metric&&valid(/^[A-Za-z0-9_.\/-]{1,200}$/,m.method)&&Object.keys(m).sort().join(",")==="method,quota_metric"&&s.metricKind==="DELTA"&&s.valueType==="INT64"&&(s.unit===undefined||s.unit==="1")&&Array.isArray(s.points)&&s.points.length>0,"monitoring_usage_identity_invalid");
-  // FULL pagination can split points of one series. Merge by exact method,
+  need(s?.resource?.type==="consumer_quota"&&labels?.project_id===pin.projectId&&labels.service===SERVICE&&labels.location==="global"&&Object.keys(labels).sort().join(",")==="location,project_id,service"&&s?.metric?.type===TYPE&&m?.quota_metric===pin.metric&&(Object.keys(m).sort().join(",")==="quota_metric"||Object.keys(m).sort().join(",")==="method,quota_metric"&&(m.method===""||valid(/^[A-Za-z0-9_.\/-]{1,200}$/,m.method)))&&s.metricKind==="DELTA"&&s.valueType==="INT64"&&(s.unit===undefined||s.unit==="1")&&Array.isArray(s.points)&&s.points.length>0,"monitoring_usage_identity_invalid");
+  // Real consumer quota may be an aggregate without a populated method
+  // label. Treat omitted and empty method as the SAME series identity.
+  // An aggregate and method-level series cannot safely be summed together.
+  const method=m.method??"";
+  need(!(seen.size&&(method===""?!seen.has(""):seen.has(""))),"monitoring_usage_mixed_aggregation");
+  // FULL pagination can split points of one series. Merge by exact identity,
   // then reject duplicate or overlapping intervals across all pages.
-  const rows=seen.get(m.method)??[];
+  const rows=seen.get(method)??[];
   for(const p of s.points){
    const a=time(p?.interval?.startTime),b=time(p?.interval?.endTime),v=count(p?.value?.int64Value);
    need(b>a&&a>=start&&b<=end&&b-a<=MIN&&Object.keys(p.value).join(",")==="int64Value","monitoring_usage_interval_invalid");
    sum+=v;need(int(sum),"monitoring_usage_overflow");rows.push([a,b]);points++;
    need(points<=100000,"monitoring_usage_point_limit");
   }
-  seen.set(m.method,rows);
+  seen.set(method,rows);
  }
  let complete=true;
  for(const rows of seen.values()){
@@ -78,7 +83,7 @@ export function analyzeQuotaSeries(series,pin,window){
  }
  // A complete series is necessary but does not establish that the service
  // emits every quota-bearing method or that this metric equals YT units.
- return {reportedUnits:sum,seriesCount:seen.size,pointCount:points,intervalsComplete:complete};
+ return {reportedUnits:sum,seriesCount:seen.size,pointCount:points,intervalsComplete:complete,usageMode:seen.has("")?"aggregate":"by_method"};
 }
 export function createGoogleQuotaDiagnostic({pin,getCloudBearer,fetcher=fetch,clock=Date.now}){
  need(valid(projectShape,pin?.projectId)&&valid(numberShape,pin?.projectNumber)&&valid(metricShape,pin?.metric)&&valid(/^[A-Za-z0-9_{}\/.-]{1,120}$/,pin?.limitUnit)&&valid(/^[A-Za-z0-9_{}\/.-]{1,80}$/,pin?.metricUnit)&&typeof pin?.limitName==="string"&&pin.limitName.startsWith("projects/"+pin.projectNumber+"/services/"+SERVICE+"/consumerQuotaMetrics/")&&valid(/^[A-Za-z0-9_{}%\/.-]{1,512}$/,pin.limitName)&&typeof getCloudBearer==="function"&&typeof fetcher==="function","monitoring_configuration_invalid");

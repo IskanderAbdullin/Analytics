@@ -48,3 +48,19 @@ test("read-only diagnostic rejects ambiguous limit dimensions, incomplete pagina
   await assert.rejects(read,/monitoring_/);assert.ok(calls<=3);
  }
 });
+
+test("real-world unlabelled aggregate has one canonical identity across pages",()=>{
+ const first=series("",[point(start,start+60000,50)]),second=series("",[point(start+60000,start+120000,200),point(start+120000,through,2)]);
+ delete second.metric.labels.method;
+ assert.deepEqual(analyzeQuotaSeries([first,second],pin,window),{reportedUnits:252,seriesCount:1,pointCount:3,intervalsComplete:true,usageMode:"aggregate"});
+ const missing=series("",[point(start+60000,start+120000,50)]);
+ assert.equal(analyzeQuotaSeries([missing],pin,window).intervalsComplete,false);
+ const duplicate=series("",[point(start,start+60000,50)]);delete duplicate.metric.labels.method;
+ assert.throws(()=>analyzeQuotaSeries([first,duplicate],pin,window),/usage_overlap/);
+});
+test("aggregate and per-method rows cannot be combined, even across disjoint intervals",()=>{
+ const aggregate=series("",[point(start,start+60000,100)]),method=series("captions.list",[point(start+60000,start+120000,50)]);
+ for(const rows of [[aggregate,method],[method,aggregate]])assert.throws(()=>analyzeQuotaSeries(rows,pin,window),/mixed_aggregation/);
+ const invalid=series();invalid.metric.labels.method=null;assert.throws(()=>analyzeQuotaSeries([invalid],pin,window),/identity_invalid/);
+ assert.equal(analyzeQuotaSeries([series("captions.list"),series("captions.download")],pin,window).usageMode,"by_method");
+});
