@@ -6,6 +6,9 @@ import {ORIGIN,CALLBACK,READ,configured,permitted,escape,googleAuthorize,googleT
 import {newDiagnostic,mark,safeStage} from "./oauth-diagnostics.mjs";
 import {archivePolicyForForm,archivePolicyFromForm,recordArchiveAcceptance,configuredArchivePolicy,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
 import {ARCHIVE_NOTICE_PATH,archiveNoticeResponse,verifiedArchivePublication} from "./archive-policy-publication.mjs";
+import {isFullArchivePolicy} from "./archive-full-notice.mjs";
+import {SCHEDULED_CONSENT_PATH,scheduledConsentAvailable,prepareScheduledConsent,completeScheduledConsent,stopScheduledConsent} from "./archive-scheduled-grant.mjs";
+import {scheduledConsentPage} from "./archive-full-consent-page.mjs";
 export {ArchiveConsent} from "./archive-consent-do.mjs";
 export {QuotaCoordinator} from "./quota-coordinator-do.mjs";
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -15,6 +18,7 @@ function denied(request,headers){return redirect(headers,authorizationErrorRedir
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname===ARCHIVE_NOTICE_PATH)return archiveNoticeResponse(req,env);
+ if(url.pathname===SCHEDULED_CONSENT_PATH)return scheduledConsentPage(req,env);
  if(url.pathname==="/healthz"&&req.method==="GET"){
   let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
   try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
@@ -98,10 +102,14 @@ const apiHandler={async fetch(req,env,ctx){
  if(!configured(env)||!ctx.props||ctx.props.channelId!==env.YOUTUBE_OWNER_CHANNEL_ID)return reply({error:"access_denied"},403);
  if(!ctx.auth?.scope?.includes(READ)){await mark(env,ctx.props.diagnostic,"mcp_scope_denied");return reply({error:"access_denied"},403)}
  const props=ctx.props;
+ const publication=await verifiedArchivePublication(env),fullPolicy=isFullArchivePolicy(publication?.policy);
  await mark(env,props.diagnostic,"mcp_authenticated");
  // The provider has already authenticated this MCP grant. Google OAuth is
  // needed lazily for data operations, not to record a local consent opt-out.
  const getGoogleBearer=async({requireFresh=false}={})=>{
+  // Full mode uses its own single refresh authority, not a stale copy in
+  // the legacy MCP grant. Local controls remain available without Google.
+  if(fullPolicy)return null;
   try{
    const refreshNeeded=requireFresh||props.expiresAt<Date.now()+60000;
    const current=refreshNeeded?await refresh(env,props):props;
@@ -113,12 +121,14 @@ const apiHandler={async fetch(req,env,ctx){
    return "Bearer "+current.accessToken;
   }catch(e){await revokeOnConfirmedGoogleInvalidGrant(env,props,e);return null}
  };
- const publication=await verifiedArchivePublication(env);
  const archiveEnv={...await prepareArchiveEnv(env)};
  // Invalid/missing published bytes cannot authorize a transfer. Keep the
  // grant ID and consent store available for local revocation.
  if(!publication)archiveEnv.ARCHIVE_CONSENT_POLICY_VERSION=undefined;
  const revokeGoogleAuthorization=async()=>{
+  // Full dispatch is still disabled pending the exact scheduled-grant
+  // project-wide revocation path. Do not use a potentially rotated token.
+  if(fullPolicy)throw Error("full_archive_project_revocation_not_ready");
   const claim=await beginArchiveProjectRevocation(env,props.channelId,props.archiveConsentGrantId??null);
   if(!claim.started)return {localBlocked:true,googleRevocation:claim.state,attempted:false};
   const state=await revokeGoogleToken(env,props);
@@ -126,7 +136,8 @@ const apiHandler={async fetch(req,env,ctx){
   catch{return {localBlocked:true,googleRevocation:"unknown",attempted:true}}
   return {localBlocked:true,googleRevocation:state,attempted:true};
  };
- return core.fetch(req,{getGoogleBearer,revokeGoogleAuthorization,allowedChannel:props.channelId,cloudArchiveEnv:{...archiveEnv,archiveConsentGrantId:props.archiveConsentGrantId}});
+ const fullArchiveControl=await scheduledConsentAvailable(env)?{prepare:()=>prepareScheduledConsent(env,ctx),complete:()=>completeScheduledConsent(env,ctx),stop:()=>stopScheduledConsent(env,ctx)}:undefined;
+ return core.fetch(req,{getGoogleBearer,revokeGoogleAuthorization,fullArchiveControl,allowedChannel:props.channelId,cloudArchiveEnv:{...archiveEnv,archiveConsentGrantId:props.archiveConsentGrantId}});
 }};
 const provider = new OAuthProvider({
  apiRoute:"/mcp",apiHandler,defaultHandler,authorizeEndpoint:"/authorize",tokenEndpoint:"/oauth/token",
@@ -139,6 +150,9 @@ const provider = new OAuthProvider({
    return;
   }
   if(grantType!=="refresh_token")return;
+  // Keep the existing MCP authorization alive without competing Google
+  // refreshes. The full archive refreshes only from its sealed grant.
+  if(configured(env)&&props?.channelId===env.YOUTUBE_OWNER_CHANNEL_ID&&isFullArchivePolicy((await verifiedArchivePublication(env))?.policy))return {newProps:props};
   try{
    const current=await refresh(env,props);
    if(props.archiveConsentGrantId){try{await recordArchiveGoogleValidity(env,props.channelId,props.archiveConsentGrantId)}catch{}}

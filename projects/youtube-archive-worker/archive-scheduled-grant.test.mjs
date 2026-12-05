@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {ArchiveConsentStore,recordArchiveAcceptance,revokeArchiveConsent,beginArchiveProjectRevocation,exchangeArchiveConsentInternal,verifyArchiveConsent} from "./archive-consent.mjs";
 import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-notice.mjs";
-import {enrollScheduledOwnerGrant,openScheduledOwnerGrant} from "./archive-scheduled-grant.mjs";
+import {enrollScheduledOwnerGrant,openScheduledOwnerGrant,prepareScheduledConsent,completeScheduledConsent,stopScheduledConsent,SCHEDULED_CONSENT_PATH} from "./archive-scheduled-grant.mjs";
+import {scheduledConsentPage} from "./archive-full-consent-page.mjs";
+import {ORIGIN,READ} from "./oauth-logic.mjs";
 const owner="UC"+"a".repeat(22),grant="12345678-1234-4123-8123-123456789abc",other="12345678-1234-4123-8123-123456789abd";
+const providerBinding="d".repeat(64);
 const initial="synthetic-refresh-fixture",rotated="synthetic-rotated-fixture",access="synthetic-access-fixture";
 function fixture(){
  const data=new Map(),requests=[];
@@ -20,7 +23,7 @@ function fixture(){
  let refreshes=0;
  const complete=async(_env,p)=>{refreshes++;assert.equal(p.channelId,owner);assert.equal(p.archiveConsentGrantId,grant);assert.ok([initial,rotated].includes(p.refreshToken));return {...p,accessToken:access,refreshToken:rotated,expiresAt:Date.now()+3600000}};
  const open=(over={})=>openScheduledOwnerGrant({env,admitRefresh:async()=>true,refreshGoogle:complete,...over});
- return {env,props,data,requests,storage,store,accept:(g=grant)=>recordArchiveAcceptance(env,owner,g,FULL_ARCHIVE_POLICY),enroll:()=>enrollScheduledOwnerGrant(env,props),open,refreshes:()=>refreshes,status:()=>exchangeArchiveConsentInternal(env,"/scheduled-status",{channel:owner})};
+ return {env,props,data,requests,storage,store,accept:(g=grant)=>recordArchiveAcceptance(env,owner,g,FULL_ARCHIVE_POLICY),enroll:()=>enrollScheduledOwnerGrant(env,props,providerBinding),open,refreshes:()=>refreshes,status:()=>exchangeArchiveConsentInternal(env,"/scheduled-status",{channel:owner})};
 }
 test("scheduled grant requires actual full-policy opt-in and secret; enrollment encrypts only authorized refresh material",async()=>{
  const f=fixture();
@@ -28,13 +31,13 @@ test("scheduled grant requires actual full-policy opt-in and secret; enrollment 
  await f.accept();f.env.ARCHIVE_SCHEDULED_GRANTS_ENABLED="false";await assert.rejects(f.enroll,/scheduled_grants_disabled/);
  f.env.ARCHIVE_SCHEDULED_GRANTS_ENABLED="true";const key=f.env.ARCHIVE_SCHEDULED_GRANT_KEY;delete f.env.ARCHIVE_SCHEDULED_GRANT_KEY;
  await assert.rejects(f.enroll,/scheduled_encryption_unconfigured/);f.env.ARCHIVE_SCHEDULED_GRANT_KEY=key;
- await assert.rejects(()=>enrollScheduledOwnerGrant(f.env,{...f.props,channelId:"UC"+"b".repeat(22)}),/scheduled_grant_invalid/);
+ await assert.rejects(()=>enrollScheduledOwnerGrant(f.env,{...f.props,channelId:"UC"+"b".repeat(22)},providerBinding),/scheduled_grant_invalid/);
  assert.deepEqual(await f.enroll(),{enrolled:true,existing:false});const stored=structuredClone(f.data.get("scheduled/"+owner));
  assert.deepEqual(await f.enroll(),{enrolled:true,existing:true});assert.deepEqual(f.data.get("scheduled/"+owner),stored);
  const persisted=JSON.stringify([...f.data]);const wire=JSON.stringify(f.requests);
  for(const s of [initial,access,key]){assert.equal(persisted.includes(s),false);assert.equal(wire.includes(s),false)}
  assert.equal(stored.envelope.iv.length,16);assert.notEqual(stored.envelope.ciphertext,initial);
- await f.accept(other);await assert.rejects(()=>enrollScheduledOwnerGrant(f.env,{...f.props,archiveConsentGrantId:other}),/archive_consent_unavailable/);
+ await f.accept(other);await assert.rejects(()=>enrollScheduledOwnerGrant(f.env,{...f.props,archiveConsentGrantId:other},providerBinding),/archive_consent_unavailable/);
 });
 test("scheduled refresh rotates durable ciphertext and records successful refresh without extra consent",async()=>{
  const f=fixture();await f.accept();await f.enroll();const before=f.data.get("scheduled/"+owner).envelope;
@@ -87,4 +90,56 @@ test("positive invalid_grant revokes exact consent, known rejection only release
   if(reason==="google_token_invalid_grant"){assert.equal(f.data.has("scheduled/"+owner),false);await assert.rejects(()=>verifyArchiveConsent(f.env,owner,grant),/owner_consent_required/)}
   else {assert.equal((await f.status()).state,"ready");assert.equal(await verifyArchiveConsent(f.env,owner,grant),true)}
  }
+});
+
+function transitionFixture(){
+ const f=fixture();f.env.ARCHIVE_FULL_CONSENT_TRANSITION_ENABLED="true";
+ const clientId="https://chatgpt.com/oauth/client.json";
+ const ctx={props:{...f.props,archiveConsentGrantId:undefined,expiresAt:Date.now()-1000},auth:{token:"synthetic-mcp-access",userId:owner,audience:ORIGIN+"/mcp",scope:[READ],clientId}};
+ const summary={grantId:"synthetic-provider-grant",userId:owner,expiresAt:Math.floor(Date.now()/1000)+600,scope:[READ],grant:{clientId,props:{channelId:owner}}};
+ f.env.OAUTH_PROVIDER={unwrapToken:async token=>{assert.equal(token,ctx.auth.token);return summary}};
+ const prepare=()=>prepareScheduledConsent(f.env,ctx),complete=()=>completeScheduledConsent(f.env,ctx);
+ const post=(code,over={},origin=ORIGIN)=>scheduledConsentPage(new Request(ORIGIN+SCHEDULED_CONSENT_PATH,{method:"POST",headers:{origin,"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,archive_opt_in:"accept",archive_policy_version:FULL_ARCHIVE_POLICY.version,archive_policy_sha256:FULL_ARCHIVE_POLICY.sha256,...over})}),f.env);
+ return {...f,ctx,summary,prepare,complete,post};
+}
+test("existing authenticated grant can accept full policy once without Google reconnect or pre-consent token storage",async()=>{
+ const f=transitionFixture();const first=await f.prepare();
+ assert.equal(first.state,"awaiting_confirmation");assert.match(first.confirmationCode,/^[a-f0-9]{32}$/);assert.equal(first.confirmationUrl,ORIGIN+SCHEDULED_CONSENT_PATH);
+ assert.equal(f.data.has("scheduled/"+owner),false);
+ assert.equal(JSON.stringify([...f.data]).includes(first.confirmationCode),false);assert.equal(JSON.stringify(f.requests).includes(initial),false);
+ assert.deepEqual(await f.complete(),{state:"awaiting_confirmation"});
+ const get=await scheduledConsentPage(new Request(first.confirmationUrl),f.env);assert.equal(get.status,200);assert.match(await get.text(),/Одноразовый код/);assert.equal(f.data.has("scheduled/"+owner),false);
+ const res=await f.post(first.confirmationCode);assert.equal(res.status,200);assert.match(await res.text(),/Условия подтверждены/);
+ assert.equal(f.data.has("scheduled/"+owner),false);
+ assert.deepEqual(await f.complete(),{state:"enrolled"});assert.deepEqual(await f.complete(),{state:"already_enrolled"});
+ const record=f.data.get("scheduled/"+owner),grantId=record.envelope.grantId,accepted=f.data.get(owner+"/"+grantId);
+ assert.equal(accepted.version,FULL_ARCHIVE_POLICY.version);assert.equal(accepted.verifiedAt,undefined);assert.equal(f.data.has("transition/"+owner),false);
+ assert.equal(JSON.stringify([...f.data]).includes(initial),false);assert.equal(f.refreshes(),0);
+ const g=await openScheduledOwnerGrant({env:f.env,admitRefresh:async()=>true,refreshGoogle:async(_env,p)=>{assert.equal(p.refreshToken,initial);assert.equal(p.archiveConsentGrantId,grantId);return {...p,accessToken:access,expiresAt:Date.now()+3600000}}});
+ assert.equal(await g.getGoogleBearer({requireFresh:true}),"Bearer "+access);
+ assert.ok(f.data.get(owner+"/"+grantId).verifiedAt>0);
+});
+test("consent form rejects wrong code, missing opt-in, stale policy, cross-origin and replay",async()=>{
+ const f=transitionFixture(),p=await f.prepare();
+ for(const res of [await f.post("a".repeat(32)),await f.post(p.confirmationCode,{archive_opt_in:"no"}),await f.post(p.confirmationCode,{archive_policy_sha256:"a".repeat(64)}),await f.post(p.confirmationCode,{},"https://other.invalid")])assert.equal(res.status,400);
+ assert.deepEqual(await f.complete(),{state:"awaiting_confirmation"});
+ assert.equal((await f.post(p.confirmationCode)).status,200);assert.equal((await f.post(p.confirmationCode)).status,400);
+ assert.deepEqual(await f.complete(),{state:"enrolled"});
+});
+test("same stable provider grant must finalize; another authenticated grant or unverified caller cannot enroll",async()=>{
+ const f=transitionFixture(),p=await f.prepare();assert.equal((await f.post(p.confirmationCode)).status,200);
+ f.summary.grantId="another-provider-grant";await assert.rejects(f.complete,/archive_consent_unavailable/);
+ f.summary.grantId="synthetic-provider-grant";f.ctx.auth.userId="UC"+"b".repeat(22);await assert.rejects(f.complete,/scheduled_transition_owner_required/);
+ f.ctx.auth.userId=owner;assert.deepEqual(await f.complete(),{state:"enrolled"});
+});
+test("expired challenge and local stop cannot enroll or revive a prior confirmation; legacy consent stays intact",async()=>{
+ const f=transitionFixture();await f.accept();let p=await f.prepare();
+ f.data.get("transition/"+owner).expiresAt=Date.now()-1;assert.equal((await f.post(p.confirmationCode)).status,400);
+ p=await f.prepare();assert.equal((await f.post(p.confirmationCode)).status,200);
+ assert.deepEqual(await stopScheduledConsent(f.env,f.ctx),{stopped:true,googleRevoked:false});assert.deepEqual(await f.complete(),{state:"missing"});
+ assert.equal(await verifyArchiveConsent(f.env,owner,grant),true);
+ p=await f.prepare();await f.post(p.confirmationCode);await f.complete();
+ const scheduledId=f.data.get("scheduled/"+owner).envelope.grantId;
+ await stopScheduledConsent(f.env,f.ctx);assert.equal(f.data.has("scheduled/"+owner),false);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,owner,scheduledId),/owner_consent_required/);assert.equal(await verifyArchiveConsent(f.env,owner,grant),true);
 });
