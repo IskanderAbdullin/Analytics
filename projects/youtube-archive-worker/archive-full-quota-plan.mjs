@@ -28,6 +28,7 @@ export function fullOutcomeAllowed(plan,outcome,entries){
  const tail=kinds.slice(n).join(",");
  if(outcome==="video_unavailable")return tail==="videos";
  if(outcome==="no_eligible_track")return tail==="videos,captions";
+ if(outcome==="multiple_eligible_tracks")return plan.kind==="one_track"&&tail==="videos,captions";
  if(outcome==="metadata_verified")return plan.kind==="inspect"&&tail==="videos,captions";
  if(outcome==="asset_verified")return plan.kind==="one_track"&&tail==="videos,captions,caption_content";
  return false;
