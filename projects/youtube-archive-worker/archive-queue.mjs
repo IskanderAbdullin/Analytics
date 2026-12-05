@@ -222,6 +222,23 @@ export class ArchiveQueue {
    return jobView(this.job(j.operation_id));
   });
  }
+ // The retention adapter must independently verify absence of both the
+ // exact expired asset and its release. This records that result only; it
+ // does not delete anything or permit an early purge. No public route.
+ confirmExpiredAssetAbsent(receipt){
+  need(exact(receipt,["operationId","releaseId","assetId","status","evidenceSha256"])&&integer(receipt.releaseId,1)&&integer(receipt.assetId,1)&&receipt.status==="verified_absent"&&valid(shaShape,receipt.evidenceSha256)&&receipt.evidenceSha256!=="0".repeat(64),"queue_purge_receipt_invalid");
+  const now=this.now();
+  return this.tx(()=>{
+   const j=this.job(receipt.operationId);
+   need(j&&j.release_id===receipt.releaseId&&j.asset_id===receipt.assetId,"queue_purge_identity_mismatch");
+   if(j.state==="blocked"&&j.reason==="expired_asset_absent"){
+    need(j.receipt_sha256===receipt.evidenceSha256,"queue_terminal_conflict");return jobView(j);
+   }
+   need(j.state==="verified"&&integer(j.asset_expires_ms,1)&&j.asset_expires_ms<=now,"queue_purge_not_due");
+   this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='expired_asset_absent',receipt_sha256=?,receipt_json=NULL,asset_bytes=NULL,asset_expires_ms=NULL WHERE operation_id=?",receipt.evidenceSha256,j.operation_id);
+   return jobView(this.job(j.operation_id));
+  });
+ }
  // This lists the real deadlines for the future refresh/purge adapter;
  // it never extends them or treats listing an object as a new source read.
  retentionDue(){
