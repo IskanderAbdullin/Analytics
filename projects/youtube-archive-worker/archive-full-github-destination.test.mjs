@@ -4,6 +4,12 @@ import {createHash} from "node:crypto";
 import {createFullArchiveGitHubTransport} from "./cloud-archive.mjs";
 import {createArchiveStoreVerified,createFullArchiveGitHubDestination} from "./archive-full-github-destination.mjs";
 import {QUEUE_SOURCE_TTL_MS} from "./archive-queue.mjs";
+import {DatabaseSync} from "node:sqlite";
+import {ArchiveQueue} from "./archive-queue.mjs";
+import {QuotaCoordinator} from "./quota-coordinator.mjs";
+import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,recordArchiveGoogleValidity} from "./archive-consent.mjs";
+import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-notice.mjs";
+import {assembleFullArchiveRuntime} from "./archive-full-runtime.mjs";
 const now=Date.parse("2026-12-05T13:00:00.000Z"),iso=n=>new Date(n).toISOString(),sha=v=>createHash("sha256").update(v).digest("hex");
 const owner="owner",repository="owner/fixture",rid=17,aid=19,commit="a".repeat(40),grant="c".repeat(64),track="d".repeat(64);
 const operationId="archive-q-12345678-1234-4123-8123-123456789abc",tag="archive-full-v1-12345678-1234-4123-8123-123456789abc";
@@ -11,6 +17,7 @@ const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nsynthetic 
 const job={operationId,videoId:"a1234567890",kind:"combined",trackSha256:null,state:"claimed",observedUtc:iso(now),sourceExpiresUtc:iso(now+QUEUE_SOURCE_TTL_MS),claimUntilUtc:iso(now+600000)};
 const args={job,raw,trackSha256:track,sha256:sha(raw),bytes:raw.length,cues:1,observedUtc:iso(now),sourceExpiresUtc:iso(now+QUEUE_SOURCE_TTL_MS)};
 function fixture(o={}){
+ const operationId=o.operationId??"archive-q-12345678-1234-4123-8123-123456789abc",tag="archive-full-v1-"+operationId.slice("archive-q-".length);
  const env={ARCHIVE_REPOSITORY:repository,ARCHIVE_GITHUB_TOKEN:"synthetic-only",archiveDestinationVerified:true,archiveRepositoryIdDigest:sha("12345")};
  const calls=[],writes=[],phases=[];let claimed=!!o.preexisting,release=null,asset=null,uploadedRaw=null,checks=0;
  const ref=()=>({ref:"refs/tags/"+tag,object:{type:"commit",sha:commit}});
@@ -82,4 +89,75 @@ test("ambiguous upload, wrong bytes, unexpected assets or draft identity drift d
   assert.equal(f.calls.some(x=>x[0]==="evil.invalid"),false);
   if(!o.badFinalRead)assert.equal(JSON.parse(f.release().body).phase,"intent");
  }
+});
+
+class TestStorage {
+ constructor(){this.db=new DatabaseSync(":memory:");this.sql={exec:(q,...params)=>{
+  if(!params.length&&!/^\s*(SELECT|PRAGMA)\b/i.test(q)){this.db.exec(q);return {toArray:()=>[]}}
+  const s=this.db.prepare(q);if(/^\s*(SELECT|PRAGMA)\b/i.test(q)){const rows=s.all(...params);return {toArray:()=>rows,one:()=>{assert.equal(rows.length,1);return rows[0]}}}
+  s.run(...params);return {toArray:()=>[]};
+ }}}
+ transactionSync(fn){this.db.exec("BEGIN IMMEDIATE");try{const result=fn();this.db.exec("COMMIT");return result}catch(e){this.db.exec("ROLLBACK");throw e}}
+ close(){this.db.close()}
+}
+function runtimeFixture(o={}){
+ const channel="UC"+"a".repeat(22),grantId="12345678-1234-4123-8123-123456789abc",projectId="test-youtube-project",storage=new TestStorage();
+ const observedUtc=iso(now-1000),sourceExpiresUtc=iso(now+QUEUE_SOURCE_TTL_MS-1000);
+ const env={YOUTUBE_OWNER_CHANNEL_ID:channel,YOUTUBE_QUOTA_PROJECT_ID:projectId,ARCHIVE_FULL_DISPATCH_ENABLED:o.disabled?"false":"true",
+  ARCHIVE_CONSENT_POLICY_VERSION:FULL_ARCHIVE_POLICY.version,ARCHIVE_CONSENT_POLICY_SHA256:FULL_ARCHIVE_POLICY.sha256,ARCHIVE_CONSENT_POLICY_URL:FULL_ARCHIVE_POLICY.url,ARCHIVE_CONSENT_POLICY_TEXT:FULL_ARCHIVE_NOTICE_BINDING,
+  YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId,source:"google_cloud_console",observedUtc,limitUnits:10000,usedUnits:0}),CLOCK:()=>now};
+ if(o.oldNotice)env.ARCHIVE_CONSENT_POLICY_VERSION="archive-cloud-v3";
+ const consentMap=new Map(),consentStorage={get:async k=>consentMap.get(k),put:async(k,v)=>consentMap.set(k,v),transaction:async f=>f(consentStorage)};
+ const consent=new ArchiveConsentStore(consentStorage,env);
+ env.ARCHIVE_CONSENT={idFromName:x=>x,get:()=>({fetch:r=>consent.fetch(r)})};
+ if(!o.noConsent)consentMap.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:FULL_ARCHIVE_POLICY.version,sha256:FULL_ARCHIVE_POLICY.sha256,policyUrl:FULL_ARCHIVE_POLICY.url,acceptedAt:now-1000,verifiedAt:now-1000});
+ const quota=new QuotaCoordinator({storage},env),q=new ArchiveQueue(storage,channel,()=>now);
+ q.observeCatalog({observedUtc,sourceExpiresUtc,videos:[{videoId:job.videoId,channelId:channel,privacyStatus:"private",durationSeconds:60}]});
+ const [planned]=q.planCombined();const github=fixture({...o,operationId:planned.operationId});
+ const transport=createFullArchiveGitHubTransport(github.env,github.fetcher);
+ if(!o.noQuota)quota.observe({ownerVerification:"owner_grant_verified",ownerPrincipal:channel,projectId,source:"google_cloud_console",observedUtc,limitUnits:10000,usedUnits:0});
+ let refreshes=0,sourceCalls=0;
+ const ownerGrant={channel,grantId,getGoogleBearer:async options=>{
+  assert.deepEqual(options,{requireFresh:true});refreshes++;
+  assert.equal(quota.status().activeLease.status,"started");
+  await recordArchiveGoogleValidity(env,channel,grantId,()=>now);
+  return "Bearer synthetic-google-token";
+ }};
+ const fetcher=async(u,init)=>{
+  sourceCalls++;assert.equal(init.method,"GET");assert.equal(init.headers.authorization,"Bearer synthetic-google-token");
+  const url=new URL(u),path=url.pathname;assert.equal(url.origin,"https://www.googleapis.com");assert.equal(quota.status().activeLease.status,"started");
+  if(path.endsWith("/channels"))return Response.json({items:[{id:channel}]});
+  if(path.endsWith("/videos"))return Response.json({items:[{id:job.videoId,snippet:{channelId:channel},status:{privacyStatus:"private"},contentDetails:{duration:"PT1M"}}]});
+  if(path.endsWith("/captions"))return Response.json({items:[{id:"synthetic-track",snippet:{videoId:job.videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});
+  if(path.endsWith("/captions/synthetic-track"))return new Response(raw);
+  throw Error("unexpected source path");
+ };
+ const checkLifecycle=async({phase})=>!o.lifecycleBlocked&&phase!==o.denyLifecyclePhase;
+ const runtime=assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher,clock:()=>now});
+ return {runtime,quota,github,counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
+}
+test("full-policy owner grant, real adapters, durable SQLite queue and shared quota settle an end-to-end synthetic transfer",async()=>{
+ const f=runtimeFixture();try{
+  const r=await f.runtime.runOnce();assert.deepEqual(r,{state:"verified",outcome:"asset_verified",chargedUnits:271,unitsAttempted:252});
+  assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});assert.equal(f.github.writes.length,4);
+  const row=f.runtime.queue.rows("SELECT * FROM archive_queue_jobs WHERE state='verified'")[0];
+  assert.equal(row.asset_id,aid);assert.equal(JSON.parse(row.receipt_json).asset.sha256,sha(raw));assert.equal(f.quota.status().activeLease,null);
+  assert.equal(f.runtime.status().coveredVideos,1);assert.equal((await f.runtime.runOnce()).reason,"no_ready_job");
+  assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});assert.equal(f.github.writes.length,4);
+ }finally{f.close()}
+});
+test("real composed runtime refuses disabled dispatch, old notice, missing grant, lifecycle or quota and public destination before source",async()=>{
+ for(const o of [{disabled:true},{oldNotice:true},{noConsent:true},{lifecycleBlocked:true},{noQuota:true},{publicRepo:true}]){
+  const f=runtimeFixture(o);try{
+   assert.equal((await f.runtime.runOnce()).state,"blocked");assert.deepEqual(f.counts(),{sourceCalls:0,refreshes:0});assert.equal(f.github.writes.length,0);
+   assert.equal(f.runtime.status().coveredVideos,0);assert.equal(f.quota.status().chargedUnits,0);
+  }finally{f.close()}
+ }
+});
+test("composed runtime denies destination phase without releasing an uncertain source lease",async()=>{
+ const f=runtimeFixture({denyLifecyclePhase:"destination_upload"});try{
+  assert.equal((await f.runtime.runOnce()).state,"blocked");assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+  assert.equal(f.github.writes.length,2);assert.equal(f.quota.status().activeLease.status,"unknown");
+  assert.equal((await f.runtime.runOnce()).reason,"unknown_outcome_requires_evidence");assert.equal(f.github.writes.length,2);
+ }finally{f.close()}
 });
