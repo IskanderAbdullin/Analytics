@@ -10,6 +10,7 @@ import {QuotaCoordinator} from "./quota-coordinator.mjs";
 import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,recordArchiveGoogleValidity} from "./archive-consent.mjs";
 import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-notice.mjs";
 import {assembleFullArchiveRuntime} from "./archive-full-runtime.mjs";
+import {ArchiveFullRetention} from "./archive-full-retention.mjs";
 const now=Date.parse("2026-12-05T13:00:00.000Z"),iso=n=>new Date(n).toISOString(),sha=v=>createHash("sha256").update(v).digest("hex");
 const owner="owner",repository="owner/fixture",rid=17,aid=19,commit="a".repeat(40),grant="c".repeat(64),track="d".repeat(64);
 const operationId="archive-q-12345678-1234-4123-8123-123456789abc",tag="archive-full-v1-12345678-1234-4123-8123-123456789abc";
@@ -37,6 +38,7 @@ function fixture(o={}){
   if(p.endsWith("/git/refs")&&m==="POST"){assert.equal(claimed,false);assert.deepEqual(JSON.parse(init.body),{ref:"refs/tags/"+tag,sha:commit});claimed=true;return json(ref())}
   if(p.endsWith("/releases")&&m==="POST"){assert.equal(release,null);release={...JSON.parse(init.body),id:rid};assert.equal(release.draft,true);assert.equal(release.name,tag);assert.equal(release.tag_name,tag);assert.equal(JSON.parse(release.body).phase,"intent");return json(release)}
   if(p.endsWith("/releases/"+rid)&&m==="GET"){
+   if(!release)return empty(404);
    return json(o.badFinalRead&&JSON.parse(release.body).phase==="verified"?{...release,tag_name:"untagged-fixture"}:release);
   }
   if(p.endsWith("/releases/"+rid+"/assets")&&m==="GET")return json(o.extraAsset&&asset?[asset,{...asset,id:999}]:asset?[asset]:[]);
@@ -46,16 +48,20 @@ function fixture(o={}){
    if(o.ambiguous)return empty(502);return json(asset);
   }
   if(p.endsWith("/releases/assets/"+aid)&&m==="GET"){
+   if(!asset)return empty(404);
+   if(init.headers.Accept!=="application/octet-stream")return json(asset);
    assert.equal(init.headers.Accept,"application/octet-stream");
    if(o.redirect||o.badRedirect)return new Response(null,{status:302,headers:{location:o.badRedirect?"https://evil.invalid/asset":"https://release-assets.githubusercontent.com/fixture"}});
    return new Response(o.badRead?new Uint8Array([0]):uploadedRaw);
   }
+  if(p.endsWith("/releases/assets/"+aid)&&m==="DELETE"){assert.ok(asset);asset=null;if(o.failDeleteAsset){o.failDeleteAsset=false;return empty(502)}return empty(204)}
+  if(p.endsWith("/releases/"+rid)&&m==="DELETE"){assert.ok(release);assert.equal(asset,null);release=null;if(o.failDeleteRelease){o.failDeleteRelease=false;return empty(502)}return empty(204)}
   if(p.endsWith("/releases/"+rid)&&m==="PATCH"){const update=JSON.parse(init.body);assert.equal(update.tag_name,tag);assert.equal(update.name,tag);assert.equal(update.draft,true);assert.equal(update.prerelease,false);release={...release,...update};return json(release)}
   throw Error("unexpected fixture request "+m+" "+p);
  };
  const authorize=async({job:j,phase})=>{assert.equal(j.operationId,operationId);phases.push(phase);if(phase===o.deny)return false;if(phase===o.changedGrant)return "e".repeat(64);return grant};
  const transport=createFullArchiveGitHubTransport(env,fetcher),store=createArchiveStoreVerified({transport,authorize,clock:()=>now});
- return {store,calls,writes,phases,env,fetcher,authorize,release:()=>release,asset:()=>asset};
+ return {store,calls,writes,phases,env,fetcher,authorize,release:()=>release,asset:()=>asset,alterRelease:fn=>{release=fn(release)},alterAsset:fn=>{asset=fn(asset)}};
 }
 test("private full archive destination returns only receipt after exact draft, asset and readback",async()=>{
  for(const redirect of [false,true]){
@@ -101,17 +107,18 @@ class TestStorage {
  close(){this.db.close()}
 }
 function runtimeFixture(o={}){
+ let current=now;
  const channel="UC"+"a".repeat(22),grantId="12345678-1234-4123-8123-123456789abc",projectId="test-youtube-project",storage=new TestStorage();
  const observedUtc=iso(now-1000),sourceExpiresUtc=iso(now+QUEUE_SOURCE_TTL_MS-1000);
  const env={YOUTUBE_OWNER_CHANNEL_ID:channel,YOUTUBE_QUOTA_PROJECT_ID:projectId,ARCHIVE_FULL_DISPATCH_ENABLED:o.disabled?"false":"true",
   ARCHIVE_CONSENT_POLICY_VERSION:FULL_ARCHIVE_POLICY.version,ARCHIVE_CONSENT_POLICY_SHA256:FULL_ARCHIVE_POLICY.sha256,ARCHIVE_CONSENT_POLICY_URL:FULL_ARCHIVE_POLICY.url,ARCHIVE_CONSENT_POLICY_TEXT:FULL_ARCHIVE_NOTICE_BINDING,
-  YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId,source:"google_cloud_console",observedUtc,limitUnits:10000,usedUnits:0}),CLOCK:()=>now};
+  YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId,source:"google_cloud_console",observedUtc,limitUnits:10000,usedUnits:0}),CLOCK:()=>current};
  if(o.oldNotice)env.ARCHIVE_CONSENT_POLICY_VERSION="archive-cloud-v3";
  const consentMap=new Map(),consentStorage={get:async k=>consentMap.get(k),put:async(k,v)=>consentMap.set(k,v),transaction:async f=>f(consentStorage)};
  const consent=new ArchiveConsentStore(consentStorage,env);
  env.ARCHIVE_CONSENT={idFromName:x=>x,get:()=>({fetch:r=>consent.fetch(r)})};
  if(!o.noConsent)consentMap.set(channel+"/"+grantId,{state:"accepted",purpose:CLOUD_CONSENT_PURPOSE,channel,grantId,version:FULL_ARCHIVE_POLICY.version,sha256:FULL_ARCHIVE_POLICY.sha256,policyUrl:FULL_ARCHIVE_POLICY.url,acceptedAt:now-1000,verifiedAt:now-1000});
- const quota=new QuotaCoordinator({storage},env),q=new ArchiveQueue(storage,channel,()=>now);
+ const quota=new QuotaCoordinator({storage},env),q=new ArchiveQueue(storage,channel,()=>current);
  q.observeCatalog({observedUtc,sourceExpiresUtc,videos:[{videoId:job.videoId,channelId:channel,privacyStatus:"private",durationSeconds:60}]});
  const [planned]=q.planCombined();const github=fixture({...o,operationId:planned.operationId});
  const transport=createFullArchiveGitHubTransport(github.env,github.fetcher);
@@ -120,7 +127,7 @@ function runtimeFixture(o={}){
  const ownerGrant={channel,grantId,getGoogleBearer:async options=>{
   assert.deepEqual(options,{requireFresh:true});refreshes++;
   assert.equal(quota.status().activeLease.status,"started");
-  await recordArchiveGoogleValidity(env,channel,grantId,()=>now);
+  await recordArchiveGoogleValidity(env,channel,grantId,()=>current);
   return "Bearer synthetic-google-token";
  }};
  const fetcher=async(u,init)=>{
@@ -133,8 +140,9 @@ function runtimeFixture(o={}){
   throw Error("unexpected source path");
  };
  const checkLifecycle=async({phase})=>!o.lifecycleBlocked&&phase!==o.denyLifecyclePhase;
- const runtime=assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher,clock:()=>now});
- return {runtime,quota,github,counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
+ const runtime=assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher,clock:()=>current});
+ const retention=new ArchiveFullRetention({queue:runtime.queue,quota,transport});
+ return {runtime,quota,github,retention,advance:ms=>{current+=ms},counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
 }
 test("full-policy owner grant, real adapters, durable SQLite queue and shared quota settle an end-to-end synthetic transfer",async()=>{
  const f=runtimeFixture();try{
@@ -160,4 +168,45 @@ test("composed runtime denies destination phase without releasing an uncertain s
   assert.equal(f.github.writes.length,2);assert.equal(f.quota.status().activeLease.status,"unknown");
   assert.equal((await f.runtime.runOnce()).reason,"unknown_outcome_requires_evidence");assert.equal(f.github.writes.length,2);
  }finally{f.close()}
+});
+
+test("verified expiry cleanup proves exact release and asset absence, without new YouTube calls or quota refund",async()=>{
+ const f=runtimeFixture();try{
+  assert.equal((await f.runtime.runOnce()).state,"verified");
+  assert.deepEqual(await f.retention.maintain(),{healthy:true,reason:"retention_checked",purged:0,remaining:0});
+  assert.equal(f.github.writes.length,4);
+  f.advance(QUEUE_SOURCE_TTL_MS);
+  assert.deepEqual(await f.retention.maintain(),{healthy:true,reason:"retention_checked",purged:1,remaining:0});
+  assert.equal(f.github.asset(),null);assert.equal(f.github.release(),null);assert.equal(f.github.writes.length,6);
+  const q=f.runtime.queue,row=q.rows("SELECT * FROM archive_queue_jobs")[0];
+  assert.equal(row.reason,"expired_asset_absent");assert.equal(row.receipt_json,null);
+  assert.equal(q.rows("SELECT * FROM archive_queue_combined_receipts").length,0);
+  assert.equal(q.rows("SELECT * FROM quota_operations")[0].units,271);
+  assert.equal(q.rows("SELECT * FROM quota_full_receipts").length,1);
+  assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+  assert.equal((await f.retention.maintain()).purged,0);assert.equal(f.github.writes.length,6);
+ }finally{f.close()}
+});
+test("uncertain delete is reconciled from exact remote absence before the next mutation",async()=>{
+ for(const opt of [{failDeleteAsset:true},{failDeleteRelease:true}]){
+  const f=runtimeFixture(opt);try{
+   assert.equal((await f.runtime.runOnce()).state,"verified");f.advance(QUEUE_SOURCE_TTL_MS);
+   const first=await f.retention.maintain();assert.equal(first.healthy,false);assert.equal(first.purged,0);
+   assert.equal((await f.retention.maintain()).healthy,true);
+   assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,2);
+   assert.equal(f.github.release(),null);assert.equal(f.github.asset(),null);
+  }finally{f.close()}
+ }
+});
+test("expired copy with inconsistent remote metadata or quota receipt is never deleted",async()=>{
+ for(const kind of ["remote","asset","ledger"]){
+  const f=runtimeFixture();try{
+   assert.equal((await f.runtime.runOnce()).state,"verified");
+   if(kind==="remote")f.github.alterRelease(r=>({...r,body:JSON.stringify({...JSON.parse(r.body),videoId:"b1234567890"})}));
+   if(kind==="asset")f.github.alterAsset(a=>({...a,size:a.size+1}));
+   if(kind==="ledger")f.runtime.queue.sql.exec("UPDATE quota_full_receipts SET evidence=?","invalid");
+   f.advance(QUEUE_SOURCE_TTL_MS);
+   assert.equal((await f.retention.maintain()).healthy,false);assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,0);
+  }finally{f.close()}
+ }
 });

@@ -335,6 +335,7 @@ export class ArchiveQueue {
    }
    need(j.state==="verified"&&integer(j.asset_expires_ms,1)&&j.asset_expires_ms<=now,"queue_purge_not_due");
    this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='expired_asset_absent',receipt_sha256=?,receipt_json=NULL,asset_bytes=NULL,asset_expires_ms=NULL WHERE operation_id=?",receipt.evidenceSha256,j.operation_id);
+   this.sql.exec("DELETE FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
    return jobView(this.job(j.operation_id));
   });
  }

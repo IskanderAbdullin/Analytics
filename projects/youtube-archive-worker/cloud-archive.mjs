@@ -186,6 +186,13 @@ function github(env,fetcher){
     const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
     need(match(r,r?.id,body),"full_destination_release_identity");await verifyRelease(r.id,body);return r.id;},
    verifyRelease,
+   async readRelease(rid){const r=await api(releasePath(rid),"GET",undefined,true);if(r===null)return null;
+    need(typeof r.body==="string"&&match(r,rid,r.body),"full_destination_release_identity");return r.body},
+   async assetMeta(aid){need(positive(aid),"full_destination_asset_identity");return api(path+"/releases/assets/"+aid,"GET",undefined,true)},
+   async removeAsset(rid,body,aid){await verifyRelease(rid,body);const assets=await self.assets(rid);
+    need(assets.length===1&&assets[0].id===aid,"full_destination_asset_identity");await self.deleteAsset(aid);
+    need((await self.assets(rid)).length===0,"full_destination_asset_absence_unverified")},
+   async removeRelease(rid,body){await verifyRelease(rid,body);need((await self.assets(rid)).length===0,"full_destination_release_not_empty");await self.deleteRelease(rid)},
    async assets(rid){const rows=await self.assets(rid);return rows},
    async upload(rid,raw){need(positive(rid),"full_destination_release_identity");return self.upload(rid,raw)},
    async readback(aid){need(positive(aid),"full_destination_asset_identity");return self.readback(aid)},

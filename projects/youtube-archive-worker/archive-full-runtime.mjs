@@ -5,6 +5,7 @@
 import {ArchiveQueue} from "./archive-queue.mjs";
 import {ArchiveCombinedCycle} from "./archive-combined-cycle.mjs";
 import {ArchiveCatalogCycle} from "./archive-catalog-cycle.mjs";
+import {ArchiveFullRetention} from "./archive-full-retention.mjs";
 import {createCatalogPageSource} from "./archive-catalog-page-source.mjs";
 import {createCombinedYouTubeSource} from "./archive-combined-youtube-source.mjs";
 import {createArchiveStoreVerified} from "./archive-full-github-destination.mjs";
@@ -65,7 +66,8 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
  const storeVerified=createArchiveStoreVerified({transport,authorize,clock});
  const cycle=new ArchiveCombinedCycle({queue,quota,projectId,admit,acquire,storeVerified});
  const catalog=new ArchiveCatalogCycle({queue,quota,projectId,admit,readPage:createCatalogPageSource({ownerChannel,getGoogleBearer,fetcher})});
- return {queue,runOnce:()=>cycle.runOnce(),status:()=>queue.status(),startCatalog:()=>catalog.start(),runCatalogPage:()=>catalog.runOnce(),catalogStatus:()=>catalog.status()};
+ const retention=new ArchiveFullRetention({queue,quota,transport});
+ return {queue,runOnce:()=>cycle.runOnce(),status:()=>queue.status(),startCatalog:()=>catalog.start(),runCatalogPage:()=>catalog.runOnce(),catalogStatus:()=>catalog.status(),maintainRetention:()=>retention.maintain()};
 }
 export async function createFullArchiveRuntime({quota,env,ownerGrant,checkLifecycle,fetcher=fetch,clock=Date.now}){
  const prepared=await prepareArchiveEnv(env);
