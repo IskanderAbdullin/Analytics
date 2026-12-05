@@ -1,4 +1,6 @@
 import {retentionPolicyMatches} from "./archive-sequential-policy.mjs";
+import {FULL_ARCHIVE_POLICY,isFullArchivePolicy} from "./archive-full-notice.mjs";
+import {scheduledEnvelopeShape,scheduledClientBinding} from "./archive-scheduled-grant-shape.mjs";
 // Server-side admission for the single cloud-caption purpose. No upstream requests.
 export const CLOUD_CONSENT_PURPOSE = "youtube-caption-to-private-github-v1";
 export const GOOGLE_VALIDITY_MAX_AGE_MS = 7*86400000;
@@ -40,7 +42,7 @@ function privateStub(env) {
   need(stub&&typeof stub.fetch==="function","archive_consent_unavailable");
   return stub;
 }
-async function exchange(env,path,body){
+export async function exchangeArchiveConsentInternal(env,path,body){
   const response=await privateStub(env).fetch(new Request("https://archive-consent.internal"+path,{
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)
   }));
@@ -50,14 +52,14 @@ async function exchange(env,path,body){
 export async function recordArchiveAcceptance(env,channel,grantId,policy,clock=Date.now){
   need(ownerChannel(env,channel)&&valid(GRANT,grantId)&&samePolicy(configuredArchivePolicy(env),policy),"archive_policy_changed");
   const body={channel,grantId,purpose:CLOUD_CONSENT_PURPOSE,version:policy.version,sha256:policy.sha256,policyUrl:policy.url,acceptedAt:clock()};
-  const r=await exchange(env,"/accept",body);
+  const r=await exchangeArchiveConsentInternal(env,"/accept",body);
   need(r?.accepted===true,"archive_consent_unavailable");
 }
 export async function verifyArchiveConsent(env,channel,grantId,clock=Date.now) {
   const policy=configuredArchivePolicy(env);
   need(policy&&ownerChannel(env,channel)&&valid(GRANT,grantId),"owner_consent_required");
   try {
-    const r=await exchange(env,"/read",{channel,grantId});
+    const r=await exchangeArchiveConsentInternal(env,"/read",{channel,grantId});
     const c=r?.record,now=clock();
     need(c&&c.state==="accepted"&&c.purpose===CLOUD_CONSENT_PURPOSE&&c.channel===channel&&c.grantId===grantId&&
       c.version===policy.version&&c.sha256===policy.sha256&&c.policyUrl===policy.url&&Number.isSafeInteger(c.acceptedAt)&&c.acceptedAt>0&&c.acceptedAt<=now,
@@ -70,19 +72,19 @@ export async function verifyArchiveConsent(env,channel,grantId,clock=Date.now) {
 // Bind a pilot release to its accepted grant without sending the grant ID to GitHub.
 export async function bindArchivePilot(env,channel,grantId){
   await verifyArchiveConsent(env,channel,grantId);
-  const r=await exchange(env,"/bind-pilot",{channel,grantId});
+  const r=await exchangeArchiveConsentInternal(env,"/bind-pilot",{channel,grantId});
   need(valid(SHA256,r?.grantSha256),"archive_consent_unavailable");
   return r.grantSha256;
 }
 // Receipt of a successful server-side Google token refresh, not a token copy.
 export async function recordArchiveGoogleValidity(env,channel,grantId,clock=Date.now){
   need(ownerChannel(env,channel)&&valid(GRANT,grantId),"owner_consent_required");
-  const r=await exchange(env,"/google-valid",{channel,grantId,verifiedAt:clock()});
+  const r=await exchangeArchiveConsentInternal(env,"/google-valid",{channel,grantId,verifiedAt:clock()});
   need(r?.recorded===true,"archive_consent_unavailable");
 }
 export async function archivePilotConsentState(env,channel,grantSha256,clock=Date.now,existingLegacyCopy=false,existingThirdCopy=false){
   need(ownerChannel(env,channel)&&valid(SHA256,grantSha256),"archive_consent_unavailable");
-  const r=await exchange(env,"/pilot-state",{channel,grantSha256,existingLegacyCopy,existingThirdCopy});
+  const r=await exchangeArchiveConsentInternal(env,"/pilot-state",{channel,grantSha256,existingLegacyCopy,existingThirdCopy});
   need(["accepted","revoked","missing"].includes(r?.state),"archive_consent_unavailable");
   if(r.state==="accepted"){
     const now=clock();
@@ -96,19 +98,19 @@ export async function archivePilotConsentState(env,channel,grantSha256,clock=Dat
 export async function beginArchiveProjectRevocation(env,channel,grantId=null,clock=Date.now){
   need(ownerChannel(env,channel)&&(!grantId||valid(GRANT,grantId)),"owner_consent_required");
   const operation=crypto.randomUUID();
-  const r=await exchange(env,"/project-revoke-begin",{channel,grantId,operation,requestedAt:clock()});
+  const r=await exchangeArchiveConsentInternal(env,"/project-revoke-begin",{channel,grantId,operation,requestedAt:clock()});
   need(typeof r?.started==="boolean"&&["pending","confirmed","unknown"].includes(r.state),"archive_consent_unavailable");
   return r.started?{started:true,state:r.state,operation}:{started:false,state:r.state};
 }
 export async function finishArchiveProjectRevocation(env,channel,operation,state){
   need(ownerChannel(env,channel)&&valid(GRANT,operation)&&["confirmed","unknown"].includes(state),"archive_consent_unavailable");
-  const r=await exchange(env,"/project-revoke-finish",{channel,operation,state});
+  const r=await exchangeArchiveConsentInternal(env,"/project-revoke-finish",{channel,operation,state});
   need(r?.state===state,"archive_consent_unavailable");
   return state;
 }
 export async function revokeArchiveConsent(env,channel,grantId){
   need(ownerChannel(env,channel)&&valid(GRANT,grantId),"owner_consent_required");
-  const r=await exchange(env,"/revoke",{channel,grantId});
+  const r=await exchangeArchiveConsentInternal(env,"/revoke",{channel,grantId});
   need(r?.revoked===true,"archive_consent_unavailable");
   return {revoked:true};
 }
@@ -119,12 +121,71 @@ export class ArchiveConsentStore {
     const answer=(value,status=200)=>Response.json(value,{status,headers:{"cache-control":"no-store"}});
     try {
       const url=new URL(req.url);
-      if(url.origin!=="https://archive-consent.internal"||req.method!=="POST"||!["/read","/accept","/revoke","/bind-pilot","/pilot-state","/google-valid","/project-revoke-begin","/project-revoke-finish"].includes(url.pathname))return answer({error:"invalid_route"},404);
+      if(url.origin!=="https://archive-consent.internal"||req.method!=="POST"||!["/read","/accept","/revoke","/bind-pilot","/pilot-state","/google-valid","/project-revoke-begin","/project-revoke-finish","/scheduled-enroll","/scheduled-status","/scheduled-claim","/scheduled-complete","/scheduled-abort"].includes(url.pathname))return answer({error:"invalid_route"},404);
       const a=await req.json();
       if(!ownerChannel(this.env,a?.channel))return answer({error:"invalid_grant"},400);
       const projectKey="project-revoke/"+a.channel;
+      const scheduledKey="scheduled/"+a.channel;
       const blocked=(record,project)=>!!project&&
         (project.state!=="confirmed"||!Number.isSafeInteger(record?.acceptedAt)||record.acceptedAt<=project.cutoff);
+      // Internal scheduled-authorization state. Only encrypted envelopes
+      // enter this store; no plaintext OAuth token or user-facing route.
+      if(url.pathname.startsWith("/scheduled-")){
+        const p=configuredArchivePolicy(this.env);
+        if(!isFullArchivePolicy(p))return answer({error:"scheduled_full_policy_required"},409);
+        const client=await scheduledClientBinding(this.env);
+        if(!client)return answer({error:"scheduled_client_unconfigured"},409);
+        const envelopeOK=e=>scheduledEnvelopeShape(e)&&e.channel===a.channel&&e.clientSha256===client&&e.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID&&e.policySha256===FULL_ARCHIVE_POLICY.sha256;
+        const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join(",")===keys.slice().sort().join(",");
+        const grantOK=(c,g,project)=>c?.state==="accepted"&&!blocked(c,project)&&c.channel===a.channel&&c.grantId===g&&c.purpose===CLOUD_CONSENT_PURPOSE&&c.version===p.version&&c.sha256===p.sha256&&c.policyUrl===p.url&&Number.isSafeInteger(c.acceptedAt)&&c.acceptedAt>0&&c.acceptedAt<=Date.now();
+        const result=await this.storage.transaction(async tx=>{
+          const old=await tx.get(scheduledKey),project=await tx.get(projectKey);
+          if(url.pathname==="/scheduled-enroll"){
+            if(!exact(a,["channel","envelope"])||!envelopeOK(a.envelope))return null;
+            const c=await tx.get(a.channel+"/"+a.envelope.grantId);
+            if(!grantOK(c,a.envelope.grantId,project))return null;
+            if(old){
+              if(!envelopeOK(old.envelope)||old.envelope.grantId!==a.envelope.grantId)return null;
+              // Retrying enrollment never overwrites a current or uncertain
+              // refresh. A different grant requires a real local stop first.
+              return {enrolled:true,existing:true};
+            }
+            await tx.put(scheduledKey,{envelope:a.envelope,refresh:null});
+            return {enrolled:true,existing:false};
+          }
+          if(url.pathname==="/scheduled-status"){
+            if(!exact(a,["channel"]))return null;
+            if(!old)return {state:"missing"};
+            if(!envelopeOK(old.envelope))return {state:"blocked"};
+            const c=await tx.get(a.channel+"/"+old.envelope.grantId);
+            if(!grantOK(c,old.envelope.grantId,project))return {state:"blocked"};
+            return {state:old.refresh?"refresh_pending":"ready",grantId:old.envelope.grantId};
+          }
+          if(!old||!envelopeOK(old.envelope)||!valid(GRANT,a.grantId)||a.grantId!==old.envelope.grantId||!valid(GRANT,a.refreshId))return null;
+          const c=await tx.get(a.channel+"/"+a.grantId);
+          if(!grantOK(c,a.grantId,project))return null;
+          if(url.pathname==="/scheduled-claim"){
+            if(!exact(a,["channel","grantId","refreshId"])||old.refresh)return null;
+            await tx.put(scheduledKey,{...old,refresh:{id:a.refreshId,startedAt:Date.now()}});
+            return {envelope:old.envelope};
+          }
+          if(old.refresh?.id!==a.refreshId||a.expectedRevision!==old.envelope.revision)return null;
+          if(url.pathname==="/scheduled-abort"){
+            if(!exact(a,["channel","grantId","refreshId","expectedRevision","reason"])||!["google_token_invalid_client","google_token_denied"].includes(a.reason))return null;
+            await tx.put(scheduledKey,{...old,refresh:null});
+            return {released:true};
+          }
+          if(url.pathname==="/scheduled-complete"){
+            if(!exact(a,["channel","grantId","refreshId","expectedRevision","envelope","verifiedAt"])||!envelopeOK(a.envelope)||a.envelope.grantId!==a.grantId||a.envelope.revision===old.envelope.revision||!Number.isSafeInteger(a.verifiedAt)||a.verifiedAt<old.refresh.startedAt||a.verifiedAt<c.acceptedAt||a.verifiedAt>Date.now()||(c.verifiedAt!==undefined&&a.verifiedAt<c.verifiedAt))return null;
+            // Commit rotation and the actual refresh receipt together.
+            await tx.put(scheduledKey,{envelope:a.envelope,refresh:null});
+            await tx.put(a.channel+"/"+a.grantId,{...c,verifiedAt:a.verifiedAt});
+            return {recorded:true};
+          }
+          return null;
+        });
+        return result?answer(result):answer({error:"scheduled_grant_conflict"},409);
+      }
       if(url.pathname==="/project-revoke-begin"||url.pathname==="/project-revoke-finish"){
         if(!valid(GRANT,a.operation))return answer({error:"invalid_operation"},400);
         const result=await this.storage.transaction(async tx=>{
@@ -138,6 +199,7 @@ export class ArchiveConsentStore {
                 return {started:false,state:prior.state};
             }
             await tx.put(projectKey,{operation:a.operation,state:"pending",cutoff:Date.now()});
+            if(await tx.get(scheduledKey))await tx.delete(scheduledKey);
             return {started:true,state:"pending"};
           }
           if(!prior||prior.operation!==a.operation||prior.state!=="pending"||
@@ -193,6 +255,8 @@ export class ArchiveConsentStore {
         if(url.pathname==="/revoke"){
           // Tombstone even an absent record, protecting an already-issued ID from resurrection.
           await tx.put(key,{state:"revoked"});
+          const scheduled=await tx.get(scheduledKey);
+          if(scheduled?.envelope?.grantId===a.grantId)await tx.delete(scheduledKey);
           return {revoked:true};
         }
         const p=configuredArchivePolicy(this.env);
