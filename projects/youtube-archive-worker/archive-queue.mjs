@@ -51,6 +51,9 @@ export class ArchiveQueue {
     CREATE TABLE IF NOT EXISTS archive_queue_combined_receipts (
       operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS archive_queue_unused_retries (
+      operation_id TEXT PRIMARY KEY,replacement_operation_id TEXT NOT NULL UNIQUE,evidence_sha256 TEXT NOT NULL,recorded_ms INTEGER NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS archive_queue_jobs_ready ON archive_queue_jobs(state,kind,expires_ms);
     CREATE INDEX IF NOT EXISTS archive_queue_jobs_video ON archive_queue_jobs(video_id,track_sha256,state);
    `);
@@ -198,6 +201,28 @@ export class ArchiveQueue {
    if(j.state==="blocked"){need(j.reason==="closed_unused","queue_terminal_conflict");return jobView(j)}
    this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='closed_unused',claim_until_ms=NULL WHERE operation_id=?",j.operation_id);
    return jobView(this.job(j.operation_id));
+  });
+ }
+ // Full-runtime retry is permitted only after the authoritative quota ledger
+ // proves the old reservation was closed before any source start. The old
+ // ledger and retry tombstone survive; the new job must earn a new admission.
+ retryClosedUnusedFull(operationId,projectId,evidenceSha256){
+  need(valid(opShape,operationId)&&valid(shaShape,evidenceSha256)&&typeof projectId==="string","queue_unused_retry_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),row=this.one("SELECT * FROM quota_operations WHERE operation_id=?",operationId),plan=readFullPlan(row);
+   need(row?.status==="closed_unused"&&row.started_utc===null&&row.project_id===projectId&&plan?.kind==="one_track"&&plan.evidenceSha256===evidenceSha256&&!this.one("SELECT 1 AS present FROM quota_source_journal WHERE operation_id=? LIMIT 1",operationId)&&!this.one("SELECT 1 AS present FROM quota_active_lease WHERE operation_id=?",operationId)&&!this.one("SELECT 1 AS present FROM archive_queue_combined_receipts WHERE operation_id=?",operationId),"queue_unused_retry_not_proven");
+   const old=this.one("SELECT * FROM archive_queue_unused_retries WHERE operation_id=?",operationId);
+   if(old){need(old.evidence_sha256===evidenceSha256&&!j,"queue_unused_retry_conflict");return {operationId:old.replacement_operation_id,replayed:true}}
+   need(j&&["combined","download","refresh"].includes(j.kind)&&(["claimed","unknown"].includes(j.state)||j.state==="blocked"&&j.reason==="closed_unused")&&j.receipt_json===null&&j.asset_id===null,"queue_unused_retry_conflict");
+   const now=this.now(),v=this.one("SELECT * FROM archive_queue_videos WHERE video_id=?",j.video_id);
+   if(j.expires_ms<=now||!v||v.expires_ms<=now){
+    this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='source_expired',claim_until_ms=NULL WHERE operation_id=?",operationId);
+    return {operationId,state:"blocked",reason:"source_expired"};
+   }
+   const replacement="archive-q-"+crypto.randomUUID();
+   this.sql.exec("INSERT INTO archive_queue_unused_retries(operation_id,replacement_operation_id,evidence_sha256,recorded_ms) VALUES(?,?,?,?)",operationId,replacement,evidenceSha256,now);
+   this.sql.exec("UPDATE archive_queue_jobs SET operation_id=?,state='queued',reason=NULL,claim_until_ms=NULL WHERE operation_id=?",replacement,operationId);
+   return {operationId:replacement,state:"queued",replayed:false};
   });
  }
  // The trusted executor supplies evidence only after successful exact source

@@ -132,6 +132,12 @@ test("expired intent without reservation recovers; reserved but unstarted closes
    assert.equal((await f.cycle.runOnce()).reason,reserve?"unused_reservation_closed":"unreserved_claim_recovered");
    assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.quota.status().activeLease,null);
    assert.equal(f.queue.status().counts.unknown,0);assert.deepEqual(f.calls(),{sourceCalls:0,destinationCalls:0});
+   assert.equal(f.queue.status().counts.queued,1);
+   const next=f.queue.one("SELECT * FROM archive_queue_jobs WHERE state='queued'");
+   if(reserve){assert.notEqual(next.operation_id,job.operationId);assert.equal(f.quota.fullOperationState(job.operationId).status,"closed_unused")}
+   else assert.equal(next.operation_id,job.operationId);
+   f.observe();assert.equal((await f.cycle.runOnce()).state,"verified");
+   assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
   }finally{f.close()}
  }
 });
@@ -208,5 +214,28 @@ test("target identity mismatch cannot create an asset or settle quota",async()=>
   assert.equal((await f.cycle.runOnce()).reason,"combined_source_target_mismatch");
   assert.equal(f.quota.status().activeLease.status,"unknown");
   assert.equal(f.queue.status().counts.unknown,1);
+ }finally{f.close()}
+});
+
+test("temporary start gate failure returns proven unused job to queue under new identity",async()=>{
+ const options={denyPhase:"start"},f=fixture(options);try{
+  assert.equal((await f.cycle.runOnce()).state,"blocked");
+  const old=f.queue.one("SELECT * FROM archive_queue_unused_retries");
+  assert.ok(old);assert.equal(f.quota.fullOperationState(old.operation_id).status,"closed_unused");
+  const replacement=f.queue.job(old.replacement_operation_id);
+  assert.equal(replacement.state,"queued");assert.equal(f.quota.status().chargedUnits,0);
+  assert.deepEqual(f.calls(),{sourceCalls:0,destinationCalls:0});
+  assert.equal(f.queue.retryClosedUnusedFull(old.operation_id,projectId,old.evidence_sha256).replayed,true);
+  delete options.denyPhase;
+  assert.equal((await f.cycle.runOnce()).state,"verified");assert.equal(f.quota.status().chargedUnits,271);
+  assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
+ }finally{f.close()}
+});
+test("a started or unknown source attempt cannot be replaced by unused retry",async()=>{
+ const f=fixture({failAt:"captions"});try{
+  assert.equal((await f.cycle.runOnce()).state,"blocked");
+  const pending=f.queue.pendingCombined(),op=pending.job.operationId,evidence=await f.cycle.binding(pending.job);
+  assert.throws(()=>f.queue.retryClosedUnusedFull(op,projectId,evidence),/queue_unused_retry_not_proven/);
+  assert.equal(f.queue.job(op).state,"unknown");assert.equal(f.queue.rows("SELECT * FROM archive_queue_unused_retries").length,0);
  }finally{f.close()}
 });

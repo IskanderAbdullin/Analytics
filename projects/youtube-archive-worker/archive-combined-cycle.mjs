@@ -45,11 +45,11 @@ export class ArchiveCombinedCycle {
   need(await this.binding(job)===row.plan.evidenceSha256&&row.projectId===this.projectId,"combined_quota_binding_mismatch");
   if(row.status==="reserved"&&row.sourceJournal.length===0){
    this.quota.transition({operationId:op,proof:"source_not_started"},"closed_unused");
-   this.queue.closeUnused({operationId:op,status:"closed_unused",chargedUnits:0,sourceJournal:[]});
+   this.queue.retryClosedUnusedFull(op,this.projectId,row.plan.evidenceSha256);
    return {state:"deferred",reason:"unused_reservation_closed"};
   }
   if(row.status==="closed_unused"&&row.sourceJournal.length===0){
-   this.queue.closeUnused({operationId:op,status:"closed_unused",chargedUnits:0,sourceJournal:[]});
+   this.queue.retryClosedUnusedFull(op,this.projectId,row.plan.evidenceSha256);
    return {state:"deferred",reason:"unused_reservation_reconciled"};
   }
   if(row.status==="started")this.quota.transition({operationId:op},"unknown");
@@ -130,7 +130,7 @@ export class ArchiveCombinedCycle {
     else if(!row){this.queue.deferUnreserved(op)}
     else if(row.status==="reserved"&&row.sourceJournal.length===0){
      this.quota.transition({operationId:op,proof:"source_not_started"},"closed_unused");
-     this.queue.closeUnused({operationId:op,status:"closed_unused",chargedUnits:0,sourceJournal:[]});
+     this.queue.retryClosedUnusedFull(op,this.projectId,row.plan.evidenceSha256);
     }else{
      if(row.status==="started")this.quota.transition({operationId:op},"unknown");
      if(["claimed","unknown"].includes(this.queue.job(op)?.state))this.queue.markUnknown(op);
