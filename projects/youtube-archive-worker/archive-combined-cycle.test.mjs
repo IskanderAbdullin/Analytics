@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {ArchiveQueue,QUEUE_LEASE_MS,QUEUE_SOURCE_TTL_MS} from "./archive-queue.mjs";
+import {QuotaCoordinator} from "./quota-coordinator.mjs";
+import {ArchiveCombinedCycle} from "./archive-combined-cycle.mjs";
+const base=Date.parse("2026-12-05T13:00:00.000Z"),iso=n=>new Date(n).toISOString(),owner="UC"+"a".repeat(22),projectId="test-youtube-project",videoId="a1234567890",track="1".repeat(64),track2="2".repeat(64);
+const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nsynthetic\n");
+class Storage{
+ constructor(path){
+  this.db=new DatabaseSync(path);
+  this.sql={exec:(q,...params)=>{
+   if(!params.length&&!/^\s*(SELECT|PRAGMA)\b/i.test(q)){this.db.exec(q);return {toArray:()=>[]}}
+   const s=this.db.prepare(q);
+   if(/^\s*(SELECT|PRAGMA)\b/i.test(q)){const rows=s.all(...params);return {toArray:()=>rows,one:()=>{assert.equal(rows.length,1);return rows[0]}}}
+   s.run(...params);return {toArray:()=>[]};
+  }};
+ }
+ transactionSync(f){this.db.exec("BEGIN IMMEDIATE");try{const r=f();this.db.exec("COMMIT");return r}catch(e){this.db.exec("ROLLBACK");throw e}}
+ close(){this.db.close()}
+}
+function fixture(options={},path=":memory:"){
+ let now=base,storage,queue,quota,cycle,sourceCalls=0,destinationCalls=0;
+ const state={authorized:true,options};
+ const observe=()=>quota.observe({ownerVerification:"owner_grant_verified",ownerPrincipal:owner,projectId,source:"google_cloud_console",observedUtc:iso(now-1000),limitUnits:10000,usedUnits:options.used??0});
+ const open=()=>{
+  storage=new Storage(path);
+  queue=new ArchiveQueue(storage,owner,()=>now);
+  quota=new QuotaCoordinator({storage},{CLOCK:()=>now,YOUTUBE_QUOTA_PROJECT_ID:projectId,YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId,source:"google_cloud_console",observedUtc:iso(now-1000),limitUnits:10000,usedUnits:options.used??0})});
+  cycle=new ArchiveCombinedCycle({queue,quota,projectId,admit:async ({phase})=>state.authorized&&phase!==options.denyPhase,
+   acquire:async(job,step)=>{
+    const read=async kind=>step(kind,async()=>{sourceCalls++;if(kind===options.failAt)throw Error("synthetic_transport_failure");return {httpStatus:200,value:null}});
+    await read("channels");await read("videos");
+    const out=options.outcome??"asset_verified";
+    const evidence={outcome:out,observedUtc:iso(now),sourceExpiresUtc:job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
+    if(out!=="video_unavailable")await read("captions");
+    if(out!=="asset_verified")return evidence;
+    if(!options.skipDownload)await read("caption_content");
+    return {...evidence,raw:options.badSrt?new TextEncoder().encode("bad"):raw,durationSeconds:30};
+   },
+   storeVerified:async({job,sha256,bytes,trackSha256,cues})=>{
+    destinationCalls++;assert.equal(cues,1);
+    if(options.failStore)throw Error("synthetic_destination_failure");
+    return {operationId:job.operationId,videoId:job.videoId,trackSha256,releaseId:123,assetId:456,sha256:options.badDigest?"0".repeat(64):sha256,bytes,receivedUtc:iso(now),assetExpiresUtc:job.sourceExpiresUtc};
+   }});
+ };
+ open();
+ queue.observeCatalog({observedUtc:iso(now),sourceExpiresUtc:iso(now+QUEUE_SOURCE_TTL_MS),videos:[{videoId,channelId:owner,privacyStatus:"private",durationSeconds:30}]});
+ if(!options.noObservation)observe();
+ return {get queue(){return queue},get quota(){return quota},get cycle(){return cycle},state,observe,
+  calls:()=>({sourceCalls,destinationCalls}),advance(ms){now+=ms},reopen(){storage.close();open()},close(){storage.close()}};
+}
+test("combined queue and coordinator settle one verified asset for 271 units without second inspection",async()=>{
+ const f=fixture();try{
+  const r=await f.cycle.runOnce();assert.deepEqual(r,{state:"verified",outcome:"asset_verified",chargedUnits:271,unitsAttempted:252});
+  assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
+  assert.equal(f.queue.status().coveredVideos,1);assert.equal(f.queue.status().counts.verified,1);assert.equal(f.quota.status().chargedUnits,271);
+  assert.equal(f.quota.status().activeLease,null);
+  assert.equal((await f.cycle.runOnce()).reason,"no_ready_job");assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
+ }finally{f.close()}
+});
+test("missing consent, quota or start-phase admission makes no source call",async()=>{
+ for(const options of [{noObservation:true},{used:8900},{denyPhase:"start"},{}]){
+  const f=fixture(options);try{
+   if(Object.keys(options).length===0)f.state.authorized=false;
+   const r=await f.cycle.runOnce();assert.equal(r.state,"blocked");
+   assert.deepEqual(f.calls(),{sourceCalls:0,destinationCalls:0});assert.equal(f.quota.status().chargedUnits,0);
+   assert.equal(f.queue.status().counts.unknown,0);
+   if(options.noObservation){assert.equal(f.queue.status().counts.queued,1);f.observe();assert.equal((await f.cycle.runOnce()).state,"verified")}
+  }finally{f.close()}
+ }
+});
+test("unavailable, empty and ambiguous source results never write a destination or claim coverage",async()=>{
+ for(const outcome of ["video_unavailable","no_eligible_track","multiple_eligible_tracks"]){
+  const f=fixture({outcome});try{
+   const r=await f.cycle.runOnce();assert.equal(r.outcome,outcome);
+   assert.equal(r.chargedUnits,271);assert.equal(r.unitsAttempted,outcome==="video_unavailable"?2:52);
+   assert.equal(f.calls().destinationCalls,0);assert.equal(f.queue.status().coveredVideos,0);
+   assert.equal(f.queue.status().gaps,outcome==="no_eligible_track"?1:0);
+   assert.equal(f.queue.status().counts.queued,outcome==="multiple_eligible_tracks"?2:0);
+   assert.equal((await f.cycle.runOnce()).reason,"no_ready_job");
+  }finally{f.close()}
+ }
+});
+test("source failure, wrong sequence, invalid SRT and mismatched readback fail closed with no replay",async()=>{
+ for(const options of [{failAt:"captions"},{skipDownload:true},{badSrt:true},{failStore:true},{badDigest:true},{denyPhase:"destination"}]){
+  const f=fixture(options);try{
+   const r=await f.cycle.runOnce();assert.equal(r.state,"blocked");
+   assert.equal(f.queue.status().counts.unknown,1);assert.equal(f.queue.status().coveredVideos,0);
+   assert.equal(f.quota.status().activeLease.status,"unknown");assert.equal(f.quota.status().chargedUnits,271);
+   const calls=f.calls();assert.equal((await f.cycle.runOnce()).reason,"unknown_outcome_requires_evidence");assert.deepEqual(f.calls(),calls);
+   if(options.failAt||options.skipDownload||options.badSrt||options.denyPhase)assert.equal(calls.destinationCalls,0);
+  }finally{f.close()}
+ }
+});
+test("file-backed restart after receipt staging or quota settlement completes locally, without duplicate source or upload",async()=>{
+ for(const failAfterQuota of [false,true]){
+  const dir=mkdtempSync(join(tmpdir(),"archive-combined-")),f=fixture({},join(dir,"cycle.sqlite"));try{
+   if(failAfterQuota)f.queue.finishCombined=()=>{throw Error("synthetic_stop_after_quota")};
+   else f.quota.settleFull=()=>{throw Error("synthetic_stop_after_stage")};
+   const r=await f.cycle.runOnce();assert.equal(r.state,"blocked");
+   assert.equal(f.queue.status().coveredVideos,0);assert.equal(f.queue.status().counts.unknown,1);
+   const saved=f.queue.pendingCombined().saved;assert.ok(saved);assert.equal(JSON.stringify(saved).includes("synthetic"),false);
+   assert.equal(f.quota.status().chargedUnits,271);
+   assert.equal(f.quota.status().activeLease?.status??null,failAfterQuota?null:"started");
+   f.reopen();f.state.authorized=false; // Reconciliation performs no acquisition.
+   assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+   assert.equal(f.queue.status().coveredVideos,1);assert.equal(f.quota.status().activeLease,null);
+   assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
+  }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+ }
+});
+test("expired intent without reservation recovers; reserved but unstarted closes without charge",async()=>{
+ for(const reserve of [false,true]){
+  const f=fixture();try{
+   f.queue.planCombined();const job=f.queue.claimNext("combined").job;
+   if(reserve)f.quota.reserveFull({operationId:job.operationId,projectId,kind:"one_track",evidenceSha256:await f.cycle.binding(job)});
+   assert.equal((await f.cycle.runOnce()).reason,"claim_in_progress");
+   f.advance(QUEUE_LEASE_MS);
+   assert.equal((await f.cycle.runOnce()).reason,reserve?"unused_reservation_closed":"unreserved_claim_recovered");
+   assert.equal(f.quota.status().chargedUnits,0);assert.equal(f.quota.status().activeLease,null);
+   assert.equal(f.queue.status().counts.unknown,0);assert.deepEqual(f.calls(),{sourceCalls:0,destinationCalls:0});
+  }finally{f.close()}
+ }
+});
+test("combined result cannot be finalized without matching authoritative quota settlement",async()=>{
+ const f=fixture();try{
+  f.quota.settleFull=()=>{throw Error("synthetic_stop_after_stage")};
+  await f.cycle.runOnce();const p=f.queue.pendingCombined(),op=p.job.operationId;
+  assert.throws(()=>f.queue.finishCombined(op),/queue_combined_quota_mismatch/);
+  assert.throws(()=>f.queue.stageCombined({...p.saved.payload,videoId:"b1234567890"},p.saved.evidenceSha256,p.saved.receiptSha256),/queue_combined_identity_mismatch/);
+  assert.throws(()=>f.queue.stageCombined(p.saved.payload,p.saved.evidenceSha256,"3".repeat(64)),/queue_terminal_conflict/);
+  assert.equal(f.queue.status().coveredVideos,0);
+ }finally{f.close()}
+});
