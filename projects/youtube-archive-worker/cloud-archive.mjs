@@ -1,3 +1,4 @@
+import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
 import {isSequentialArchivePolicy} from "./archive-sequential-policy.mjs";
 import {configuredArchivePolicy,verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
 import {pilotAuthorization,pilotRequestDigest} from "./quota-pilot-activation.mjs";
@@ -266,7 +267,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
    ownerConsentVerified,
    maintenanceHealthy,
    phase:currentPhase(rows),
-   dispatch:!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length&&!activation?.destination?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!activation||activation.quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":destinationError??"ready",
+   dispatch:env.ARCHIVE_CONSENT_POLICY_VERSION===FULL_ARCHIVE_POLICY.version?"full_archive_runtime_not_ready":!maintenanceHealthy?"maintenance_blocked":env.QUOTA_DISPATCH_ENABLED!=="true"?"all_client_coverage_unverified":!ownerConsentVerified?"owner_consent_required":!projectConfigured?"quota_project_identity_unverified":rows.length&&!activation?.destination?"existing_pilot_reconcile":quota.activeLease?"quota_lease_busy":!snapshotFresh?"quota_observation_required":!activation||activation.quotaObservedUtc!==snapshot.observedUtc?"pilot_authorization_required":destinationError??"ready",
    quotaCoordinatorConfigured:true,
    quota:{
     pacificDay:quota.pacificDay,
@@ -307,6 +308,7 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  }
  if(name==="youtube_cloud_archive_purge"){need(a&&a.confirm==="delete-cloud-pilot"&&(Object.keys(a).sort().join(",")==="confirm"||(Object.keys(a).sort().join(",")==="confirm,generation"&&[1,2,3].includes(a.generation))),"delete_confirmation_required");await gh.check();return purge(gh,now,true,undefined,a.generation)}
  need(name==="youtube_cloud_archive_one","unknown_cloud_tool");
+ need(env.ARCHIVE_CONSENT_POLICY_VERSION!==FULL_ARCHIVE_POLICY.version,"full_archive_runtime_not_ready");
  const x=validateRequest(a,now);
  if(x.metadataOnly)need(a.operation==="p3-inspect-"+(await hash(encoder.encode(a.videoId+":"+a.trackSha256))).slice(0,32),"inspection_identity_mismatch");
  await consent();
