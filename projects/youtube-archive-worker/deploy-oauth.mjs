@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { ARCHIVE_NOTICE_URL } from "./archive-policy-publication.mjs";
 import {verifyPublishedArchiveNotice} from "./archive-deployment-notice-check.mjs";
 import { archiveDeploymentConfig, POLICY_KEYS, FULL_PREPARATION_KEYS } from "./archive-deployment-config.mjs";
-import { waitForArchiveHealth } from "./archive-deployment-health.mjs";
+import { waitForArchiveHealth,fullPublicationPreflight } from "./archive-deployment-health.mjs";
 const NAME="youtube-archive-owner",TITLE="youtube-archive-owner-oauth",account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
 if(!account||!token)throw Error("Cloudflare credentials missing");
 const root="https://api.cloudflare.com/client/v4/accounts/"+account;
@@ -41,7 +41,10 @@ for(const n of ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL
  if(!(bindings.bindings??[]).some(b=>b.name===n&&["secret_text","plain_text"].includes(b.type)))throw Error("Required configuration binding missing; refusing update");
 }
 const before=await fetch("https://"+NAME+"."+sub.subdomain+".workers.dev/healthz",{redirect:"manual"});
-if(!before.ok||!(await before.json()).googleOAuthConfigured)throw Error("Google OAuth not configured before update; refusing update");
+if(!before.ok)throw Error("Worker health unavailable before update; refusing update");
+const priorHealth=await before.json();
+if(!priorHealth.googleOAuthConfigured)throw Error("Google OAuth not configured before update; refusing update");
+if(!fullPublicationPreflight(priorHealth,archiveConfig))throw Error("Full notice preparation requires a healthy legacy-first deployment with the separate key; refusing update");
 const schedulePath="/workers/scripts/"+NAME+"/schedules",cron="*/5 * * * *";
 const schedulesBefore=await cf("GET",schedulePath);
 const scheduleList=v=>Array.isArray(v)?v:v?.schedules;
@@ -83,4 +86,4 @@ if(archiveConfig.policyConfigured){
  const notice=await fetch(ARCHIVE_NOTICE_URL,{redirect:"error",headers:{"Accept":"text/plain"}});
  await verifyPublishedArchiveNotice(notice,expected,{full:archiveConfig.fullPrepared});
 }
-console.log(JSON.stringify({health:200,version:h.version,cloudArchivePilot:h.cloudArchivePilot,cloudArchiveConfigured:h.cloudArchiveConfigured,quotaCoordinatorConfigured:h.quotaCoordinatorConfigured,quotaDispatchEnabled:h.quotaDispatchEnabled,quotaProjectConfigured:h.quotaProjectConfigured,archiveConsentConfigured:h.archiveConsentConfigured,archivePolicyConfigured:h.archivePolicyConfigured,archivePolicyPublished:h.archivePolicyPublished,fullPolicyPublished:h.fullPolicyPublished,fullConsentAvailable:h.fullConsentAvailable,fullDispatchEnabled:h.fullDispatchEnabled,fullMaintenanceEnabled:h.fullMaintenanceEnabled,maintenanceScheduleVerified:true,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));
+console.log(JSON.stringify({health:200,version:h.version,cloudArchivePilot:h.cloudArchivePilot,cloudArchiveConfigured:h.cloudArchiveConfigured,quotaCoordinatorConfigured:h.quotaCoordinatorConfigured,quotaDispatchEnabled:h.quotaDispatchEnabled,quotaProjectConfigured:h.quotaProjectConfigured,archiveConsentConfigured:h.archiveConsentConfigured,archivePolicyConfigured:h.archivePolicyConfigured,archivePolicyPublished:h.archivePolicyPublished,fullPolicyPublished:h.fullPolicyPublished,fullKeyReady:h.fullKeyReady,fullConsentAvailable:h.fullConsentAvailable,fullDispatchEnabled:h.fullDispatchEnabled,fullMaintenanceEnabled:h.fullMaintenanceEnabled,maintenanceScheduleVerified:true,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));

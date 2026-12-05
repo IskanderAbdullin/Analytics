@@ -16,12 +16,19 @@ const encoder=new TextEncoder(),decoder=new TextDecoder("utf-8",{fatal:true});
 const b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 function bytes(v){return Uint8Array.from(atob(v.replaceAll("-","+").replaceAll("_","/").padEnd(Math.ceil(v.length/4)*4,"=")),x=>x.charCodeAt(0))}
 function aad(e){return encoder.encode(JSON.stringify(["archive-scheduled-grant-v1",e.channel,e.projectId,e.clientSha256,e.grantId,e.policySha256,e.providerGrantSha256,e.revision]))}
+// Safe capability bit for the legacy-first deployment preflight. Never
+// expose the key, a derivative of it, or encrypted grant material.
+export async function scheduledGrantKeyReady(env){
+ try{
+  return configured(env)&&valid(/^[a-f0-9]{64}$/,env.ARCHIVE_SCHEDULED_GRANT_KEY)&&env.ARCHIVE_SCHEDULED_GRANT_KEY!=="0".repeat(64)&&!!await scheduledClientBinding(env);
+ }catch{return false}
+}
 async function prerequisites(env){
  need(configured(env),"scheduled_google_client_unconfigured");
  need(env.ARCHIVE_SCHEDULED_GRANTS_ENABLED==="true","scheduled_grants_disabled");
  need(isFullArchivePolicy((await verifiedArchivePublication(env))?.policy),"scheduled_full_policy_required");
  const secret=env.ARCHIVE_SCHEDULED_GRANT_KEY;
- need(valid(/^[a-f0-9]{64}$/,secret)&&secret!=="0".repeat(64),"scheduled_encryption_unconfigured");
+ need(await scheduledGrantKeyReady(env),"scheduled_encryption_unconfigured");
  const raw=Uint8Array.from(secret.match(/../g),x=>parseInt(x,16));
  const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);raw.fill(0);
  const clientSha256=await scheduledClientBinding(env);need(clientSha256,"scheduled_client_unconfigured");

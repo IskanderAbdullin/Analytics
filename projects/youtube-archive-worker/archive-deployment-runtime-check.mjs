@@ -32,7 +32,7 @@ const envelope={channel,grantId:fullGrant,providerGrantSha256,projectId,clientSh
 const purpose="youtube-caption-to-private-github-v1";
 async function health(mf,expectedNotice){
  const res=await mf.dispatchFetch("http://localhost/healthz");assert.equal(res.status,200);
- const h=await res.json();assert.equal(h.version,ARCHIVE_WORKER_VERSION);assert.equal(h.quotaDispatchEnabled,false);assert.equal(h.quotaCoordinatorConfigured,true);assert.equal(h.archiveConsentConfigured,true);assert.equal(h.archivePolicyPublished,true);assert.equal(h.fullPolicyPublished,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);assert.equal(h.fullDispatchEnabled,false);assert.equal(h.fullConsentAvailable,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);
+ const h=await res.json();assert.equal(h.version,ARCHIVE_WORKER_VERSION);assert.equal(h.quotaDispatchEnabled,false);assert.equal(h.quotaCoordinatorConfigured,true);assert.equal(h.archiveConsentConfigured,true);assert.equal(h.archivePolicyPublished,true);assert.equal(h.fullPolicyPublished,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);assert.equal(h.fullDispatchEnabled,false);assert.equal(h.fullConsentAvailable,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);assert.equal(h.fullKeyReady,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);
  const pub=await mf.dispatchFetch("http://localhost/privacy");assert.equal(pub.status,200);assert.equal(await pub.text(),expectedNotice);
 }
 async function stubs(mf){
@@ -91,6 +91,7 @@ try{
  mf=open({bindings:{...fullBindings,ARCHIVE_SCHEDULED_GRANT_KEY:"",ARCHIVE_FULL_CONSENT_TRANSITION_ENABLED:"false"}});
  try{
   const {c,q}=await stubs(mf);await assertLedger(q);
+  const h=await(await mf.dispatchFetch("http://localhost/healthz")).json();assert.equal(h.fullKeyReady,false);assert.equal(h.fullConsentAvailable,false);assert.equal(h.fullDispatchEnabled,false);
   assert.deepEqual(await read(c,consentOrigin,"/scheduled-status",{channel}),{state:"refresh_pending",grantId:fullGrant});
   assert.equal((await read(c,consentOrigin,"/scheduled-stop",{channel})).stopped,true);
   assert.equal((await read(c,consentOrigin,"/scheduled-status",{channel})).state,"missing");

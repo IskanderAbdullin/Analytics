@@ -124,6 +124,7 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
   return {
     dispatchEnabled:quota.dispatchEnabled,
     fullPrepared:full.prepared,
+    fullPublicationChanged:full.prepared&&!isFullArchivePolicy(oldPolicy),
     quotaConfigured: quota.configure,
     projectIdConfigured: quota.projectIdConfigured,
     consentConfigured,

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ARCHIVE_WORKER_VERSION,waitForArchiveHealth,matchesArchiveHealth} from "./archive-deployment-health.mjs";
+import {ARCHIVE_WORKER_VERSION,waitForArchiveHealth,matchesArchiveHealth,fullPublicationPreflight} from "./archive-deployment-health.mjs";
 const config={dispatchEnabled:false,quotaConfigured:true,projectIdConfigured:true,consentConfigured:true,policyConfigured:true};
 const good={ok:true,service:"youtube-archive",version:ARCHIVE_WORKER_VERSION,cloudArchivePilot:true,googleOAuthConfigured:true,oauthDiagnostics:"private-stage-v1",manualRedirectSupported:true,captionCensusMaxIds:50,uploadsCaptionCensus:true,quotaDispatchEnabled:false,quotaCoordinatorConfigured:true,quotaProjectConfigured:true,archiveConsentConfigured:true,archivePolicyConfigured:true,archivePolicyPublished:true,fullPolicyPublished:false,fullConsentAvailable:false,fullMaintenanceEnabled:false,fullDispatchEnabled:false};
 test("propagation waits past old code and same-version wrong configuration",async()=>{
@@ -30,16 +30,28 @@ test("transient read and malformed response cannot be accepted as health",async(
 });
 
 test("the previous deployed release cannot satisfy current generation-aware health",()=>{
- assert.equal(ARCHIVE_WORKER_VERSION,"0.2.18");
- assert.equal(matchesArchiveHealth({...good,version:"0.2.17"},config),false);
+ assert.equal(ARCHIVE_WORKER_VERSION,"0.2.19");
+ assert.equal(matchesArchiveHealth({...good,version:"0.2.18"},config),false);
  assert.equal(matchesArchiveHealth(good,config),true);
 });
 
 
 test("full preparation health never accepts enabled dispatch or an unavailable enrollment form",()=>{
- const c={...config,fullPrepared:true},h={...good,fullPolicyPublished:true,fullConsentAvailable:true,fullMaintenanceEnabled:true};
+ const c={...config,fullPrepared:true},h={...good,fullPolicyPublished:true,fullConsentAvailable:true,fullMaintenanceEnabled:true,fullKeyReady:true};
  assert.equal(matchesArchiveHealth(h,c),true);
- for(const key of ["fullPolicyPublished","fullConsentAvailable","fullMaintenanceEnabled"])assert.equal(matchesArchiveHealth({...h,[key]:false},c),false);
+ for(const key of ["fullPolicyPublished","fullConsentAvailable","fullMaintenanceEnabled","fullKeyReady"])assert.equal(matchesArchiveHealth({...h,[key]:false},c),false);
  assert.equal(matchesArchiveHealth({...h,fullDispatchEnabled:true},c),false);
  assert.equal(matchesArchiveHealth(h,config),false);
+});
+
+test("full notice publication must follow a healthy legacy-first deployment with separately provisioned key",()=>{
+ const c={...config,fullPrepared:true,fullPublicationChanged:true};
+ const prior={...good,cloudArchiveConfigured:true,fullKeyReady:true};
+ assert.equal(fullPublicationPreflight(prior,c),true);
+ for(const key of ["cloudArchiveConfigured","archivePolicyPublished","archiveConsentConfigured","quotaCoordinatorConfigured","quotaProjectConfigured","fullKeyReady"])assert.equal(fullPublicationPreflight({...prior,[key]:false},c),false);
+ for(const key of ["quotaDispatchEnabled","fullDispatchEnabled","fullPolicyPublished","fullConsentAvailable"])assert.equal(fullPublicationPreflight({...prior,[key]:true},c),false);
+ assert.equal(fullPublicationPreflight({...prior,version:"0.2.18"},c),false);
+ assert.equal(fullPublicationPreflight(null,c),false);
+ assert.equal(fullPublicationPreflight(null,{...c,fullPublicationChanged:false}),true);
+ assert.equal(fullPublicationPreflight(null,config),true);
 });
