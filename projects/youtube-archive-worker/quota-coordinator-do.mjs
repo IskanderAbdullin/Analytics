@@ -18,7 +18,16 @@ export class QuotaCoordinator extends DurableObject {
   async fetch(request) {
     const url=new URL(request.url);
     if(url.pathname==="/full-scheduled"){
-      if(url.origin!=="https://quota.internal"||url.search||request.method!=="POST"||request.body!==null)return Response.json({error:"invalid_full_schedule_request"},{status:404});
+      const invalid=()=>Response.json({error:"invalid_full_schedule_request"},{status:404});
+      if(url.origin!=="https://quota.internal"||url.search||request.method!=="POST")return invalid();
+      // workerd may represent an empty POST as a zero-byte stream rather
+      // than null. Reject any actual bytes, without buffering caller data.
+      if(request.headers.has("content-length")&&request.headers.get("content-length")!=="0")return invalid();
+      if(request.body){
+        const reader=request.body.getReader();
+        try{const first=await reader.read();if(!first.done){await reader.cancel();return invalid()}}
+        catch{return invalid()}finally{reader.releaseLock()}
+      }
       try{return Response.json(await runProductionFullArchiveTick(this.coordinator,this.env),{headers:{"cache-control":"no-store"}})}catch{return Response.json({error:"full_maintenance_failed"},{status:503,headers:{"cache-control":"no-store"}})}
     }
     return this.coordinator.fetch(request);
