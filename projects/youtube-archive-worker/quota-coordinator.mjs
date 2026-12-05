@@ -487,6 +487,15 @@ export class QuotaCoordinator {
     });
   }
 
+  // Read exact durable full operation status for internal reconciliation.
+  fullOperationState(operationId) {
+    need(FULL_QUEUE_OPERATION.test(operationId??""),"full_plan_invalid");
+    const row=this.sql.exec("SELECT * FROM quota_operations WHERE operation_id=?",operationId).toArray()[0];
+    if(!row)return null;
+    const plan=readFullPlan(row);
+    return {...this.ticket(row),plan,sourceJournal:this.sourceJournal(operationId)};
+  }
+
   // Internal candidate only. Settle a full operation against its own durable
   // journal and exact evidence binding. The whole reserved amount remains
   // charged; no refunds or changes to existing quota observations.
