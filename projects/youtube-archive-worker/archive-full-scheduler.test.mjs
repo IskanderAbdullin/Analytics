@@ -56,3 +56,10 @@ test("durable tick lock excludes simultaneous invocations from separate instance
   const a=f.open(),b=f.open(),pending=a.tick();assert.equal((await b.tick()).reason,"scheduler_tick_in_progress");release();await pending;assert.equal(f.counts.catalog,1);assert.equal(f.counts.maintenance,1);
  }finally{release();f.close()}
 });
+
+test("historical recovery services retention immediately without new catalogue or quota observation",async()=>{
+ const f=fixture({noQuota:true,captionResult:{state:"verified",outcome:"asset_verified",historicalExpired:true}});try{
+  f.setEnabled(false);f.setPending({job:{state:"unknown"},saved:{}});const r=await f.open().tick();
+  assert.equal(r.kind,"caption_recovery");assert.equal(r.historicalExpired,true);assert.equal(f.counts.maintenance,2);assert.equal(f.counts.caption,1);assert.equal(f.counts.catalog,0);assert.equal(f.counts.observe,0);
+ }finally{f.close()}
+});

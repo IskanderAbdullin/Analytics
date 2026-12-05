@@ -71,9 +71,9 @@ export class ArchiveCatalogCycle{
    return this.pending();
   });
  }
- normalize(p,r){
+ normalize(p,r,{historical=false}={}){
   need(exact(r,["outcome","observedUtc","sourceExpiresUtc","cursor","nextCursor","playlistRows","videos","unresolved"])&&r.outcome==="catalog_page_verified"&&cursor(r.cursor)&&JSON.stringify(r.cursor)===p.cursor&&cursor(r.nextCursor)&&(!r.nextCursor||r.nextCursor!==r.cursor)&&Array.isArray(r.videos)&&Array.isArray(r.unresolved)&&Number.isSafeInteger(r.playlistRows)&&r.playlistRows>=r.videos.length+r.unresolved.length&&r.playlistRows<=50,"catalog_receipt_invalid");
-  const e=this.queue.evidence(r.observedUtc,r.sourceExpiresUtc,this.queue.now());
+  const e=this.queue.evidence(r.observedUtc,r.sourceExpiresUtc,this.queue.now(),{historical});
   const journal=this.quota.sourceJournal(p.operation_id);
   need(fullOutcomeAllowed({kind:"catalog_page"},r.outcome,journal)&&journal.at(-1).completedUtc===r.observedUtc&&e.expires-e.observed<=QUEUE_SOURCE_TTL_MS&&journal.at(-1).kind===(r.playlistRows?"videos":"playlist_items"),"catalog_journal_mismatch");
   const seen=new Set();
@@ -83,9 +83,24 @@ export class ArchiveCatalogCycle{
   return r;
  }
  async settle(p){
-  const r=this.normalize(p,JSON.parse(p.payload)),binding=await this.binding(p),receipt=await hash(r);
-  need(binding===p.evidence_sha256&&receipt===p.receipt_sha256,"catalog_saved_receipt_mismatch");
+  const r=this.normalize(p,JSON.parse(p.payload),{historical:true}),binding=await this.binding(p),receipt=await hash(r);
+  need(p.state==="staged"&&binding===p.evidence_sha256&&receipt===p.receipt_sha256,"catalog_saved_receipt_mismatch");
+  const before=this.scan();need(before.state==="running"&&before.scan_id===p.scan_id&&before.cursor===p.cursor,"catalog_cursor_changed");
   this.quota.settleFull({operationId:p.operation_id,projectId:this.projectId,evidenceSha256:binding,outcome:r.outcome,receiptSha256:receipt});
+  if(Date.parse(r.sourceExpiresUtc)<=this.queue.now()){
+   // The verified read remains charged, but expired page metadata/cursors
+   // cannot advance a new scan or generate jobs. The old ledger retains
+   // the exact receipt digest; restart the catalogue only under fresh admission.
+   return this.queue.tx(()=>{
+    const s=this.scan(),current=this.pending();
+    need(s.state==="running"&&s.scan_id===p.scan_id&&s.cursor===p.cursor&&current?.operation_id===p.operation_id&&current.state==="staged"&&current.payload===p.payload&&current.receipt_sha256===p.receipt_sha256,"catalog_cursor_changed");
+    this.queue.sql.exec("DELETE FROM archive_catalog_pages WHERE operation_id=?",p.operation_id);
+    this.queue.sql.exec("DELETE FROM archive_catalog_pages WHERE scan_id=? AND state IN('verified','closed_unused') AND payload IS NULL",p.scan_id);
+    this.queue.sql.exec("DELETE FROM archive_catalog_seen WHERE scan_id=? AND expires_ms<=?",p.scan_id,this.queue.now());
+    this.queue.sql.exec("UPDATE archive_catalog_scan SET state='idle',scan_id=NULL,cursor=NULL,pages=0 WHERE singleton=1");
+    return {state:"deferred",reason:"catalog_expired_receipt_discarded",scanComplete:false,historicalExpired:true};
+   });
+  }
   // Queue ingestion is idempotent for the exact source timestamp. A restart
   // after ingestion but before cursor commit reuses the same staged receipt.
   if(r.videos.length)this.queue.observeCatalog({observedUtc:r.observedUtc,sourceExpiresUtc:r.sourceExpiresUtc,videos:r.videos});

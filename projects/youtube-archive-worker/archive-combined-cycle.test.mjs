@@ -239,3 +239,27 @@ test("a started or unknown source attempt cannot be replaced by unused retry",as
   assert.equal(f.queue.job(op).state,"unknown");assert.equal(f.queue.rows("SELECT * FROM archive_queue_unused_retries").length,0);
  }finally{f.close()}
 });
+
+test("expired staged receipt settles historical quota after restart but never grants fresh coverage or new track jobs",async()=>{
+ for(const outcome of ["asset_verified","no_eligible_track","multiple_eligible_tracks"]){
+  const dir=mkdtempSync(join(tmpdir(),"archive-expired-stage-")),f=fixture({outcome},join(dir,"cycle.sqlite"));try{
+   f.quota.settleFull=()=>{throw Error("synthetic_stop_after_stage")};
+   assert.equal((await f.cycle.runOnce()).state,"blocked");const p=f.queue.pendingCombined();assert.ok(p.saved);
+   f.advance(QUEUE_SOURCE_TTL_MS);f.reopen();f.state.authorized=false;
+   assert.throws(()=>f.queue.stageCombined(p.saved.payload,p.saved.evidenceSha256,p.saved.receiptSha256),/queue_source_evidence_invalid/);
+   const r=await f.cycle.runOnce();assert.equal(r.state,"verified");assert.equal(r.historicalExpired,true);assert.equal(r.outcome,outcome);
+   assert.equal(f.quota.status().activeLease,null);const prior=f.queue.one("SELECT * FROM quota_operations WHERE operation_id=?",p.job.operationId);
+   assert.equal(prior.status,"success");assert.equal(prior.units,271);assert.equal(f.queue.status().coveredVideos,0);assert.equal(f.queue.status().counts.queued,0);
+   assert.deepEqual(f.calls(),{sourceCalls:outcome==="asset_verified"?4:3,destinationCalls:outcome==="asset_verified"?1:0});
+  }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+ }
+});
+test("tampered historical staged receipt never settles quota",async()=>{
+ const f=fixture();try{
+  const settle=f.quota.settleFull.bind(f.quota);f.quota.settleFull=()=>{throw Error("synthetic_stop_after_stage")};
+  await f.cycle.runOnce();const p=f.queue.pendingCombined();f.advance(QUEUE_SOURCE_TTL_MS);f.quota.settleFull=settle;
+  f.queue.sql.exec("UPDATE archive_queue_combined_receipts SET payload=? WHERE operation_id=?",JSON.stringify({...p.saved.payload,sourceExpiresUtc:iso(base+QUEUE_SOURCE_TTL_MS+1)}),p.job.operationId);
+  assert.equal((await f.cycle.runOnce()).reason,"combined_saved_receipt_mismatch");assert.equal(f.quota.status().activeLease.status,"started");
+  assert.deepEqual(f.calls(),{sourceCalls:4,destinationCalls:1});
+ }finally{f.close()}
+});

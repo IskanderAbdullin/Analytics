@@ -392,3 +392,27 @@ test("complete scan page cursors are pruned without losing the live catalogue or
   assert.equal(f.runtime.queue.rows("SELECT * FROM quota_full_receipts").length,1);
  }finally{f.close()}
 });
+
+test("expired staged verified copy is finalized only for exact retention, then removed without a source replay",async()=>{
+ for(const afterQuota of [false,true]){
+  const f=runtimeFixture();try{
+   const queue=f.runtime.queue,settle=f.quota.settleFull.bind(f.quota),finish=queue.finishCombined.bind(queue);
+   // The composed runtime owns the same SQLite store. Interrupt settlement
+   // or finalization, then recreate its methods after the original TTL.
+   if(afterQuota){
+    // Inject via the shared prototype for the runtime's queue instance.
+    queue.finishCombined=()=>{throw Error("synthetic_stop_after_quota")};
+   }else f.quota.settleFull=()=>{throw Error("synthetic_stop_after_stage")};
+   assert.equal((await f.runtime.runOnce()).state,"blocked");const op=queue.pendingCombined().job.operationId;
+   f.advance(QUEUE_SOURCE_TTL_MS);f.quota.settleFull=settle;queue.finishCombined=finish;
+   const service=await assembleFullArchiveScheduled({quota:f.quota,env:f.env,transport:f.transport,clock:f.clock,fetcher:f.fetcher});
+   const result=await service.tick();assert.equal(result.kind,"caption_recovery");assert.equal(result.historicalExpired,true);assert.equal(result.state,"verified");
+   assert.equal(f.github.release(),null);assert.equal(f.github.asset(),null);
+   assert.equal(f.runtime.status().coveredVideos,0);assert.equal(f.quota.status().activeLease,null);
+   assert.equal(queue.one("SELECT * FROM quota_operations WHERE operation_id=?",op).units,271);
+   assert.equal(queue.rows("SELECT * FROM quota_full_receipts").length,1);
+   assert.equal(queue.rows("SELECT * FROM archive_queue_combined_receipts").length,0);
+   assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,2);
+  }finally{f.close()}
+ }
+});

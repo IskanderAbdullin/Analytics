@@ -87,9 +87,11 @@ export class ArchiveQueue {
  rows(q,...p){return this.sql.exec(q,...p).toArray()}
  one(q,...p){return this.rows(q,...p)[0]??null}
  now(){const n=this.clock();need(integer(n,1),"queue_clock_invalid");return n}
- evidence(observedUtc,sourceExpiresUtc,now){
+ evidence(observedUtc,sourceExpiresUtc,now,{historical=false}={}){
   const observed=time(observedUtc),expires=time(sourceExpiresUtc);
-  need(observed<=now&&expires>now&&expires>observed&&expires-observed<=QUEUE_SOURCE_TTL_MS,"queue_source_evidence_invalid");
+  // Historical validation is only for a durable, previously staged receipt.
+  // It does not extend a deadline or authorize acquisition.
+  need(observed<=now&&(expires>now||historical===true)&&expires>observed&&expires-observed<=QUEUE_SOURCE_TTL_MS,"queue_source_evidence_invalid");
   return {observed,expires};
  }
  setPaused(paused){
@@ -312,9 +314,9 @@ export class ArchiveQueue {
  }
  // Store only normalized source facts and an independently verified asset
  // receipt, never caption bytes. The executor hashes this canonical payload.
- normalizeCombined(receipt){
+ normalizeCombined(receipt,{historical=false}={}){
   need(exact(receipt,["operationId","videoId","outcome","observedUtc","sourceExpiresUtc","trackSha256s","asset"])&&valid(videoShape,receipt.videoId)&&["asset_verified","no_eligible_track","video_unavailable","multiple_eligible_tracks","target_track_unavailable"].includes(receipt.outcome)&&Array.isArray(receipt.trackSha256s)&&receipt.trackSha256s.length<=100&&receipt.trackSha256s.every(x=>valid(shaShape,x)&&x!=="0".repeat(64))&&new Set(receipt.trackSha256s).size===receipt.trackSha256s.length,"queue_combined_receipt_invalid");
-  const now=this.now(),e=this.evidence(receipt.observedUtc,receipt.sourceExpiresUtc,now),j=this.job(receipt.operationId);
+  const now=this.now(),e=this.evidence(receipt.observedUtc,receipt.sourceExpiresUtc,now,{historical}),j=this.job(receipt.operationId);
   need(j&&["combined","download","refresh"].includes(j.kind)&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_combined_identity_mismatch");
   const targeted=j.kind!=="combined";
   need(targeted?["asset_verified","video_unavailable","target_track_unavailable"].includes(receipt.outcome):receipt.outcome!=="target_track_unavailable","queue_combined_job_outcome_mismatch");
@@ -327,7 +329,7 @@ export class ArchiveQueue {
   let asset=null;
   if(receipt.outcome==="asset_verified"){
    need(tracks.length===1&&exact(a,["operationId","videoId","trackSha256","releaseId","assetId","sha256","bytes","receivedUtc","assetExpiresUtc"])&&a.operationId===j.operation_id&&a.videoId===j.video_id&&a.trackSha256===tracks[0]&&valid(shaShape,a.sha256)&&integer(a.releaseId,1)&&integer(a.assetId,1)&&integer(a.bytes,1),"queue_combined_asset_invalid");
-   const ae=this.evidence(a.receivedUtc,a.assetExpiresUtc,now);
+   const ae=this.evidence(a.receivedUtc,a.assetExpiresUtc,now,{historical});
    need(ae.observed>=e.observed&&ae.expires<=e.expires,"queue_combined_deadline_mismatch");
    need(!this.one("SELECT operation_id FROM archive_queue_jobs WHERE (asset_id=? OR release_id=?) AND operation_id<>?",a.assetId,a.releaseId,j.operation_id),"queue_destination_collision");
    asset={operationId:a.operationId,videoId:a.videoId,trackSha256:a.trackSha256,releaseId:a.releaseId,assetId:a.assetId,sha256:a.sha256,bytes:a.bytes,receivedUtc:a.receivedUtc,assetExpiresUtc:a.assetExpiresUtc};
@@ -437,13 +439,16 @@ export class ArchiveQueue {
   return this.tx(()=>{
    const saved=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",operationId);
    need(saved,"queue_combined_receipt_missing");
-   const r=this.normalizeCombined(JSON.parse(saved.payload)),j=this.job(operationId);
+   // A receipt already staged while fresh must remain settleable after a
+   // long outage. Preserve the original deadline and exact canonical bytes.
+   const r=this.normalizeCombined(JSON.parse(saved.payload),{historical:true}),j=this.job(operationId);
+   need(JSON.stringify(r)===saved.payload,"queue_combined_receipt_changed");
    const quota=this.one("SELECT * FROM quota_operations WHERE operation_id=?",operationId),plan=readFullPlan(quota);
    const final=this.one("SELECT evidence FROM quota_full_receipts WHERE operation_id=?",operationId);
    need(plan?.kind==="one_track"&&quota.status==="success"&&plan.evidenceSha256===saved.evidence_sha256&&final?.evidence===JSON.stringify([saved.evidence_sha256,r.outcome,saved.receipt_sha256]),"queue_combined_quota_mismatch");
    if(j.state==="verified")return jobView(j);
    const a=r.asset;
-   if(r.outcome==="multiple_eligible_tracks"){
+   if(r.outcome==="multiple_eligible_tracks"&&time(r.sourceExpiresUtc)>this.now()){
     for(const sha of r.trackSha256s){
      const existing=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND track_sha256=? AND state='verified' AND asset_expires_ms>? LIMIT 1",j.video_id,sha,this.now()+QUEUE_REFRESH_LEAD_MS);
      if(!existing)this.insert(j.video_id,"download",sha,time(r.observedUtc),time(r.sourceExpiresUtc));

@@ -68,6 +68,12 @@ export class ArchiveFullScheduler{
     need(!(pending&&["claimed","unknown","staged"].includes(cat.pending)),"scheduler_multiple_pending");
     const result=pending?await this.runtime.runOnce():await this.runtime.runCatalogPage();
     this.own(id);need(result&&["verified","blocked","deferred","idle"].includes(result.state),"scheduler_invalid_result");
+    // A historical receipt may establish an expired remote copy. Service
+    // retention again immediately, never report it as new live coverage.
+    if(result.historicalExpired===true){
+     const cleanup=await this.maintenance();this.own(id);
+     if(cleanup?.healthy!==true)return done({state:"blocked",reason:"scheduler_expired_recovery_cleanup_pending",kind:pending?"caption_recovery":"catalog_recovery"},{failed:true});
+    }
     return done({...result,kind:pending?"caption_recovery":"catalog_recovery"},{failed:result.state==="blocked",scan:!pending&&result.scanComplete===true});
    }
    if(await this.enabled()!==true||this.q.status().paused)return done({state:"idle",reason:"scheduler_dispatch_disabled"},{keepNext:true});

@@ -30,9 +30,13 @@ export class ArchiveCombinedCycle {
  }
  async settleSaved(job,saved){
   need(await this.binding(job)===saved.evidenceSha256&&await hash(JSON.stringify(saved.payload))===saved.receiptSha256,"combined_saved_receipt_mismatch");
+  // Validate historical shape, journal and exact bytes before settling quota.
+  // New staging and upstream admission still require an unexpired receipt.
+  need(JSON.stringify(this.queue.normalizeCombined(saved.payload,{historical:true}))===JSON.stringify(saved.payload),"combined_saved_receipt_mismatch");
   const r=this.quota.settleFull({operationId:job.operationId,projectId:this.projectId,evidenceSha256:saved.evidenceSha256,outcome:saved.payload.outcome,receiptSha256:saved.receiptSha256});
   const done=this.queue.finishCombined(job.operationId);
-  return {state:"verified",outcome:done.reason,chargedUnits:r.chargedUnits,unitsAttempted:r.unitsAttempted};
+  const expired=Date.parse(saved.payload.sourceExpiresUtc)<=this.queue.now()||saved.payload.asset!==null&&Date.parse(saved.payload.asset.assetExpiresUtc)<=this.queue.now();
+  return {state:"verified",outcome:done.reason,chargedUnits:r.chargedUnits,unitsAttempted:r.unitsAttempted,...(expired?{historicalExpired:true}:{})};
  }
  // Recovery is local settlement or exact private destination readback only.
  // Never invoke a source or destination mutation for a previous claim.
