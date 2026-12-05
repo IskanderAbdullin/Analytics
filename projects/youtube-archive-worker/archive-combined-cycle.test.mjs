@@ -25,7 +25,7 @@ class Storage{
 function fixture(options={},path=":memory:"){
  let now=base,storage,queue,quota,cycle,sourceCalls=0,destinationCalls=0;
  const state={authorized:true,options};
- const observe=()=>quota.observe({ownerVerification:"owner_grant_verified",ownerPrincipal:owner,projectId,source:"google_cloud_console",observedUtc:iso(now-1000),limitUnits:10000,usedUnits:options.used??0});
+ const observe=()=>{quota.env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION=JSON.stringify({projectId,source:"google_cloud_console",observedUtc:iso(now-1000),limitUnits:10000,usedUnits:options.used??0});return quota.observe({ownerVerification:"owner_grant_verified",ownerPrincipal:owner,projectId,source:"google_cloud_console",observedUtc:iso(now-1000),limitUnits:10000,usedUnits:options.used??0})};
  const open=()=>{
   storage=new Storage(path);
   queue=new ArchiveQueue(storage,owner,()=>now);
@@ -35,16 +35,16 @@ function fixture(options={},path=":memory:"){
     const read=async kind=>step(kind,async()=>{sourceCalls++;if(kind===options.failAt)throw Error("synthetic_transport_failure");return {httpStatus:200,value:null}});
     await read("channels");await read("videos");
     const out=options.outcome??"asset_verified";
-    const evidence={outcome:out,observedUtc:iso(now),sourceExpiresUtc:job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
+    const evidence={outcome:out,observedUtc:iso(now+(options.observationOffset??0)),sourceExpiresUtc:options.newDeadline?iso(now+QUEUE_SOURCE_TTL_MS):job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
     if(out!=="video_unavailable")await read("captions");
     if(out!=="asset_verified")return evidence;
     if(!options.skipDownload)await read("caption_content");
     return {...evidence,raw:options.badSrt?new TextEncoder().encode("bad"):raw,durationSeconds:30};
    },
-   storeVerified:async({job,sha256,bytes,trackSha256,cues})=>{
+   storeVerified:async({job,sha256,bytes,trackSha256,cues,sourceExpiresUtc})=>{
     destinationCalls++;assert.equal(cues,1);
     if(options.failStore)throw Error("synthetic_destination_failure");
-    return {operationId:job.operationId,videoId:job.videoId,trackSha256,releaseId:123,assetId:456,sha256:options.badDigest?"0".repeat(64):sha256,bytes,receivedUtc:iso(now),assetExpiresUtc:job.sourceExpiresUtc};
+    return {operationId:job.operationId,videoId:job.videoId,trackSha256,releaseId:job.videoId===videoId?123:124,assetId:job.videoId===videoId?456:457,sha256:options.badDigest?"0".repeat(64):sha256,bytes,receivedUtc:iso(now),assetExpiresUtc:sourceExpiresUtc};
    }});
  };
  open();
@@ -133,6 +133,30 @@ test("combined result cannot be finalized without matching authoritative quota s
   assert.throws(()=>f.queue.finishCombined(op),/queue_combined_quota_mismatch/);
   assert.throws(()=>f.queue.stageCombined({...p.saved.payload,videoId:"b1234567890"},p.saved.evidenceSha256,p.saved.receiptSha256),/queue_combined_identity_mismatch/);
   assert.throws(()=>f.queue.stageCombined(p.saved.payload,p.saved.evidenceSha256,"3".repeat(64)),/queue_terminal_conflict/);
+  assert.equal(f.queue.status().coveredVideos,0);
+ }finally{f.close()}
+});
+
+test("actual fresh source read gives only the new copy its own deadline; earlier copies stay unchanged",async()=>{
+ const f=fixture({newDeadline:true});try{
+  assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+  const first=f.queue.one("SELECT * FROM archive_queue_jobs WHERE video_id=?",videoId);
+  const secondVideo="b1234567890";
+  f.queue.observeCatalog({observedUtc:iso(base),sourceExpiresUtc:iso(base+QUEUE_SOURCE_TTL_MS),videos:[{videoId:secondVideo,channelId:owner,privacyStatus:"private",durationSeconds:30}]});
+  f.advance(86400000);f.observe();
+  assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+  const second=f.queue.one("SELECT * FROM archive_queue_jobs WHERE video_id=?",secondVideo);
+  assert.equal(second.expires_ms,base+QUEUE_SOURCE_TTL_MS);
+  assert.equal(second.asset_expires_ms,base+86400000+QUEUE_SOURCE_TTL_MS);
+  assert.deepEqual(f.queue.one("SELECT * FROM archive_queue_jobs WHERE video_id=?",videoId),first);
+  assert.equal(f.queue.status().coveredVideos,2);
+ }finally{f.close()}
+});
+test("invented source observation time cannot extend retention or write a destination",async()=>{
+ const f=fixture({newDeadline:true,observationOffset:-1});try{
+  f.advance(1000);f.observe();
+  assert.equal((await f.cycle.runOnce()).reason,"combined_source_deadline_mismatch");
+  assert.equal(f.calls().destinationCalls,0);assert.equal(f.queue.status().counts.unknown,1);
   assert.equal(f.queue.status().coveredVideos,0);
  }finally{f.close()}
 });
