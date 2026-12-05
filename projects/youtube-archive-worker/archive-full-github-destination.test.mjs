@@ -38,7 +38,8 @@ function fixture(o={}){
   if(p.endsWith("/git/ref/tags/"+tag))return claimed?json(ref()):empty(404);
   if(p.endsWith("/git/ref/heads/main"))return json({ref:"refs/heads/main",object:{type:"commit",sha:commit}});
   if(p.endsWith("/git/refs")&&m==="POST"){assert.equal(claimed,false);assert.deepEqual(JSON.parse(init.body),{ref:"refs/tags/"+tag,sha:commit});claimed=true;return json(ref())}
-  if(p.endsWith("/releases")&&m==="POST"){assert.equal(release,null);release={...JSON.parse(init.body),id:rid};assert.equal(release.draft,true);assert.equal(release.name,tag);assert.equal(release.tag_name,tag);assert.equal(JSON.parse(release.body).phase,"intent");return json(release)}
+  if(p.endsWith("/releases")&&m==="GET")return json(release?[release]:[]);
+  if(p.endsWith("/releases")&&m==="POST"){assert.equal(release,null);release={...JSON.parse(init.body),id:rid};assert.equal(release.draft,true);assert.equal(release.name,tag);assert.equal(release.tag_name,tag);assert.equal(JSON.parse(release.body).phase,"intent");if(o.ambiguousCreate)return empty(502);return json(release)}
   if(p.endsWith("/releases/"+rid)&&m==="GET"){
    if(!release)return empty(404);
    return json(o.badFinalRead&&JSON.parse(release.body).phase==="verified"?{...release,tag_name:"untagged-fixture"}:release);
@@ -316,4 +317,42 @@ test("existing cron invokes private full maintenance even after legacy failure, 
  await assert.rejects(()=>runArchiveScheduled({cron:CRON},env,{legacy:async()=>{throw Error("synthetic")}}),/legacy_maintenance_failed/);
  assert.deepEqual(calls,[["youtube-data-api-project-v1","https://quota.internal/full-scheduled","POST",null]]);
  assert.equal((await callFullScheduledTick(env)).state,"idle");
+});
+
+test("incomplete upload and ambiguous create are purged only after revoked consent and expired claim; original quota charge retained",async()=>{
+ for(const opts of [{ambiguous:true},{ambiguousCreate:true},{denyLifecyclePhase:"destination_upload"},{badFinalRead:true}]){
+  const f=runtimeFixture(opts);try{
+   const first=await f.runtime.runOnce();assert.equal(first.state,"blocked");const q=f.runtime.queue,op=q.pendingCombined().job.operationId;
+   assert.equal(q.incompleteFullIntents().length,1);
+   await revokeArchiveConsent(f.env,f.channel,f.grantId);
+   const before=f.github.writes.length;
+   assert.equal((await f.retention.maintain()).healthy,false);assert.equal(f.github.writes.length,before);
+   f.advance(11*60000);
+   assert.deepEqual(await f.retention.maintain(),{healthy:true,reason:"retention_checked",purged:1,remaining:0});
+   assert.equal(f.github.release(),null);assert.equal(f.github.asset(),null);
+   assert.equal(q.job(op).reason,"incomplete_copy_absent");assert.equal(q.incompleteFullIntents().length,0);assert.equal(q.expectedFullCopy(op),null);
+   assert.equal(q.rows("SELECT * FROM archive_full_abandoned_copies").length,1);assert.equal(f.quota.status().activeLease,null);
+   assert.equal(f.quota.fullOperationState(op).status,"unknown");assert.equal(f.quota.status().chargedUnits,271);assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+  }finally{f.close()}
+ }
+});
+test("incomplete destination cleanup never deletes changed metadata or unverified asset and never refunds quota",async()=>{
+ for(const mode of ["body","asset","missing-digest"]){
+  const f=runtimeFixture({ambiguous:true});try{
+   await f.runtime.runOnce();await revokeArchiveConsent(f.env,f.channel,f.grantId);f.advance(11*60000);
+   if(mode==="body")f.github.alterRelease(r=>({...r,body:JSON.stringify({...JSON.parse(r.body),videoId:"b1234567890"})}));
+   else if(mode==="asset")f.github.alterAsset(a=>({...a,size:a.size+1}));
+   else f.github.alterAsset(a=>({...a,digest:null}));
+   const result=await f.retention.maintain();assert.equal(result.healthy,false);assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,0);assert.equal(f.quota.status().activeLease.status,"unknown");assert.equal(f.quota.status().chargedUnits,271);
+  }finally{f.close()}
+ }
+});
+test("incomplete purge resumes after unknown delete from exact durable target without source or duplicate delete",async()=>{
+ const f=runtimeFixture({ambiguous:true,failDeleteAsset:true});try{
+  await f.runtime.runOnce();await revokeArchiveConsent(f.env,f.channel,f.grantId);f.advance(11*60000);
+  assert.equal((await f.retention.maintain()).healthy,false);const i=f.runtime.queue.incompleteFullIntents()[0];assert.equal(i.purge_reason,"consent_revoked");assert.equal(i.purge_asset_id,aid);
+  f.env.ARCHIVE_CONSENT=null;
+  assert.equal((await f.retention.maintain()).healthy,true);assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,2);assert.equal(f.quota.status().activeLease,null);
+  assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+ }finally{f.close()}
 });

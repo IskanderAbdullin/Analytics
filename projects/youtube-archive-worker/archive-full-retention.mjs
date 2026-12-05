@@ -3,6 +3,7 @@
 // required. No source reads, raw caption reads, public routes or global deletes.
 // Legacy pilot cleanup and unresolved upload-intent reconciliation are separate.
 import {readFullPlan} from "./archive-full-quota-plan.mjs";
+import {ArchiveIncompleteRetention} from "./archive-incomplete-retention.mjs";
 const need=(ok,code)=>{if(!ok)throw Error(code)};
 const sha=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v)&&v!=="0".repeat(64);
 const integer=v=>Number.isSafeInteger(v)&&v>0;
@@ -16,7 +17,7 @@ export class ArchiveFullRetention{
  constructor({queue,quota,transport,checkConsent=null}){
   need(queue?.storage&&queue.storage===quota?.ctx?.storage&&typeof transport?.check==="function"&&typeof transport.operation==="function","retention_dependencies_invalid");
   need(checkConsent===null||typeof checkConsent==="function","retention_dependencies_invalid");
-  this.queue=queue;this.quota=quota;this.transport=transport;this.checkConsent=checkConsent;this.running=false;
+  this.queue=queue;this.quota=quota;this.transport=transport;this.checkConsent=checkConsent;this.running=false;this.incomplete=new ArchiveIncompleteRetention({queue,quota,transport,checkConsent});
  }
  async evidence(op){
   const j=this.queue.job(op);
@@ -91,7 +92,9 @@ export class ArchiveFullRetention{
    }
    for(const opId of due.slice(0,limit)){await this.purge(opId);purged++}
    const remaining=due.length-purged;
-   return {healthy:remaining===0&&!uncertain,reason:remaining?"retention_backlog":uncertain?"retention_consent_unverified":"retention_checked",purged,remaining};
+   if(remaining||uncertain)return {healthy:false,reason:remaining?"retention_backlog":"retention_consent_unverified",purged,remaining};
+   const incomplete=await this.incomplete.maintain({limit:Math.max(0,limit-purged)});
+   return {...incomplete,purged:purged+incomplete.purged};
   }catch(e){return {healthy:false,reason:safe(e),purged}}
   finally{this.running=false}
  }

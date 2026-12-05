@@ -1,4 +1,4 @@
-import {fullPlanUnits,readFullPlan} from "./archive-full-quota-plan.mjs";
+import {fullPlanUnits,readFullPlan,fullOutcomeAllowed} from "./archive-full-quota-plan.mjs";
 // Internal, non-dispatching persistent queue foundation for the full archive.
 // This module does not have network access or authorize any upstream operation.
 // The future executor must verify actual owner consent, fresh Google access,
@@ -50,6 +50,15 @@ export class ArchiveQueue {
     );
     CREATE TABLE IF NOT EXISTS archive_queue_combined_receipts (
       operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,payload TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS archive_full_transfer_intents (
+      operation_id TEXT PRIMARY KEY,body TEXT NOT NULL,release_id INTEGER,
+      purge_reason TEXT CHECK(purge_reason IN('consent_revoked','expired')),
+      purge_release_id INTEGER,purge_asset_id INTEGER,purge_body TEXT
+    );
+    CREATE TABLE IF NOT EXISTS archive_full_abandoned_copies (
+      operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,plan_sha256 TEXT NOT NULL,
+      prior_settled_utc TEXT NOT NULL,recorded_ms INTEGER NOT NULL,reason TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS archive_full_expected_copies (
       operation_id TEXT PRIMARY KEY,verified_body TEXT NOT NULL
@@ -325,6 +334,65 @@ export class ArchiveQueue {
   }else need(a===null&&(receipt.outcome==="multiple_eligible_tracks"?tracks.length>1:tracks.length===0),"queue_combined_asset_invalid");
   return {operationId:j.operation_id,videoId:j.video_id,outcome:receipt.outcome,observedUtc:receipt.observedUtc,sourceExpiresUtc:receipt.sourceExpiresUtc,trackSha256s:tracks,asset};
  }
+ // Record exact metadata before the first remote draft mutation. The
+ // full source journal and grant binding are already durable.
+ recordFullTransferIntent(job,body){
+  need(typeof body==="string"&&body.length<=4096,"queue_transfer_intent_invalid");
+  let m;try{m=JSON.parse(body)}catch{throw Error("queue_transfer_intent_invalid")}
+  need(exact(m,["schema","phase","operationId","videoId","trackSha256","consentGrantSha256","claimCommitSha","sha256","bytes","cues","observedUtc","expiresUtc"])&&m.schema==="owner-full-archive-v1"&&m.phase==="intent"&&m.operationId===job.operationId&&m.videoId===job.videoId&&valid(shaShape,m.trackSha256)&&valid(shaShape,m.sha256)&&valid(shaShape,m.consentGrantSha256)&&valid(/^[a-f0-9]{40}$/,m.claimCommitSha)&&integer(m.bytes,1)&&m.bytes<=4*1024*1024&&integer(m.cues,1),"queue_transfer_intent_invalid");
+  return this.tx(()=>{
+   const j=this.job(job.operationId),b=this.one("SELECT grant_sha256 FROM archive_full_copy_bindings WHERE operation_id=?",job.operationId),row=this.one("SELECT * FROM quota_operations WHERE operation_id=?",job.operationId),plan=readFullPlan(row),e=this.evidence(m.observedUtc,m.expiresUtc,this.now());
+   const journal=this.rows("SELECT kind,completed_utc AS completedUtc,http_status AS httpStatus FROM quota_source_journal WHERE operation_id=? ORDER BY ordinal",job.operationId);
+   need(j?.state==="claimed"&&j.claim_until_ms>this.now()&&j.video_id===m.videoId&&(j.kind==="combined"||j.track_sha256===m.trackSha256)&&b?.grant_sha256===m.consentGrantSha256&&row?.status==="started"&&plan?.kind==="one_track"&&fullOutcomeAllowed(plan,"asset_verified",journal)&&journal.find(x=>x.kind==="videos")?.completedUtc===m.observedUtc&&e.observed>=j.observed_ms&&e.observed<j.expires_ms,"queue_transfer_intent_invalid");
+   const prior=this.one("SELECT * FROM archive_full_transfer_intents WHERE operation_id=?",job.operationId);
+   if(prior)need(prior.body===body&&!prior.purge_reason,"queue_transfer_intent_conflict");
+   else this.sql.exec("INSERT INTO archive_full_transfer_intents(operation_id,body) VALUES(?,?)",job.operationId,body);
+   return true;
+  });
+ }
+ recordFullTransferRelease(operationId,releaseId){
+  need(valid(opShape,operationId)&&integer(releaseId,1),"queue_transfer_intent_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),i=this.one("SELECT * FROM archive_full_transfer_intents WHERE operation_id=?",operationId);
+   need(j?.state==="claimed"&&j.claim_until_ms>this.now()&&i&&!i.purge_reason&&(!i.release_id||i.release_id===releaseId),"queue_transfer_intent_conflict");
+   need(!this.one("SELECT operation_id FROM archive_full_transfer_intents WHERE release_id=? AND operation_id<>?",releaseId,operationId)&&!this.one("SELECT operation_id FROM archive_queue_jobs WHERE release_id=? AND operation_id<>?",releaseId,operationId),"queue_destination_collision");
+   this.sql.exec("UPDATE archive_full_transfer_intents SET release_id=? WHERE operation_id=?",releaseId,operationId);return true;
+  });
+ }
+ incompleteFullIntents(){
+  return this.rows("SELECT * FROM archive_full_transfer_intents ORDER BY operation_id");
+ }
+ // A purge is admitted only after the prior executor's complete journal
+ // and expired lease prove no further upstream or destination mutation is
+ // allowed. Persist exact delete targets before contacting GitHub.
+ recordIncompletePurge({operationId,reason,releaseId,assetId,body}){
+  need(valid(opShape,operationId)&&["expired","consent_revoked"].includes(reason)&&(releaseId===null||integer(releaseId,1))&&(assetId===null||integer(assetId,1))&&(!assetId||releaseId)&&((releaseId===null&&body===null)||(releaseId!==null&&typeof body==="string")),"queue_incomplete_purge_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),i=this.one("SELECT * FROM archive_full_transfer_intents WHERE operation_id=?",operationId),q=this.one("SELECT * FROM quota_operations WHERE operation_id=?",operationId),plan=readFullPlan(q),lease=this.one("SELECT operation_id FROM quota_active_lease WHERE singleton=1");
+   need(j?.state==="unknown"&&i&&q?.status==="unknown"&&plan?.kind==="one_track"&&q.project_id&&time(q.expires_utc)<=this.now()&&lease?.operation_id===operationId&&!this.one("SELECT operation_id FROM archive_queue_combined_receipts WHERE operation_id=?",operationId)&&(!i.release_id||i.release_id===releaseId),"queue_incomplete_purge_invalid");
+   need(!body||body===i.body||body===this.expectedFullCopy(operationId),"queue_incomplete_purge_invalid");
+   if(i.purge_reason)need(i.purge_reason===reason&&i.purge_release_id===releaseId&&i.purge_asset_id===assetId&&i.purge_body===body,"queue_incomplete_purge_conflict");
+   else this.sql.exec("UPDATE archive_full_transfer_intents SET purge_reason=?,purge_release_id=?,purge_asset_id=?,purge_body=? WHERE operation_id=?",reason,releaseId,assetId,body,operationId);
+   return true;
+  });
+ }
+ // Exact absence evidence is produced only by the internal private
+ // retention adapter. Preserve unknown charge and original settlement.
+ confirmIncompleteAbsent(operationId,projectId,evidenceSha256){
+  need(valid(opShape,operationId)&&valid(shaShape,evidenceSha256)&&evidenceSha256!=="0".repeat(64),"queue_incomplete_purge_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),i=this.one("SELECT * FROM archive_full_transfer_intents WHERE operation_id=?",operationId),q=this.one("SELECT * FROM quota_operations WHERE operation_id=?",operationId),plan=readFullPlan(q),lease=this.one("SELECT operation_id FROM quota_active_lease WHERE singleton=1");
+   const journal=this.rows("SELECT kind,completed_utc AS completedUtc,http_status AS httpStatus FROM quota_source_journal WHERE operation_id=? ORDER BY ordinal",operationId);
+   need(j?.state==="unknown"&&i?.purge_reason&&q?.status==="unknown"&&plan?.kind==="one_track"&&q.project_id===projectId&&time(q.expires_utc)<=this.now()&&typeof q.settled_utc==="string"&&lease?.operation_id===operationId&&fullOutcomeAllowed(plan,"asset_verified",journal)&&!this.one("SELECT operation_id FROM archive_queue_combined_receipts WHERE operation_id=?",operationId)&&!this.one("SELECT operation_id FROM quota_full_receipts WHERE operation_id=?",operationId),"queue_incomplete_purge_invalid");
+   this.sql.exec("INSERT INTO archive_full_abandoned_copies(operation_id,evidence_sha256,plan_sha256,prior_settled_utc,recorded_ms,reason) VALUES(?,?,?,?,?,?)",operationId,evidenceSha256,plan.evidenceSha256,q.settled_utc,this.now(),i.purge_reason);
+   this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='incomplete_copy_absent',receipt_sha256=?,receipt_json=NULL,claim_until_ms=NULL WHERE operation_id=?",evidenceSha256,operationId);
+   this.sql.exec("DELETE FROM archive_full_transfer_intents WHERE operation_id=?",operationId);
+   this.sql.exec("DELETE FROM archive_full_expected_copies WHERE operation_id=?",operationId);
+   this.sql.exec("DELETE FROM archive_full_copy_bindings WHERE operation_id=?",operationId);
+   this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?",operationId);
+   return true;
+  });
+ }
  // Record the exact expected verified body BEFORE the final remote mutation.
  // It contains only the bounded metadata already required for the archive.
  recordExpectedFullCopy(job,body){
@@ -383,6 +451,7 @@ export class ArchiveQueue {
    }
    this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,result_expires_ms=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,time(r.sourceExpiresUtc),a?.trackSha256??j.track_sha256,a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
    this.sql.exec("DELETE FROM archive_full_expected_copies WHERE operation_id=?",operationId);
+   this.sql.exec("DELETE FROM archive_full_transfer_intents WHERE operation_id=?",operationId);
    return jobView(this.job(operationId));
   });
  }

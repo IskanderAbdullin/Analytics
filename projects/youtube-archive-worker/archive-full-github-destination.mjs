@@ -13,8 +13,8 @@ const assetMatches=(a,aid,bytes,sha)=>positive(aid)&&a?.id===aid&&a.name==="capt
 const MAX=4*1024*1024;
 // Testable orchestration over trusted private transport, which is deliberately
 // separate from the production factory below. Neither is an RPC handler.
-export function createArchiveStoreVerified({transport,authorize,clock=Date.now,recordExpected=null}){
- need(typeof transport?.check==="function"&&typeof transport?.operation==="function"&&typeof authorize==="function"&&typeof clock==="function"&&(recordExpected===null||typeof recordExpected==="function"),"full_destination_dependencies_invalid");
+export function createArchiveStoreVerified({transport,authorize,clock=Date.now,recordExpected=null,recordIntent=null,recordRelease=null}){
+ need(typeof transport?.check==="function"&&typeof transport?.operation==="function"&&typeof authorize==="function"&&typeof clock==="function"&&(recordExpected===null||typeof recordExpected==="function")&&(recordIntent===null||typeof recordIntent==="function")&&(recordRelease===null||typeof recordRelease==="function"),"full_destination_dependencies_invalid");
  return async function storeVerified({job,raw,trackSha256,sha256,bytes,cues,observedUtc,sourceExpiresUtc}){
   need(typeof job?.operationId==="string"&&FULL_QUEUE_OPERATION.test(job.operationId)&&typeof job.videoId==="string"&&/^[A-Za-z0-9_-]{11}$/.test(job.videoId)&&["combined","download","refresh"].includes(job.kind)&&job.state==="claimed","full_destination_job_invalid");
   need((job.kind==="combined"&&!job.trackSha256)||(job.kind==="download"||job.kind==="refresh")&&job.trackSha256===trackSha256,"full_destination_track_binding");
@@ -35,7 +35,9 @@ export function createArchiveStoreVerified({transport,authorize,clock=Date.now,r
   const intent={schema:"owner-full-archive-v1",phase:"intent",operationId:job.operationId,videoId:job.videoId,trackSha256,consentGrantSha256,claimCommitSha,sha256,bytes,cues,observedUtc,expiresUtc:sourceExpiresUtc};
   const body=JSON.stringify(intent);
   await checked("create");await op.verifyClaim(claimCommitSha);await gate("create");
-  const releaseId=await op.create(body);need(positive(releaseId),"full_destination_release_identity");
+  if(recordIntent)await recordIntent(job,body);
+  await gate("create");const releaseId=await op.create(body);need(positive(releaseId),"full_destination_release_identity");
+  if(recordRelease)await recordRelease(job.operationId,releaseId);
   await checked("upload");await op.verifyClaim(claimCommitSha);await op.verifyRelease(releaseId,body);
   need((await op.assets(releaseId)).length===0,"full_destination_asset_exists");await gate("upload");
   const asset=await op.upload(releaseId,raw),assetId=asset?.id;

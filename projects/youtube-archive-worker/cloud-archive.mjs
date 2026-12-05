@@ -192,6 +192,24 @@ function github(env,fetcher){
     const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
     need(match(r,r?.id,body),"full_destination_release_identity");await verifyRelease(r.id,body);return r.id;},
    verifyRelease,
+   // Draft releases may not be returned by the published-tag lookup.
+   // Scan the exact repository inventory, never arbitrary URLs or tags.
+   async findRelease(){
+    const seen=new Set();let found=null;
+    for(let page=1;page<=100;page++){
+     const rows=await probe("release_list",path+"/releases?per_page=100"+(page===1?"":"&page="+page));
+     need(Array.isArray(rows)&&rows.length<=100,"full_destination_inventory_incomplete");
+     for(const r of rows){
+      need(positive(r?.id)&&!seen.has(r.id),"full_destination_inventory_incomplete");seen.add(r.id);
+      if(r.tag_name===tag||r.name===tag){
+       need(!found&&typeof r.body==="string"&&match(r,r.id,r.body),"full_destination_release_identity");
+       found={id:r.id,body:r.body};
+      }
+     }
+     if(rows.length<100)return found;
+    }
+    throw Error("full_destination_inventory_incomplete");
+   },
    async readRelease(rid){const r=await api(releasePath(rid),"GET",undefined,true);if(r===null)return null;
     need(typeof r.body==="string"&&match(r,rid,r.body),"full_destination_release_identity");return r.body},
    async assetMeta(aid){need(positive(aid),"full_destination_asset_identity");return api(path+"/releases/assets/"+aid,"GET",undefined,true)},

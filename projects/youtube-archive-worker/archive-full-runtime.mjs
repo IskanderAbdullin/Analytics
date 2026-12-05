@@ -66,7 +66,7 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
   return grantDigest;
  };
  const acquire=createCombinedYouTubeSource({ownerChannel,getGoogleBearer,fetcher});
- const storeVerified=createArchiveStoreVerified({transport,authorize,clock,recordExpected:(job,body)=>queue.recordExpectedFullCopy(job,body)});
+ const storeVerified=createArchiveStoreVerified({transport,authorize,clock,recordExpected:(job,body)=>queue.recordExpectedFullCopy(job,body),recordIntent:(job,body)=>queue.recordFullTransferIntent(job,body),recordRelease:(op,rid)=>queue.recordFullTransferRelease(op,rid)});
  const reconcileVerified=createVerifiedCopyReconciler({transport,queue,checkConsent:digest=>archivePilotConsentState(env,ownerChannel,digest,clock),clock});
  const cycle=new ArchiveCombinedCycle({queue,quota,projectId,admit,acquire,storeVerified,reconcileVerified});
  const catalog=new ArchiveCatalogCycle({queue,quota,projectId,admit,readPage:createCatalogPageSource({ownerChannel,getGoogleBearer,fetcher})});
