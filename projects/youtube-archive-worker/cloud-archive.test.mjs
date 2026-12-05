@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,TAG2,CRON,archiveTools} from "./cloud-archive.mjs";
+import {coordinatedOwnerStatus,validateSrt,validateRequest,cloudCall,maintainCloud,normalizeArchiveDestination,MARK,HEART,TAG,TAG2,TAG3,CRON,archiveTools} from "./cloud-archive.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {createHash} from "node:crypto";
 import {pilotRequestCanonical} from "./quota-pilot-activation.mjs";
-import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
+import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,configuredArchivePolicy,recordArchiveAcceptance,bindArchivePilot,archivePilotConsentState,verifyArchiveConsent,revokeArchiveConsent,recordArchiveGoogleValidity,beginArchiveProjectRevocation,finishArchiveProjectRevocation} from "./archive-consent.mjs";
+import {PREVIOUS_ARCHIVE_POLICY,SEQUENTIAL_ARCHIVE_POLICY} from "./archive-sequential-policy.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
 const raw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n");
 const now=Date.parse("2026-11-30T18:00:00Z"),clock=()=>now,videoId="a1234567890",channel="UC"+"a".repeat(22),track="fixture_track";
@@ -56,7 +57,7 @@ function fixture(opts={}){let claimed=opts.preexistingClaim===true,release=opts.
   if(m==="GET"&&p==="/repos/owner/fixture")return opts.renamed?new Response(null,{status:404}):Response.json({id:12345,full_name:"owner/fixture",private:!opts.publicRepo,owner:{login:"owner"},permissions:{push:!opts.noPush},default_branch:"main"});
   if(m==="GET"&&p==="/repos/owner/fixture-"&&opts.renamed)return Response.json({id:opts.otherId?99999:12345,full_name:"owner/fixture-",private:true,owner:{login:"owner"},permissions:{push:true},default_branch:"main"});
   if(p.endsWith("/collaborators"))return Response.json(opts.collaborators??[{login:"owner"}]);
-  if(p.endsWith("/git/ref/tags/"+TAG2)&&m==="GET")return new Response(null,{status:404});
+  if((p.endsWith("/git/ref/tags/"+TAG2)||p.endsWith("/git/ref/tags/"+TAG3))&&m==="GET")return new Response(null,{status:404});
   if(p.endsWith("/git/ref/tags/"+TAG)&&m==="GET"){if(opts.claimLookupStatus)return new Response(null,{status:opts.claimLookupStatus});if(!claimed)return new Response(null,{status:404});return Response.json(opts.badClaimIdentity?{ref:"refs/tags/unexpected",object:{sha:"a".repeat(40)}}:{ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40),type:"commit"}})}
   if(p.endsWith("/git/ref/heads/main"))return Response.json({object:{sha:"a".repeat(40)}});
   if(p.endsWith("/git/refs")&&m==="POST"){if(claimed)return new Response(null,{status:422});claimed=true;writes++;return Response.json({ref:"refs/tags/"+TAG,object:{sha:"a".repeat(40)}})}
@@ -495,10 +496,10 @@ async function generationFixture(opts={}){
   }
   if(p===root+"/git/refs"&&m==="POST"){const x=JSON.parse(o.body),tag=x.ref.split("/").at(-1);if(tags.has(tag))return new Response(null,{status:422});tags.set(tag,x.sha);writes++;return Response.json({ref:x.ref,object:{sha:x.sha}})}
   if(p===root+"/releases"&&m==="GET")return Response.json([...releases.values()]);
-  if(p===root+"/releases"&&m==="POST"){const x=JSON.parse(o.body),r={...x,id:12};releases.set(12,r);writes++;return Response.json(r)}
+  if(p===root+"/releases"&&m==="POST"){const x=JSON.parse(o.body),r={...x,id:opts.createCollisionId??12};if(!opts.createCollisionId)releases.set(12,r);writes++;return Response.json(r)}
   const match=/^\/repos\/owner\/fixture\/releases\/(\d+)(\/assets)?$/.exec(p);
   if(match){const id=+match[1],r=releases.get(id);
-   if(match[2]){if(m==="GET")return Response.json(assets.has(id)?[assets.get(id)]:[]);if(m==="POST"){assert.ok(r);const asset={id:23,name:"caption.srt",size:o.body.length,state:"uploaded"};assets.set(id,asset);writes++;return Response.json(asset)}}
+   if(match[2]){if(m==="GET")return Response.json(assets.has(id)?[assets.get(id)]:[]);if(m==="POST"){assert.ok(r);const asset={id:23,name:"caption.srt",size:o.body.length,state:"uploaded",digest:"sha256:"+await hash(o.body)};assets.set(id,asset);writes++;return Response.json(asset)}}
    else {if(m==="GET"){const value=opts.releaseReadbackDrift&&r&&JSON.parse(r.body).phase==="verified"?{...r,tag_name:"untagged-fixture"}:r;return value?Response.json(value):new Response(null,{status:404})}if(m==="PATCH"){assert.ok(r);const patch=JSON.parse(o.body);if(opts.retagPartialUpdate&&!Object.hasOwn(patch,"tag_name"))patch.tag_name="untagged-fixture";Object.assign(r,patch);if(opts.patchWrongBody)r.body+=" ";if(opts.patchWrongName)r.name="unexpected";writes++;return Response.json(r)}if(m==="DELETE"){releases.delete(id);writes++;return new Response(null,{status:204})}}
   }
   const am=/^\/repos\/owner\/fixture\/releases\/assets\/(\d+)$/.exec(p);
@@ -545,7 +546,7 @@ test("next generation cannot replay a prior terminal operation",async()=>{
 test("explicit purge addresses only the requested generation",async()=>{
  const g=await generationFixture(),{f,a}=g;await observeQuota(f);assert.equal((await run(f,a)).verified,true);
  const purgeFor=generation=>cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot",generation},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
- await assert.rejects(()=>purgeFor(3),/delete_confirmation_required/);assert.equal(g.releases.size,2);
+ await assert.rejects(()=>purgeFor(4),/delete_confirmation_required/);assert.equal(g.releases.size,2);
  assert.equal((await purgeFor(2)).purged,true);assert.deepEqual(g.releases.get(11),g.old);assert.equal(g.assets.size,0);assert.equal(g.tags.size,2);
  assert.equal((await purgeFor(2)).purged,false);assert.equal(g.releases.size,1);
  assert.equal((await purgeFor(1)).purged,true);assert.equal(g.releases.size,0);assert.equal(g.tags.size,2);
@@ -735,4 +736,103 @@ test("independent release readback must retain identity after a correct PATCH re
  await assert.rejects(()=>run(g.f,g.a),/release_readback_unverified/);
  assert.equal(g.assets.size,1);assert.equal(g.f.stats().yt,4);assert.equal(g.f.quota.status().activeLease,null);
  await assert.rejects(()=>run(g.f,g.a));assert.equal(g.f.stats().yt,4);
+});
+
+const secondGrant="22345678-1234-4123-8123-123456789abc";
+function applyPolicy(env,p){Object.assign(env,{ARCHIVE_CONSENT_POLICY_VERSION:p.version,ARCHIVE_CONSENT_POLICY_SHA256:p.sha256,ARCHIVE_CONSENT_POLICY_URL:p.url})}
+async function sequentialFixture(opts={}){
+ const longRaw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n\n2\n00:11:19,000 --> 00:11:20,900\nfixture late cue\n");
+ const g=await generationFixture({duration:opts.duration??"PT11M21S",captionRaw:longRaw,createCollisionId:opts.createCollisionId}),{f,a}=g;
+ // Simulate one previously retained track accepted under the exact V2 policy.
+ applyPolicy(f.env,PREVIOUS_ARCHIVE_POLICY);f.env.ARCHIVE_CONSENT=fakeConsentNamespace(f.env);
+ const legacyGrantHash=await bindArchivePilot(f.env,channel,grantId);
+ const legacy=g.releases.get(11);legacy.body=JSON.stringify({...JSON.parse(legacy.body),videoId:"b1234567890"});
+ const previous={id:13,name:TAG2,tag_name:TAG2,draft:true,body:JSON.stringify({schema:MARK,phase:"verified",videoId:opts.duplicate?videoId:"c1234567890",trackSha256:"e".repeat(64),generation:2,operationSha256:"f".repeat(64),expiresUtc:new Date(now+5*86400000).toISOString(),consentGrantSha256:legacyGrantHash,sha256:await hash(raw),size:raw.length,cues:1})};
+ g.releases.set(13,structuredClone(previous));g.tags.set(TAG2,"a".repeat(40));
+ g.assets.set(13,{id:24,name:"caption.srt",size:raw.length,state:"uploaded",digest:"sha256:"+await hash(raw)});
+ const previousAsset=structuredClone(g.assets.get(13));
+ const auth=JSON.parse(f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ auth.destination={generation:3,previousAssetId:24,previousReleaseId:13,previousReleaseBodySha256:await hash(previous.body),previousClaimSha:"a".repeat(40),...opts.destinationPatch};
+ auth.expectedDurationSeconds=681;f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ if(!opts.keepV2){
+  applyPolicy(f.env,SEQUENTIAL_ARCHIVE_POLICY);
+  if(!opts.noNewAcceptance){
+   await recordArchiveAcceptance(f.env,channel,secondGrant,configuredArchivePolicy(f.env),clock);
+   f.env.archiveConsentGrantId=secondGrant;
+  }
+ }
+ if(opts.changedAsset)g.assets.get(13).digest="sha256:"+"0".repeat(64);
+ if(opts.changedClaim)g.tags.set(TAG2,"b".repeat(40));
+ if(opts.changedBody)g.releases.get(13).body+=" ";
+ if(opts.revokedPrevious)await revokeArchiveConsent(f.env,channel,grantId);
+ return {...g,previous,previousAsset,legacyGrantHash,longRaw};
+}
+test("long trial requires the exact new policy and a separately accepted grant",async()=>{
+ for(const [opts,error] of [[{keepV2:true},/sequential_policy_required/],[{noNewAcceptance:true},/owner_consent_required/]]){
+  const g=await sequentialFixture(opts);await observeQuota(g.f);
+  await assert.rejects(()=>run(g.f,g.a),error);
+  assert.equal(g.f.stats().yt,0);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().chargedUnits,0);
+  assert.deepEqual(g.releases.get(13),g.previous);
+ }
+});
+test("previous V2 acceptance is retention-only, expires normally and is revocable",async()=>{
+ const g=await sequentialFixture(),{f,legacyGrantHash}=g;
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,grantId,clock),/owner_consent_required/);
+ assert.equal(await archivePilotConsentState(f.env,channel,legacyGrantHash,clock),"verification_expired");
+ assert.equal(await archivePilotConsentState(f.env,channel,legacyGrantHash,clock,true),"accepted");
+ assert.equal(await archivePilotConsentState(f.env,channel,legacyGrantHash,()=>now+7*86400000,true),"verification_expired");
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
+ await revokeArchiveConsent(f.env,channel,grantId);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(g.releases.has(13),false);
+});
+test("third generation preserves prior exact bytes and release, validates a late cue and cannot replay",async()=>{
+ for(const duration of ["PT11M21S","PT681S"]){
+  const g=await sequentialFixture({duration}),{f,a}=g;await observeQuota(f);
+  assert.equal((await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock)).dispatch,"ready");
+  const r=await run(f,a);
+  assert.equal(r.verified,true);assert.equal(r.generation,3);assert.equal(r.releaseId,12);assert.equal(r.assetId,23);assert.equal(r.cues,2);assert.equal(r.sha256,await hash(g.longRaw));assert.equal(r.unitsAttempted,252);assert.equal(r.reservedUnits,291);
+  assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
+  assert.equal(g.releases.get(12).tag_name,TAG3);assert.equal(JSON.parse(g.releases.get(12).body).generation,3);assert.equal(JSON.parse(g.releases.get(12).body).assetId,23);
+  assert.equal(f.quota.status().activeLease,null);assert.equal(f.quota.status().chargedUnits,291);
+  await assert.rejects(()=>run(f,a),/existing_pilot_reconcile/);assert.equal(f.stats().yt,4);
+  await maintainCloud({cron:CRON},f.env,f.fetcher,clock);assert.deepEqual(g.releases.get(13),g.previous);assert.equal(g.assets.size,2);
+  // Old grant revocation deletes only its own copy, not the distinct newly accepted grant.
+  await revokeArchiveConsent(f.env,channel,grantId);
+  await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+  assert.equal(g.releases.has(13),false);assert.equal(g.releases.has(12),true);assert.equal(g.assets.has(12),true);
+  await cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot",generation:3},"Bearer synthetic-google",channel,f.env,f.fetcher,clock);
+  assert.equal(g.releases.has(12),false);assert.ok(g.tags.has(TAG3));
+ }
+});
+test("long trial fails before YouTube if prior asset, claim, body or video identity changed",async()=>{
+ for(const [opts,error] of [[{changedAsset:true},/previous_asset_identity_mismatch/],[{changedClaim:true},/previous_claim_identity_mismatch/],[{changedBody:true},/previous_release_identity_mismatch/],[{duplicate:true},/archive_video_already_retained/],[{revokedPrevious:true},/previous_copy_consent_not_verified/],[{destinationPatch:{previousAssetId:25}},/previous_asset_identity_mismatch/]]){
+  const g=await sequentialFixture(opts);await observeQuota(g.f);await assert.rejects(()=>run(g.f,g.a),error);
+  assert.equal(g.f.stats().yt,0);assert.equal(g.writes(),0);assert.equal(g.f.quota.status().chargedUnits,0);
+ }
+});
+test("long duration mismatch is charged terminal metadata without a new release or content",async()=>{
+ const g=await sequentialFixture({duration:"PT11M22S"}),{f,a}=g;await observeQuota(f);
+ const r=await run(f,a);assert.equal(r.sourceOutcome,"public_pilot_duration_changed");assert.equal(r.unitsAttempted,2);
+ assert.equal(f.quota.status().chargedUnits,291);assert.equal(f.quota.status().activeLease,null);assert.equal(g.writes(),0);
+ assert.deepEqual(g.releases.get(13),g.previous);assert.equal(f.stats().yt,2);
+ await assert.rejects(()=>run(f,a),/quota_operation_not_reservable/);assert.equal(f.stats().yt,2);
+});
+
+test("third generation collision with either prior draft stops before content and preserves prior rows",async()=>{
+ for(const id of [11,13]){
+  const g=await sequentialFixture({createCollisionId:id});await observeQuota(g.f);
+  await assert.rejects(()=>run(g.f,g.a),/generation_release_identity_collision/);
+  assert.equal(g.f.stats().yt,3);assert.equal(g.f.quota.status().activeLease.status,"unknown");
+  assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
+ }
+});
+test("verified third-generation purge refuses changed asset identity and keeps the other copy",async()=>{
+ const g=await sequentialFixture();await observeQuota(g.f);await run(g.f,g.a);
+ const original=structuredClone(g.assets.get(12));g.assets.get(12).id=999;
+ await assert.rejects(()=>cloudCall("youtube_cloud_archive_purge",{confirm:"delete-cloud-pilot",generation:3},"Bearer synthetic-google",channel,g.f.env,g.f.fetcher,clock),/unexpected_asset/);
+ assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
+ assert.equal(g.releases.has(12),true);assert.equal(g.assets.has(12),true);
+ g.assets.set(12,original);
 });

@@ -1,3 +1,5 @@
+import {isSequentialPolicyTransition,isSequentialArchivePolicy} from "./archive-sequential-policy.mjs";
+import {configuredArchivePolicy} from "./archive-consent.mjs";
 import { createHash } from "node:crypto";
 import { archivePublicationShape } from "./archive-policy-publication.mjs";
 import { quotaDeploymentConfig } from "./quota-deployment-config.mjs";
@@ -55,13 +57,23 @@ export function archiveDeploymentConfig(existingBindings = [], options = {}) {
       createHash("sha256").update(publication.bytes).digest("hex") === publication.policy.sha256,
       "consent_policy_invalid");
   }
-  if (oldCount && provided.length) {
-    need(POLICY_KEYS.every(k => old[k] === supplied[k]), "consent_policy_binding_mismatch");
+  // Supplying all four exact new policy variables is the administrative transition
+  // request. Only the pinned V2 -> V3 identity is accepted, and never with dispatch.
+  // The owner's new grant must still be accepted separately before acquisition.
+  const policyChanged=!!(oldCount&&provided.length&&!POLICY_KEYS.every(k=>old[k]===supplied[k]));
+  if(policyChanged){
+    need(!quota.dispatchEnabled&&
+      isSequentialPolicyTransition(configuredArchivePolicy(old),configuredArchivePolicy(supplied)),
+      "consent_policy_binding_mismatch");
+  }
+  if(provided.length&&isSequentialArchivePolicy(configuredArchivePolicy(supplied)))need(!!oldCount,"consent_policy_binding_mismatch");
+  if(quota.dispatchEnabled&&isSequentialArchivePolicy(configuredArchivePolicy(provided.length?supplied:old))){
+    need(!!oldCount&&!policyChanged,"consent_policy_binding_mismatch");
   }
   const consentConfigured = matches.length === 1 || requested === "YES";
   const policyConfigured = !!(oldCount || provided.length);
   need(consentConfigured === policyConfigured, "consent_namespace_and_policy_required");
-  const policyBindings = !oldCount && provided.length
+  const policyBindings = provided.length && (!oldCount||policyChanged)
     ? POLICY_KEYS.map(name => ({type: "plain_text", name, text: supplied[name]})) : [];
   const exports = {
     ...quota.exports,
