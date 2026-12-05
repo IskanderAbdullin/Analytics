@@ -742,7 +742,7 @@ const secondGrant="22345678-1234-4123-8123-123456789abc";
 function applyPolicy(env,p){Object.assign(env,{ARCHIVE_CONSENT_POLICY_VERSION:p.version,ARCHIVE_CONSENT_POLICY_SHA256:p.sha256,ARCHIVE_CONSENT_POLICY_URL:p.url})}
 async function sequentialFixture(opts={}){
  const longRaw=new TextEncoder().encode("1\n00:00:00,000 --> 00:00:01,000\nfixture\n\n2\n00:11:19,000 --> 00:11:20,900\nfixture late cue\n");
- const g=await generationFixture({duration:opts.duration??"PT11M21S",captionRaw:longRaw,createCollisionId:opts.createCollisionId}),{f,a}=g;
+ const g=await generationFixture({duration:opts.duration??"PT11M21S",captionRaw:longRaw,createCollisionId:opts.createCollisionId,emptyTracks:opts.emptyTracks,captionItems:opts.captionItems}),{f,a}=g;
  // Simulate one previously retained track accepted under the exact V2 policy.
  applyPolicy(f.env,PREVIOUS_ARCHIVE_POLICY);f.env.ARCHIVE_CONSENT=fakeConsentNamespace(f.env);
  const legacyGrantHash=await bindArchivePilot(f.env,channel,grantId);
@@ -835,4 +835,52 @@ test("verified third-generation purge refuses changed asset identity and keeps t
  assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
  assert.equal(g.releases.has(12),true);assert.equal(g.assets.has(12),true);
  g.assets.set(12,original);
+});
+
+async function longInspectionFixture(opts={}){
+ const g=await sequentialFixture(opts);
+ const a={...g.a,trackSha256:opts.selectedSha256??"0".repeat(64)};
+ a.operation="p3-inspect-"+(await hash(a.videoId+":"+a.trackSha256)).slice(0,32);
+ const auth=JSON.parse(g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ auth.requestSha256=await hash(pilotRequestCanonical(a));
+ g.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ return {...g,a};
+}
+test("681-second discovery produces an exact unique track binding, never content or destination writes",async()=>{
+ const g=await longInspectionFixture();await observeQuota(g.f);const r=await run(g.f,g.a);
+ assert.equal(r.verified,false);assert.equal(r.sourceOutcome,"metadata_inspected");assert.equal(r.unitsAttempted,52);assert.equal(r.reservedUnits,291);
+ assert.equal(r.eligibleTrackCount,1);assert.equal(r.diagnostics.selectedTrackPresent,false);
+ assert.deepEqual(r.currentCandidate,{trackSha256:await hash(track),operation:"p3-download-"+(await hash(videoId+":"+track)).slice(0,32)});
+ assert.equal(g.f.stats().yt,3);assert.equal(g.writes(),0);assert.equal(g.assets.size,1);assert.equal(g.tags.has(TAG3),false);
+ assert.deepEqual(g.releases.get(13),g.previous);assert.deepEqual(g.assets.get(13),g.previousAsset);
+ assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().activeLease,null);
+ assert.equal(g.f.quota.status().operations[0].status,"terminal_no_content");
+ assert.ok(!JSON.stringify(r).includes(track));assert.ok(!JSON.stringify(r).includes("fixture"));
+ await assert.rejects(()=>run(g.f,g.a),/quota_operation_not_reservable/);assert.equal(g.f.stats().yt,3);
+});
+test("681-second discovery requires new consent, exact no-selection marker and authorized request",async()=>{
+ const g=await longInspectionFixture({noNewAcceptance:true});await observeQuota(g.f);
+ await assert.rejects(()=>run(g.f,g.a),/owner_consent_required/);
+ const wrong=await longInspectionFixture({selectedSha256:"d".repeat(64)});await observeQuota(wrong.f);
+ await assert.rejects(()=>run(wrong.f,wrong.a),/inspection_authorization_required/);
+ const altered=await longInspectionFixture();await observeQuota(altered.f);
+ await assert.rejects(()=>run(altered.f,{...altered.a,sourceExpiresUtc:new Date(now+19*86400000).toISOString()}),/pilot_request_not_authorized/);
+ const noSelectionDownload=await longInspectionFixture();await observeQuota(noSelectionDownload.f);
+ const a={...noSelectionDownload.a,operation:"p3-download-"+"a".repeat(32)};
+ const auth=JSON.parse(noSelectionDownload.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION);
+ auth.requestSha256=await hash(pilotRequestCanonical(a));noSelectionDownload.f.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION=JSON.stringify(auth);
+ await assert.rejects(()=>run(noSelectionDownload.f,a),/archive_track_selection_required/);
+ for(const x of [g,wrong,altered,noSelectionDownload]){
+  assert.equal(x.f.stats().yt,0);assert.equal(x.writes(),0);assert.equal(x.f.quota.status().chargedUnits,0);
+  assert.deepEqual(x.releases.get(13),x.previous);assert.deepEqual(x.assets.get(13),x.previousAsset);
+ }
+});
+test("681-second discovery returns no candidate for empty, ambiguous or wrong duration results",async()=>{
+ const captionItems=[track,"fixture_second"].map(id=>({id,snippet:{videoId,language:"ru",trackKind:"asr",status:"serving",isDraft:false}}));
+ for(const [opts,count,units,outcome] of [[{emptyTracks:true},0,52,"metadata_inspected"],[{captionItems},2,52,"metadata_inspected"],[{duration:"PT11M22S"},0,2,"public_pilot_duration_changed"]]){
+  const g=await longInspectionFixture(opts);await observeQuota(g.f);const r=await run(g.f,g.a);
+  assert.equal(r.sourceOutcome,outcome);assert.equal(r.currentCandidate,null);assert.equal(r.eligibleTrackCount,count);assert.equal(r.unitsAttempted,units);
+  assert.equal(g.writes(),0);assert.equal(g.tags.has(TAG3),false);assert.deepEqual(g.assets.get(13),g.previousAsset);
+  assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().activeLease,null);
+ }
 });

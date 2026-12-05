@@ -316,7 +316,9 @@ export async function cloudCall(name,a,token,channel,env,fetcher=fetch,clock=Dat
  const activation=pilotAuthorization(env,now);
  need(activation,"pilot_authorization_required");
  need(await pilotRequestDigest(a)===activation.requestSha256,"pilot_request_not_authorized");
- if(x.metadataOnly)need(activation.destination?.generation===2&&[23,40,60].includes(activation.expectedDurationSeconds),"inspection_authorization_required");
+ const noTrackSelection=a.trackSha256==="0".repeat(64);
+ if(x.metadataOnly)need((activation.destination?.generation===2&&[23,40,60].includes(activation.expectedDurationSeconds)&&!noTrackSelection)||(activation.destination?.generation===3&&activation.expectedDurationSeconds===681&&noTrackSelection),"inspection_authorization_required");
+ else need(!noTrackSelection,"archive_track_selection_required");
  const heartbeat=Number(await env.OAUTH_KV.get(HEART));need(heartbeat>now-20*60000&&heartbeat<=now,"maintenance_not_verified");
  const branch=await gh.check();const tag=await destinationFor(gh,activation,env,a,clock());
  const ticket=await quotaCall(env,"/reserve",{operationId:a.operation,clientId:QUOTA_CLIENT,units:QUOTA_UNITS,projectId});
