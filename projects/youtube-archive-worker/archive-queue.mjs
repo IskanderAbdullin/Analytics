@@ -1,3 +1,4 @@
+import {fullPlanUnits,readFullPlan} from "./archive-full-quota-plan.mjs";
 // Internal, non-dispatching persistent queue foundation for the full archive.
 // This module does not have network access or authorize any upstream operation.
 // The future executor must verify actual owner consent, fresh Google access,
@@ -25,7 +26,7 @@ function time(value){
 }
 const jobView=r=>r?{operationId:r.operation_id,videoId:r.video_id,trackSha256:r.track_sha256||null,kind:r.kind,state:r.state,
   observedUtc:iso(r.observed_ms),sourceExpiresUtc:iso(r.expires_ms),claimUntilUtc:r.claim_until_ms===null?null:iso(r.claim_until_ms),
-  estimatedReservationUnits:QUEUE_RESERVATION_UNITS,reason:r.reason??null}:null;
+  estimatedReservationUnits:r.kind==="combined"?fullPlanUnits("one_track"):QUEUE_RESERVATION_UNITS,reason:r.reason??null}:null;
 
 export class ArchiveQueue {
  constructor(storage,ownerChannel,clock=Date.now){
@@ -40,12 +41,15 @@ export class ArchiveQueue {
     );
     CREATE TABLE IF NOT EXISTS archive_queue_jobs (
       operation_id TEXT PRIMARY KEY,video_id TEXT NOT NULL,track_sha256 TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK(kind IN('inspect','download','refresh')),
+      kind TEXT NOT NULL CHECK(kind IN('inspect','download','refresh','combined')),
       observed_ms INTEGER NOT NULL,expires_ms INTEGER NOT NULL,
       state TEXT NOT NULL CHECK(state IN('queued','claimed','unknown','verified','blocked')),
       claim_until_ms INTEGER,reason TEXT,receipt_sha256 TEXT,receipt_json TEXT,
       release_id INTEGER,asset_id INTEGER,asset_expires_ms INTEGER,asset_bytes INTEGER,
       UNIQUE(video_id,kind,track_sha256,observed_ms)
+    );
+    CREATE TABLE IF NOT EXISTS archive_queue_combined_receipts (
+      operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,payload TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS archive_queue_jobs_ready ON archive_queue_jobs(state,kind,expires_ms);
     CREATE INDEX IF NOT EXISTS archive_queue_jobs_video ON archive_queue_jobs(video_id,track_sha256,state);
@@ -124,6 +128,22 @@ export class ArchiveQueue {
    return candidates.map(v=>jobView(this.insert(v.video_id,"inspect","",v.observed_ms,v.expires_ms)));
   });
  }
+ // Combined first-pass and refresh jobs use the fixed one_track quota plan.
+ // Candidate schema is not yet deployed. Existing separate jobs are retained.
+ planCombined(limit=50){
+  need(integer(limit,1)&&limit<=50,"queue_plan_limit_invalid");
+  const now=this.now();
+  return this.tx(()=>{
+   this.recover(now);
+   const rows=this.rows(`SELECT v.* FROM archive_queue_videos v
+    WHERE v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND
+     (j.state IN('queued','claimed','unknown') OR (j.kind IN('combined','inspect') AND j.observed_ms=v.observed_ms)))
+    AND (NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind IN('combined','inspect') AND j.state='verified' AND j.expires_ms>?)
+     OR EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.state='verified' AND j.asset_expires_ms<=? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.track_sha256=j.track_sha256 AND k.state='verified' AND k.asset_expires_ms>?)))
+    ORDER BY COALESCE((SELECT MIN(j.asset_expires_ms) FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.state='verified' AND j.asset_expires_ms IS NOT NULL),v.expires_ms),v.video_id LIMIT ?`,now,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,limit);
+   return rows.map(v=>jobView(this.insert(v.video_id,"combined","",v.observed_ms,v.expires_ms)));
+  });
+ }
  enqueueInspection(videoId){
   need(valid(videoShape,videoId),"queue_video_invalid");
   const now=this.now();
@@ -141,7 +161,8 @@ export class ArchiveQueue {
   this.sql.exec("UPDATE archive_queue_jobs SET state='unknown',reason='claim_expired',claim_until_ms=NULL WHERE state='claimed' AND claim_until_ms<=?",now);
   this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='source_expired' WHERE state='queued' AND expires_ms<=?",now);
  }
- claimNext(){
+ claimNext(kind=null){
+  need(kind===null||kind==="combined","queue_claim_kind_invalid");
   const now=this.now();
   return this.tx(()=>{
    this.recover(now);
@@ -149,8 +170,8 @@ export class ArchiveQueue {
    if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms<=? LIMIT 1",now))return {claimed:false,reason:"expired_asset_reconciliation_required"};
    if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state IN('claimed','unknown') LIMIT 1"))return {claimed:false,reason:"reconciliation_or_claim_pending"};
    const job=this.one(`SELECT j.* FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id
-    WHERE j.state='queued' AND j.expires_ms>? AND v.expires_ms>?
-    ORDER BY CASE j.kind WHEN 'refresh' THEN 0 WHEN 'download' THEN 1 ELSE 2 END,j.expires_ms,j.observed_ms,j.operation_id LIMIT 1`,now,now);
+    WHERE j.state='queued' AND j.expires_ms>? AND v.expires_ms>? AND (? IS NULL OR j.kind=?)
+    ORDER BY CASE j.kind WHEN 'refresh' THEN 0 WHEN 'download' THEN 1 ELSE 2 END,j.expires_ms,j.observed_ms,j.operation_id LIMIT 1`,now,now,kind,kind);
    if(!job)return {claimed:false,reason:"no_ready_job"};
    this.sql.exec("UPDATE archive_queue_jobs SET state='claimed',claim_until_ms=? WHERE operation_id=?",Math.min(now+QUEUE_LEASE_MS,job.expires_ms),job.operation_id);
    return {claimed:true,job:jobView(this.job(job.operation_id))};
@@ -222,6 +243,78 @@ export class ArchiveQueue {
    return jobView(this.job(j.operation_id));
   });
  }
+ // Co-located quota and queue storage is required for these internal methods.
+ // A queue claim with no durable quota reservation cannot have started source
+ // requests through the combined executor. Do not release any reserved job.
+ deferUnreserved(operationId){
+  return this.tx(()=>{
+   const j=this.job(operationId);
+   need(j?.kind==="combined"&&["claimed","unknown"].includes(j.state),"queue_operation_not_claimed");
+   need(!this.one("SELECT operation_id FROM quota_operations WHERE operation_id=?",operationId)&&!this.one("SELECT operation_id FROM archive_queue_combined_receipts WHERE operation_id=?",operationId),"queue_reservation_exists");
+   this.sql.exec("UPDATE archive_queue_jobs SET state=?,reason=?,claim_until_ms=NULL WHERE operation_id=?",j.expires_ms>this.now()?"queued":"blocked",j.expires_ms>this.now()?null:"source_expired",operationId);
+   return jobView(this.job(operationId));
+  });
+ }
+ pendingCombined(){
+  return this.tx(()=>{
+   this.recover(this.now());
+   const j=this.one("SELECT * FROM archive_queue_jobs WHERE kind='combined' AND state IN('claimed','unknown') LIMIT 1");
+   if(!j)return null;
+   const saved=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
+   return {job:jobView(j),saved:saved?{evidenceSha256:saved.evidence_sha256,receiptSha256:saved.receipt_sha256,payload:JSON.parse(saved.payload)}:null};
+  });
+ }
+ // Store only normalized source facts and an independently verified asset
+ // receipt, never caption bytes. The executor hashes this canonical payload.
+ normalizeCombined(receipt){
+  need(exact(receipt,["operationId","videoId","outcome","observedUtc","sourceExpiresUtc","trackSha256s","asset"])&&valid(videoShape,receipt.videoId)&&["asset_verified","no_eligible_track","video_unavailable","multiple_eligible_tracks"].includes(receipt.outcome)&&Array.isArray(receipt.trackSha256s)&&receipt.trackSha256s.length<=100&&receipt.trackSha256s.every(x=>valid(shaShape,x)&&x!=="0".repeat(64))&&new Set(receipt.trackSha256s).size===receipt.trackSha256s.length,"queue_combined_receipt_invalid");
+  const now=this.now(),e=this.evidence(receipt.observedUtc,receipt.sourceExpiresUtc,now),j=this.job(receipt.operationId);
+  need(j?.kind==="combined"&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_combined_identity_mismatch");
+  need(e.observed>=j.observed_ms&&e.expires<=j.expires_ms,"queue_combined_deadline_mismatch");
+  const tracks=[...receipt.trackSha256s].sort(),a=receipt.asset;
+  let asset=null;
+  if(receipt.outcome==="asset_verified"){
+   need(tracks.length===1&&exact(a,["operationId","videoId","trackSha256","releaseId","assetId","sha256","bytes","receivedUtc","assetExpiresUtc"])&&a.operationId===j.operation_id&&a.videoId===j.video_id&&a.trackSha256===tracks[0]&&valid(shaShape,a.sha256)&&integer(a.releaseId,1)&&integer(a.assetId,1)&&integer(a.bytes,1),"queue_combined_asset_invalid");
+   const ae=this.evidence(a.receivedUtc,a.assetExpiresUtc,now);
+   need(ae.observed>=e.observed&&ae.expires<=e.expires,"queue_combined_deadline_mismatch");
+   need(!this.one("SELECT operation_id FROM archive_queue_jobs WHERE (asset_id=? OR release_id=?) AND operation_id<>?",a.assetId,a.releaseId,j.operation_id),"queue_destination_collision");
+   asset={operationId:a.operationId,videoId:a.videoId,trackSha256:a.trackSha256,releaseId:a.releaseId,assetId:a.assetId,sha256:a.sha256,bytes:a.bytes,receivedUtc:a.receivedUtc,assetExpiresUtc:a.assetExpiresUtc};
+  }else need(a===null&&(receipt.outcome==="multiple_eligible_tracks"?tracks.length>1:tracks.length===0),"queue_combined_asset_invalid");
+  return {operationId:j.operation_id,videoId:j.video_id,outcome:receipt.outcome,observedUtc:receipt.observedUtc,sourceExpiresUtc:receipt.sourceExpiresUtc,trackSha256s:tracks,asset};
+ }
+ stageCombined(receipt,evidenceSha256,receiptSha256){
+  need(valid(shaShape,evidenceSha256)&&valid(shaShape,receiptSha256),"queue_combined_digest_invalid");
+  return this.tx(()=>{
+   const canonical=this.normalizeCombined(receipt),j=this.job(canonical.operationId);
+   const row=this.one("SELECT * FROM quota_operations WHERE operation_id=?",j.operation_id),plan=readFullPlan(row);
+   need(plan?.kind==="one_track"&&plan.evidenceSha256===evidenceSha256&&["started","success"].includes(row.status),"queue_combined_quota_mismatch");
+   const payload=JSON.stringify(canonical),old=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
+   if(old){need(old.evidence_sha256===evidenceSha256&&old.receipt_sha256===receiptSha256&&old.payload===payload,"queue_terminal_conflict");return canonical}
+   need(row.status==="started"&&["claimed","unknown"].includes(j.state),"queue_combined_quota_mismatch");
+   this.sql.exec("INSERT INTO archive_queue_combined_receipts(operation_id,evidence_sha256,receipt_sha256,payload) VALUES(?,?,?,?)",j.operation_id,evidenceSha256,receiptSha256,payload);
+   return canonical;
+  });
+ }
+ finishCombined(operationId){
+  return this.tx(()=>{
+   const saved=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",operationId);
+   need(saved,"queue_combined_receipt_missing");
+   const r=this.normalizeCombined(JSON.parse(saved.payload)),j=this.job(operationId);
+   const quota=this.one("SELECT * FROM quota_operations WHERE operation_id=?",operationId),plan=readFullPlan(quota);
+   const final=this.one("SELECT evidence FROM quota_full_receipts WHERE operation_id=?",operationId);
+   need(plan?.kind==="one_track"&&quota.status==="success"&&plan.evidenceSha256===saved.evidence_sha256&&final?.evidence===JSON.stringify([saved.evidence_sha256,r.outcome,saved.receipt_sha256]),"queue_combined_quota_mismatch");
+   if(j.state==="verified")return jobView(j);
+   const a=r.asset;
+   if(r.outcome==="multiple_eligible_tracks"){
+    for(const sha of r.trackSha256s){
+     const existing=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND track_sha256=? AND state='verified' AND asset_expires_ms>? LIMIT 1",j.video_id,sha,this.now()+QUEUE_REFRESH_LEAD_MS);
+     if(!existing)this.insert(j.video_id,"download",sha,time(r.observedUtc),time(r.sourceExpiresUtc));
+    }
+   }
+   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,a?.trackSha256??"",a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
+   return jobView(this.job(operationId));
+  });
+ }
  // The retention adapter must independently verify absence of both the
  // exact expired asset and its release. This records that result only; it
  // does not delete anything or permit an early purge. No public route.
@@ -254,7 +347,7 @@ export class ArchiveQueue {
    const catalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos").count);
    const freshCatalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos WHERE expires_ms>?",now).count);
    const coveredVideos=Number(this.one("SELECT COUNT(DISTINCT video_id) AS count FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms>?",now).count);
-   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind='inspect' AND j.state='verified' AND j.reason='no_eligible_track' AND j.expires_ms>? AND v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.kind='inspect' AND k.state='verified' AND k.observed_ms>j.observed_ms)",now,now).count);
+   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind IN('inspect','combined') AND j.state='verified' AND j.reason='no_eligible_track' AND j.expires_ms>? AND v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.kind IN('inspect','combined') AND k.state='verified' AND k.observed_ms>j.observed_ms)",now,now).count);
    return {catalog,freshCatalog,coveredVideos,gaps,counts,paused:!!this.one("SELECT paused FROM archive_queue_identity WHERE singleton=1").paused,retentionDue:this.retentionDue().length};
   });
  }
