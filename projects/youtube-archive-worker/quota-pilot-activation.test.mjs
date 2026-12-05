@@ -38,3 +38,13 @@ test("reviewed short durations require exact generation two and reject all other
  assert.equal(parsePilotAuthorization(raw(auth),project,observation,now)?.expectedDurationSeconds,undefined);
 });
 
+
+test("long trial authorization permits only exact 681 seconds and bound previous copy",()=>{
+ const destination={generation:3,previousAssetId:24,previousReleaseId:13,previousReleaseBodySha256:"b".repeat(64),previousClaimSha:"a".repeat(40)};
+ const a={...auth,destination,expectedDurationSeconds:681};
+ assert.equal(parsePilotAuthorization(raw(a),project,observation,now)?.expectedDurationSeconds,681);
+ assert.equal(config(raw(a)).dispatchEnabled,true);
+ for(const patch of [{expectedDurationSeconds:680},{expectedDurationSeconds:682},{expectedDurationSeconds:60},{expectedDurationSeconds:"681"},{expectedDurationSeconds:undefined},{destination:{...destination,previousAssetId:0}},{destination:{...destination,previousReleaseId:0}},{destination:{...destination,previousClaimSha:"x"}},{destination:{...destination,extra:true}}]){
+  assert.equal(parsePilotAuthorization(raw({...a,...patch}),project,observation,now),null);
+ }
+});
