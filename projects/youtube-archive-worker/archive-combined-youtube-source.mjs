@@ -34,7 +34,9 @@ function durationSeconds(value){
 export function createCombinedYouTubeSource({ownerChannel,getGoogleBearer,fetcher=fetch}){
  need(valid(CHANNEL,ownerChannel)&&typeof getGoogleBearer==="function"&&typeof fetcher==="function","full_source_dependencies_invalid");
  return async function acquire(job,step){
-  need(job?.kind==="combined"&&valid(VIDEO,job.videoId)&&typeof step==="function","full_source_job_invalid");
+  need(["combined","download","refresh"].includes(job?.kind)&&valid(VIDEO,job.videoId)&&typeof step==="function","full_source_job_invalid");
+  const targeted=job.kind!=="combined";
+  need(targeted?valid(/^[a-f0-9]{64}$/,job.trackSha256)&&job.trackSha256!=="0".repeat(64):!job.trackSha256,"full_source_job_track_invalid");
   let bearer;
   // Even the token refresh is inside the cycle's first admitted journal step.
   // getGoogleBearer is the existing owner-bound server adapter, not MCP input.
@@ -87,11 +89,18 @@ export function createCombinedYouTubeSource({ownerChannel,getGoogleBearer,fetche
    return eligible;
   });
   const eligible=tracks.value,trackSha256s=eligible.map(t=>t.digest).sort();
-  if(eligible.length===0)return {...evidence,outcome:"no_eligible_track",trackSha256s};
-  if(eligible.length>1)return {...evidence,outcome:"multiple_eligible_tracks",trackSha256s};
-  const content=await get("caption_content","captions/"+encodeURIComponent(eligible[0].id),{tfmt:"srt"},raw=>{
+  let selected;
+  if(targeted){
+   selected=eligible.find(t=>t.digest===job.trackSha256);
+   if(!selected)return {...evidence,outcome:"target_track_unavailable",trackSha256s:[]};
+  }else{
+   if(eligible.length===0)return {...evidence,outcome:"no_eligible_track",trackSha256s};
+   if(eligible.length>1)return {...evidence,outcome:"multiple_eligible_tracks",trackSha256s};
+   selected=eligible[0];
+  }
+  const content=await get("caption_content","captions/"+encodeURIComponent(selected.id),{tfmt:"srt"},raw=>{
    validateSrt(raw,video.value*1000);return raw;
   },true);
-  return {...evidence,outcome:"asset_verified",trackSha256s,durationSeconds:video.value,raw:content.value};
+  return {...evidence,outcome:"asset_verified",trackSha256s:[selected.digest],durationSeconds:video.value,raw:content.value};
  };
 }

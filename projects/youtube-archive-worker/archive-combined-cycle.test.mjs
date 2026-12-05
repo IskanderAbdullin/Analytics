@@ -34,8 +34,8 @@ function fixture(options={},path=":memory:"){
    acquire:async(job,step)=>{
     const read=async kind=>step(kind,async()=>{sourceCalls++;if(kind===options.failAt)throw Error("synthetic_transport_failure");return {httpStatus:200,value:null}});
     await read("channels");await read("videos");
-    const out=options.outcome??"asset_verified";
-    const evidence={outcome:out,observedUtc:iso(now+(options.observationOffset??0)),sourceExpiresUtc:options.newDeadline?iso(now+(options.observationOffset??0)+QUEUE_SOURCE_TTL_MS):job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
+    const out=job.kind==="combined"?(options.outcome??"asset_verified"):(options.targetOutcome??"asset_verified");
+    const evidence={outcome:out,observedUtc:iso(now+(options.observationOffset??0)),sourceExpiresUtc:options.newDeadline?iso(now+(options.observationOffset??0)+QUEUE_SOURCE_TTL_MS):job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[options.wrongTarget?track:job.trackSha256??track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
     if(out!=="video_unavailable")await read("captions");
     if(out!=="asset_verified")return evidence;
     if(!options.skipDownload)await read("caption_content");
@@ -44,7 +44,7 @@ function fixture(options={},path=":memory:"){
    storeVerified:async({job,sha256,bytes,trackSha256,cues,sourceExpiresUtc})=>{
     destinationCalls++;assert.equal(cues,1);
     if(options.failStore)throw Error("synthetic_destination_failure");
-    return {operationId:job.operationId,videoId:job.videoId,trackSha256,releaseId:job.videoId===videoId?123:124,assetId:job.videoId===videoId?456:457,sha256:options.badDigest?"0".repeat(64):sha256,bytes,receivedUtc:iso(now),assetExpiresUtc:sourceExpiresUtc};
+    return {operationId:job.operationId,videoId:job.videoId,trackSha256,releaseId:job.videoId===videoId?(trackSha256===track2?125:123):124,assetId:job.videoId===videoId?(trackSha256===track2?458:456):457,sha256:options.badDigest?"0".repeat(64):sha256,bytes,receivedUtc:iso(now),assetExpiresUtc:sourceExpiresUtc};
    }});
  };
  open();
@@ -81,6 +81,15 @@ test("unavailable, empty and ambiguous source results never write a destination 
    assert.equal(f.calls().destinationCalls,0);assert.equal(f.queue.status().coveredVideos,0);
    assert.equal(f.queue.status().gaps,outcome==="no_eligible_track"?1:0);
    assert.equal(f.queue.status().counts.queued,outcome==="multiple_eligible_tracks"?2:0);
+   if(outcome==="multiple_eligible_tracks"){
+    assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+    assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+    assert.equal(f.queue.status().counts.queued,0);
+    assert.equal(f.queue.status().coveredVideos,1);
+    assert.equal(f.queue.rows("SELECT * FROM archive_queue_jobs WHERE kind='download' AND state='verified' AND asset_id IS NOT NULL").length,2);
+    assert.equal(f.quota.status().chargedUnits,813);
+    assert.deepEqual(f.calls(),{sourceCalls:11,destinationCalls:2});
+   }
    assert.equal((await f.cycle.runOnce()).reason,"no_ready_job");
   }finally{f.close()}
  }
@@ -175,5 +184,29 @@ test("newly observed source deadline controls future planning without rewriting 
   f.advance(6*86400000);
   assert.equal(f.queue.planCombined().length,1);
   assert.deepEqual(f.queue.one("SELECT * FROM archive_queue_jobs WHERE operation_id=?",row.operation_id),row);
+ }finally{f.close()}
+});
+
+test("targeted track absence settles only that track, preserving other verified data",async()=>{
+ const f=fixture({outcome:"multiple_eligible_tracks",targetOutcome:"target_track_unavailable"});try{
+  assert.equal((await f.cycle.runOnce()).outcome,"multiple_eligible_tracks");
+  const first=await f.cycle.runOnce();assert.equal(first.outcome,"target_track_unavailable");assert.equal(first.unitsAttempted,52);
+  assert.equal(f.queue.status().gaps,0);assert.equal(f.calls().destinationCalls,0);
+  const rows=f.queue.rows("SELECT * FROM archive_queue_jobs WHERE kind='download' AND reason='target_track_unavailable'");
+  assert.equal(rows.length,1);assert.ok([track,track2].includes(rows[0].track_sha256));
+  f.state.options.targetOutcome="asset_verified";
+  assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+  assert.equal(f.queue.status().coveredVideos,1);assert.equal(f.queue.status().counts.queued,0);
+ }finally{f.close()}
+});
+test("target identity mismatch cannot create an asset or settle quota",async()=>{
+ const f=fixture({outcome:"multiple_eligible_tracks"});try{
+  await f.cycle.runOnce();const jobs=f.queue.rows("SELECT * FROM archive_queue_jobs WHERE kind='download' ORDER BY operation_id");
+  // The queue picks by operation ID, so use the other target digest in the fake.
+  const first=jobs[0];f.state.options.wrongTarget=first.track_sha256===track2;
+  if(first.track_sha256===track){assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");f.state.options.wrongTarget=true}
+  assert.equal((await f.cycle.runOnce()).reason,"combined_source_target_mismatch");
+  assert.equal(f.quota.status().activeLease.status,"unknown");
+  assert.equal(f.queue.status().counts.unknown,1);
  }finally{f.close()}
 });

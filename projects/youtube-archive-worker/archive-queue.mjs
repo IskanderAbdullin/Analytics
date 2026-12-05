@@ -26,7 +26,7 @@ function time(value){
 }
 const jobView=r=>r?{operationId:r.operation_id,videoId:r.video_id,trackSha256:r.track_sha256||null,kind:r.kind,state:r.state,
   observedUtc:iso(r.observed_ms),sourceExpiresUtc:iso(r.expires_ms),claimUntilUtc:r.claim_until_ms===null?null:iso(r.claim_until_ms),
-  estimatedReservationUnits:r.kind==="combined"?fullPlanUnits("one_track"):QUEUE_RESERVATION_UNITS,reason:r.reason??null}:null;
+  estimatedReservationUnits:r.kind==="inspect"?QUEUE_RESERVATION_UNITS:fullPlanUnits("one_track"),reason:r.reason??null}:null;
 
 export class ArchiveQueue {
  constructor(storage,ownerChannel,clock=Date.now){
@@ -162,7 +162,7 @@ export class ArchiveQueue {
   this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='source_expired' WHERE state='queued' AND expires_ms<=?",now);
  }
  claimNext(kind=null){
-  need(kind===null||kind==="combined","queue_claim_kind_invalid");
+  need(kind===null||kind==="combined"||kind==="full","queue_claim_kind_invalid");
   const now=this.now();
   return this.tx(()=>{
    this.recover(now);
@@ -170,8 +170,8 @@ export class ArchiveQueue {
    if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms<=? LIMIT 1",now))return {claimed:false,reason:"expired_asset_reconciliation_required"};
    if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state IN('claimed','unknown') LIMIT 1"))return {claimed:false,reason:"reconciliation_or_claim_pending"};
    const job=this.one(`SELECT j.* FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id
-    WHERE j.state='queued' AND j.expires_ms>? AND v.expires_ms>? AND (? IS NULL OR j.kind=?)
-    ORDER BY CASE j.kind WHEN 'refresh' THEN 0 WHEN 'download' THEN 1 ELSE 2 END,j.expires_ms,j.observed_ms,j.operation_id LIMIT 1`,now,now,kind,kind);
+    WHERE j.state='queued' AND j.expires_ms>? AND v.expires_ms>? AND (? IS NULL OR j.kind=? OR (?=\'full\' AND j.kind IN(\'combined\',\'download\',\'refresh\')))
+    ORDER BY CASE j.kind WHEN 'refresh' THEN 0 WHEN 'download' THEN 1 ELSE 2 END,j.expires_ms,j.observed_ms,j.operation_id LIMIT 1`,now,now,kind,kind,kind);
    if(!job)return {claimed:false,reason:"no_ready_job"};
    this.sql.exec("UPDATE archive_queue_jobs SET state='claimed',claim_until_ms=? WHERE operation_id=?",Math.min(now+QUEUE_LEASE_MS,job.expires_ms),job.operation_id);
    return {claimed:true,job:jobView(this.job(job.operation_id))};
@@ -249,7 +249,7 @@ export class ArchiveQueue {
  deferUnreserved(operationId){
   return this.tx(()=>{
    const j=this.job(operationId);
-   need(j?.kind==="combined"&&["claimed","unknown"].includes(j.state),"queue_operation_not_claimed");
+   need(j&&["combined","download","refresh"].includes(j.kind)&&["claimed","unknown"].includes(j.state),"queue_operation_not_claimed");
    need(!this.one("SELECT operation_id FROM quota_operations WHERE operation_id=?",operationId)&&!this.one("SELECT operation_id FROM archive_queue_combined_receipts WHERE operation_id=?",operationId),"queue_reservation_exists");
    this.sql.exec("UPDATE archive_queue_jobs SET state=?,reason=?,claim_until_ms=NULL WHERE operation_id=?",j.expires_ms>this.now()?"queued":"blocked",j.expires_ms>this.now()?null:"source_expired",operationId);
    return jobView(this.job(operationId));
@@ -258,7 +258,7 @@ export class ArchiveQueue {
  pendingCombined(){
   return this.tx(()=>{
    this.recover(this.now());
-   const j=this.one("SELECT * FROM archive_queue_jobs WHERE kind='combined' AND state IN('claimed','unknown') LIMIT 1");
+   const j=this.one("SELECT * FROM archive_queue_jobs WHERE kind IN('combined','download','refresh') AND state IN('claimed','unknown') LIMIT 1");
    if(!j)return null;
    const saved=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
    return {job:jobView(j),saved:saved?{evidenceSha256:saved.evidence_sha256,receiptSha256:saved.receipt_sha256,payload:JSON.parse(saved.payload)}:null};
@@ -267,9 +267,12 @@ export class ArchiveQueue {
  // Store only normalized source facts and an independently verified asset
  // receipt, never caption bytes. The executor hashes this canonical payload.
  normalizeCombined(receipt){
-  need(exact(receipt,["operationId","videoId","outcome","observedUtc","sourceExpiresUtc","trackSha256s","asset"])&&valid(videoShape,receipt.videoId)&&["asset_verified","no_eligible_track","video_unavailable","multiple_eligible_tracks"].includes(receipt.outcome)&&Array.isArray(receipt.trackSha256s)&&receipt.trackSha256s.length<=100&&receipt.trackSha256s.every(x=>valid(shaShape,x)&&x!=="0".repeat(64))&&new Set(receipt.trackSha256s).size===receipt.trackSha256s.length,"queue_combined_receipt_invalid");
+  need(exact(receipt,["operationId","videoId","outcome","observedUtc","sourceExpiresUtc","trackSha256s","asset"])&&valid(videoShape,receipt.videoId)&&["asset_verified","no_eligible_track","video_unavailable","multiple_eligible_tracks","target_track_unavailable"].includes(receipt.outcome)&&Array.isArray(receipt.trackSha256s)&&receipt.trackSha256s.length<=100&&receipt.trackSha256s.every(x=>valid(shaShape,x)&&x!=="0".repeat(64))&&new Set(receipt.trackSha256s).size===receipt.trackSha256s.length,"queue_combined_receipt_invalid");
   const now=this.now(),e=this.evidence(receipt.observedUtc,receipt.sourceExpiresUtc,now),j=this.job(receipt.operationId);
-  need(j?.kind==="combined"&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_combined_identity_mismatch");
+  need(j&&["combined","download","refresh"].includes(j.kind)&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_combined_identity_mismatch");
+  const targeted=j.kind!=="combined";
+  need(targeted?["asset_verified","video_unavailable","target_track_unavailable"].includes(receipt.outcome):receipt.outcome!=="target_track_unavailable","queue_combined_job_outcome_mismatch");
+  if(targeted&&receipt.outcome==="asset_verified")need(receipt.trackSha256s.length===1&&receipt.trackSha256s[0]===j.track_sha256,"queue_combined_target_mismatch");
   // Catalog expiry bounds admission, not newly fetched bytes. Only the exact
   // journaled videos read may establish a newer observation and retention window.
   const videoStep=this.one("SELECT completed_utc,http_status FROM quota_source_journal WHERE operation_id=? AND kind='videos'",j.operation_id);
@@ -314,7 +317,7 @@ export class ArchiveQueue {
      if(!existing)this.insert(j.video_id,"download",sha,time(r.observedUtc),time(r.sourceExpiresUtc));
     }
    }
-   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,result_expires_ms=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,time(r.sourceExpiresUtc),a?.trackSha256??"",a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
+   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,result_expires_ms=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,time(r.sourceExpiresUtc),a?.trackSha256??j.track_sha256,a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
    return jobView(this.job(operationId));
   });
  }

@@ -15,11 +15,11 @@ function fixture(o={}){
   if(path==="channels")return Response.json(o.pages?.[channelPage++]??{items:[{id:owner}]});
   if(path==="videos")return Response.json(o.video??{items:[{id:videoId,snippet:{channelId:owner},status:{privacyStatus:o.privacy??"private"},contentDetails:{duration:"PT1M"}}]});
   if(path==="captions")return Response.json({items:o.tracks??[track()]});
-  assert.equal(path,"captions/track1");assert.equal(u.searchParams.get("tfmt"),"srt");assert.equal(u.searchParams.has("tlang"),false);
+  assert.equal(path,"captions/"+(o.expectedTrack??"track1"));assert.equal(u.searchParams.get("tfmt"),"srt");assert.equal(u.searchParams.has("tlang"),false);
   return new Response(o.raw??srt,{headers:{"content-type":o.type??"text/plain"}});
  }});
  const step=async(kind,read)=>{steps.push(kind);if(kind===o.deny)throw Error("denied");inStep=true;try{const r=await read();assert.equal(r.httpStatus,200);completed.push(kind);return {value:r.value,completedUtc:utc}}finally{inStep=false}};
- return {run:()=>acquire(job,step),calls,steps,completed,refresh:()=>refresh};
+ return {run:(j=job)=>acquire(j,step),calls,steps,completed,refresh:()=>refresh};
 }
 test("one existing original caption is read only inside the shared journal for all three privacy statuses",async()=>{
  for(const privacy of ["public","unlisted","private"]){
@@ -57,4 +57,15 @@ test("failed authorization or admission cannot reach source; transport or invali
 test("bounded input rejects oversized caption without completing content journal",async()=>{
  const f=fixture({raw:"x".repeat(4*1024*1024+1)});await assert.rejects(f.run,/full_source_body_limit/);
  assert.equal(f.completed.includes("caption_content"),false);
+});
+
+test("targeted job downloads exactly its freshly identified original track, not a different or arbitrary ID",async()=>{
+ const digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("track2"))).toString("hex");
+ const target={...job,kind:"download",trackSha256:digest};
+ const f=fixture({tracks:[track(),track("track2",{language:"de"})],expectedTrack:"track2"});
+ const r=await f.run(target);assert.equal(r.outcome,"asset_verified");assert.deepEqual(r.trackSha256s,[digest]);assert.equal(f.calls.at(-1),"captions/track2");
+ for(const tracks of [[track()],[track("track2",{isDraft:true})],[]]){
+  const gone=fixture({tracks});assert.equal((await gone.run(target)).outcome,"target_track_unavailable");assert.equal(gone.calls.some(x=>x.startsWith("captions/")),false);
+ }
+ const invalid=fixture();await assert.rejects(invalid.run({...target,trackSha256:"bad"}),/full_source_job_track_invalid/);assert.equal(invalid.calls.length,0);
 });

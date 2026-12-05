@@ -1,5 +1,5 @@
-// Internal orchestration candidate. No public route, scheduler binding,
-// credentials, or production source/destination adapter is supplied here.
+// Internal orchestration candidate. First pass and targeted track jobs use
+// one authoritative lease. No public route, scheduler binding or credentials.
 // Dependencies must be trusted server-side adapters, never MCP arguments.
 import {fullOutcomeAllowed} from "./archive-full-quota-plan.mjs";
 import {validateSrt} from "./cloud-archive.mjs";
@@ -14,7 +14,13 @@ export class ArchiveCombinedCycle {
   need(queue?.storage&&queue.storage===quota?.ctx?.storage&&projectId===quota.env?.YOUTUBE_QUOTA_PROJECT_ID&&typeof admit==="function"&&typeof acquire==="function"&&typeof storeVerified==="function","combined_dependencies_invalid");
   this.queue=queue;this.quota=quota;this.projectId=projectId;this.admit=admit;this.acquire=acquire;this.storeVerified=storeVerified;this.running=false;
  }
- binding(job){return hash(JSON.stringify(["archive-combined-v1",this.queue.owner,this.projectId,job.operationId,job.videoId,job.observedUtc,job.sourceExpiresUtc]))}
+ binding(job){
+  // Retain the first-pass binding. A targeted job additionally binds its
+  // exact track digest and kind, so a different track cannot settle it.
+  const fields=["archive-combined-v1",this.queue.owner,this.projectId,job.operationId,job.videoId,job.observedUtc,job.sourceExpiresUtc];
+  if(job.kind!=="combined")fields.push(job.kind,job.trackSha256);
+  return hash(JSON.stringify(fields));
+ }
  async requireAdmission(job,phase){
   need(await this.admit({ownerChannel:this.queue.owner,projectId:this.projectId,job,phase})===true,"combined_admission_required");
   if(job){
@@ -59,7 +65,7 @@ export class ArchiveCombinedCycle {
   if(pending){try{return await this.reconcile(pending)}catch(e){return {state:"blocked",reason:safeCode(e)}}}
   try{await this.requireAdmission(null,"plan")}catch(e){return {state:"blocked",reason:safeCode(e)}}
   this.queue.planCombined();
-  const claim=this.queue.claimNext("combined");
+  const claim=this.queue.claimNext("full");
   if(!claim.claimed)return {state:"idle",reason:claim.reason};
   const job=claim.job,op=job.operationId;
   let evidenceSha256;
@@ -85,11 +91,14 @@ export class ArchiveCombinedCycle {
     return {value:result.value,completedUtc:completed.completedUtc};
    };
    const source=await this.acquire(job,step);
-   need(source&&["asset_verified","video_unavailable","no_eligible_track","multiple_eligible_tracks"].includes(source.outcome),"combined_source_receipt_invalid");
+   need(source&&["asset_verified","video_unavailable","no_eligible_track","multiple_eligible_tracks","target_track_unavailable"].includes(source.outcome),"combined_source_receipt_invalid");
    const transfer=source.outcome==="asset_verified";
    need(exact(source,transfer?["outcome","observedUtc","sourceExpiresUtc","trackSha256s","durationSeconds","raw"]:["outcome","observedUtc","sourceExpiresUtc","trackSha256s"]),"combined_source_receipt_invalid");
    const tracks=source.trackSha256s;
+   const targeted=job.kind==="download"||job.kind==="refresh";
+   need(targeted?["asset_verified","video_unavailable","target_track_unavailable"].includes(source.outcome):source.outcome!=="target_track_unavailable","combined_source_job_outcome_mismatch");
    need(Array.isArray(tracks)&&tracks.length<=100&&new Set(tracks).size===tracks.length&&tracks.every(x=>typeof x==="string"&&HEX.test(x)&&x!=="0".repeat(64))&&(transfer?tracks.length===1:source.outcome==="multiple_eligible_tracks"?tracks.length>1:tracks.length===0),"combined_source_receipt_invalid");
+   if(targeted&&transfer)need(tracks[0]===job.trackSha256,"combined_source_target_mismatch");
    const observed=this.queue.evidence(source.observedUtc,source.sourceExpiresUtc,this.queue.now());
    const journal=this.quota.sourceJournal(op);
    need(fullOutcomeAllowed({kind:"one_track"},source.outcome,journal),"combined_source_journal_mismatch");
