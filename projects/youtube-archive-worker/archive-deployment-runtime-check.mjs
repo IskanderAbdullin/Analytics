@@ -2,7 +2,7 @@
 // project, remote GitHub repository, Google credential or live source call.
 // Run from this directory with the exact dependencies pinned in CI.
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync} from "node:fs";
+import {mkdtempSync,rmSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {build,version as esbuildVersion} from "esbuild";
@@ -44,7 +44,7 @@ async function assertLedger(q){
 }
 try{
  await build({entryPoints:["oauth.mjs"],bundle:true,format:"esm",platform:"browser",external:["cloudflare:*"],outfile:bundlePath});
- const settings={modules:true,scriptPath:bundlePath,compatibilityDate:"2026-11-25",compatibilityFlags:["global_fetch_strictly_public"],bindings,kvNamespaces:["OAUTH_KV"],durableObjects:{ARCHIVE_CONSENT:{className:"ArchiveConsent",useSQLite:true},QUOTA_COORDINATOR:{className:"QuotaCoordinator",useSQLite:true}},resourcePersistencePath:join(dir,"state"),host:"127.0.0.1",cf:false,telemetry:{enabled:false}};
+ const settings={modules:true,script:readFileSync(bundlePath,"utf8"),compatibilityDate:"2026-11-25",compatibilityFlags:["global_fetch_strictly_public"],bindings,kvNamespaces:["OAUTH_KV"],durableObjects:{ARCHIVE_CONSENT:{className:"ArchiveConsent",useSQLite:true},QUOTA_COORDINATOR:{className:"QuotaCoordinator",useSQLite:true}},resourcePersistencePath:join(dir,"state"),host:"127.0.0.1",cf:false,telemetry:{enabled:false}};
  const open=over=>new Miniflare(convertV4MiniflareOptions({...settings,...over}));
  let mf=open({});
  try{
