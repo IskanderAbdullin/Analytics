@@ -44,7 +44,7 @@ export class ArchiveQueue {
       kind TEXT NOT NULL CHECK(kind IN('inspect','download','refresh','combined')),
       observed_ms INTEGER NOT NULL,expires_ms INTEGER NOT NULL,
       state TEXT NOT NULL CHECK(state IN('queued','claimed','unknown','verified','blocked')),
-      claim_until_ms INTEGER,reason TEXT,receipt_sha256 TEXT,receipt_json TEXT,
+      claim_until_ms INTEGER,reason TEXT,receipt_sha256 TEXT,receipt_json TEXT,result_expires_ms INTEGER,
       release_id INTEGER,asset_id INTEGER,asset_expires_ms INTEGER,asset_bytes INTEGER,
       UNIQUE(video_id,kind,track_sha256,observed_ms)
     );
@@ -138,7 +138,7 @@ export class ArchiveQueue {
    const rows=this.rows(`SELECT v.* FROM archive_queue_videos v
     WHERE v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND
      (j.state IN('queued','claimed','unknown') OR (j.kind IN('combined','inspect') AND j.observed_ms=v.observed_ms)))
-    AND (NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind IN('combined','inspect') AND j.state='verified' AND j.expires_ms>?)
+    AND (NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind IN('combined','inspect') AND j.state='verified' AND COALESCE(j.result_expires_ms,j.expires_ms)>?)
      OR EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.state='verified' AND j.asset_expires_ms<=? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.track_sha256=j.track_sha256 AND k.state='verified' AND k.asset_expires_ms>?)))
     ORDER BY COALESCE((SELECT MIN(j.asset_expires_ms) FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.state='verified' AND j.asset_expires_ms IS NOT NULL),v.expires_ms),v.video_id LIMIT ?`,now,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,limit);
    return rows.map(v=>jobView(this.insert(v.video_id,"combined","",v.observed_ms,v.expires_ms)));
@@ -314,7 +314,7 @@ export class ArchiveQueue {
      if(!existing)this.insert(j.video_id,"download",sha,time(r.observedUtc),time(r.sourceExpiresUtc));
     }
    }
-   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,a?.trackSha256??"",a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
+   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,result_expires_ms=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,time(r.sourceExpiresUtc),a?.trackSha256??"",a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
    return jobView(this.job(operationId));
   });
  }
@@ -350,7 +350,7 @@ export class ArchiveQueue {
    const catalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos").count);
    const freshCatalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos WHERE expires_ms>?",now).count);
    const coveredVideos=Number(this.one("SELECT COUNT(DISTINCT video_id) AS count FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms>?",now).count);
-   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind IN('inspect','combined') AND j.state='verified' AND j.reason='no_eligible_track' AND j.expires_ms>? AND v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.kind IN('inspect','combined') AND k.state='verified' AND k.observed_ms>j.observed_ms)",now,now).count);
+   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind IN('inspect','combined') AND j.state='verified' AND j.reason='no_eligible_track' AND COALESCE(j.result_expires_ms,j.expires_ms)>? AND v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.kind IN('inspect','combined') AND k.state='verified' AND k.observed_ms>j.observed_ms)",now,now).count);
    return {catalog,freshCatalog,coveredVideos,gaps,counts,paused:!!this.one("SELECT paused FROM archive_queue_identity WHERE singleton=1").paused,retentionDue:this.retentionDue().length};
   });
  }
