@@ -80,9 +80,9 @@ export async function recordArchiveGoogleValidity(env,channel,grantId,clock=Date
   const r=await exchange(env,"/google-valid",{channel,grantId,verifiedAt:clock()});
   need(r?.recorded===true,"archive_consent_unavailable");
 }
-export async function archivePilotConsentState(env,channel,grantSha256,clock=Date.now,existingLegacyCopy=false){
+export async function archivePilotConsentState(env,channel,grantSha256,clock=Date.now,existingLegacyCopy=false,existingThirdCopy=false){
   need(ownerChannel(env,channel)&&valid(SHA256,grantSha256),"archive_consent_unavailable");
-  const r=await exchange(env,"/pilot-state",{channel,grantSha256,existingLegacyCopy});
+  const r=await exchange(env,"/pilot-state",{channel,grantSha256,existingLegacyCopy,existingThirdCopy});
   need(["accepted","revoked","missing"].includes(r?.state),"archive_consent_unavailable");
   if(r.state==="accepted"){
     const now=clock();
@@ -148,7 +148,7 @@ export class ArchiveConsentStore {
         return result?answer(result):answer({error:"consent_conflict"},409);
       }
       if(url.pathname==="/pilot-state"){
-        if(!valid(SHA256,a.grantSha256)||(a.existingLegacyCopy!==undefined&&typeof a.existingLegacyCopy!=="boolean"))return answer({error:"invalid_grant"},400);
+        if(!valid(SHA256,a.grantSha256)||(a.existingLegacyCopy!==undefined&&typeof a.existingLegacyCopy!=="boolean")||(a.existingThirdCopy!==undefined&&typeof a.existingThirdCopy!=="boolean")||(a.existingLegacyCopy===true&&a.existingThirdCopy===true))return answer({error:"invalid_grant"},400);
         const link=await this.storage.get("pilot/"+a.grantSha256);
         if(!link||link.channel!==a.channel||!valid(GRANT,link.grantId))return answer({state:"missing"});
         const c=await this.storage.get(a.channel+"/"+link.grantId);
@@ -156,7 +156,7 @@ export class ArchiveConsentStore {
         if(c?.state==="revoked"||blocked(c,project))return answer({state:"revoked"});
         if(c?.state!=="accepted"||c.channel!==a.channel||c.grantId!==link.grantId)return answer({state:"missing"});
         const p=configuredArchivePolicy(this.env);
-        return answer({state:"accepted",verifiedAt:retentionPolicyMatches(p,c,a.existingLegacyCopy)?c.verifiedAt:null});
+        return answer({state:"accepted",verifiedAt:retentionPolicyMatches(p,c,a.existingLegacyCopy,a.existingThirdCopy)?c.verifiedAt:null});
       }
       if(!valid(GRANT,a?.grantId))return answer({error:"invalid_grant"},400);
       const key=a.channel+"/"+a.grantId;
