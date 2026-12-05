@@ -884,3 +884,35 @@ test("681-second discovery returns no candidate for empty, ambiguous or wrong du
   assert.equal(g.f.quota.status().chargedUnits,291);assert.equal(g.f.quota.status().activeLease,null);
  }
 });
+
+import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
+test("full notice acceptance is stable across software releases but cannot admit the old pilot executor",async()=>{
+ const g=await sequentialFixture(),{f,a}=g;
+ applyPolicy(f.env,FULL_ARCHIVE_POLICY);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,secondGrant,clock),/owner_consent_required/);
+ const newGrant="32345678-1234-4123-8123-123456789abc";
+ await recordArchiveAcceptance(f.env,channel,newGrant,configuredArchivePolicy(f.env),clock);
+ f.env.archiveConsentGrantId=newGrant;
+ assert.equal(await verifyArchiveConsent(f.env,channel,newGrant,clock),true);
+ f.env.WORKER_VERSION="compatible-next-release";
+ assert.equal(await verifyArchiveConsent(f.env,channel,newGrant,clock),true);
+ await observeQuota(f);
+ await assert.rejects(()=>run(f,a),/full_archive_runtime_not_ready/);
+ assert.equal((await cloudCall("youtube_cloud_archive_status",{},"Bearer synthetic-google",channel,f.env,f.fetcher,clock)).dispatch,"full_archive_runtime_not_ready");
+ assert.equal(f.stats().yt,0);assert.equal(g.writes(),0);assert.equal(f.quota.status().chargedUnits,0);
+ await revokeArchiveConsent(f.env,channel,newGrant);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,newGrant,clock),/owner_consent_required/);
+});
+test("hypothetical full notice transition preserves both earlier copies without extending either deadline",async()=>{
+ const g=await sequentialFixture(),{f,a}=g;await observeQuota(f);await run(f,a);
+ const older=structuredClone(g.releases.get(13)),newer=structuredClone(g.releases.get(12));
+ const assets=structuredClone(g.assets),written=g.writes(),calls=f.stats().yt;
+ applyPolicy(f.env,FULL_ARCHIVE_POLICY);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,channel,secondGrant,clock),/owner_consent_required/);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.deepEqual(g.releases.get(13),older);assert.deepEqual(g.releases.get(12),newer);
+ assert.deepEqual(g.assets,assets);assert.equal(g.writes(),written);assert.equal(f.stats().yt,calls);
+ await revokeArchiveConsent(f.env,channel,secondGrant);
+ await maintainCloud({cron:CRON},f.env,f.fetcher,clock);
+ assert.equal(g.releases.has(12),false);assert.deepEqual(g.releases.get(13),older);
+});
