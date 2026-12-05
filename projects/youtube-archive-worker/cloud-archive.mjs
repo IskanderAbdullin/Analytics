@@ -390,7 +390,7 @@ async function purge(gh,now,force=false,env,generation){
   try{
    if(!force&&now<Date.parse(m.expiresUtc)-DAY){
     if(!m.consentGrantSha256||!env)continue;
-    const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now,r.tag_name!==TAG3);
+    const state=await archivePilotConsentState(env,env.YOUTUBE_OWNER_CHANNEL_ID,m.consentGrantSha256,()=>now,r.tag_name!==TAG3,r.tag_name===TAG3);
     need(state!=="missing","archive_pilot_consent_binding_unverified");
     if(state!=="revoked"&&state!=="verification_expired")continue;
    }
