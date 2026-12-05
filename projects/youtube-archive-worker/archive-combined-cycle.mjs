@@ -81,8 +81,8 @@ export class ArchiveCombinedCycle {
     this.quota.sourceStep(request);
     const result=await read();
     need(exact(result,["httpStatus","value"])&&result.httpStatus===200,"combined_source_read_failed");
-    this.quota.sourceStep({...request,httpStatus:200},true);
-    return result.value;
+    const completed=this.quota.sourceStep({...request,httpStatus:200},true);
+    return {value:result.value,completedUtc:completed.completedUtc};
    };
    const source=await this.acquire(job,step);
    need(source&&["asset_verified","video_unavailable","no_eligible_track","multiple_eligible_tracks"].includes(source.outcome),"combined_source_receipt_invalid");
@@ -91,8 +91,12 @@ export class ArchiveCombinedCycle {
    const tracks=source.trackSha256s;
    need(Array.isArray(tracks)&&tracks.length<=100&&new Set(tracks).size===tracks.length&&tracks.every(x=>typeof x==="string"&&HEX.test(x)&&x!=="0".repeat(64))&&(transfer?tracks.length===1:source.outcome==="multiple_eligible_tracks"?tracks.length>1:tracks.length===0),"combined_source_receipt_invalid");
    const observed=this.queue.evidence(source.observedUtc,source.sourceExpiresUtc,this.queue.now());
-   need(observed.observed>=Date.parse(job.observedUtc)&&observed.expires<=Date.parse(job.sourceExpiresUtc),"combined_source_deadline_mismatch");
-   need(fullOutcomeAllowed({kind:"one_track"},source.outcome,this.quota.sourceJournal(op)),"combined_source_journal_mismatch");
+   const journal=this.quota.sourceJournal(op);
+   need(fullOutcomeAllowed({kind:"one_track"},source.outcome,journal),"combined_source_journal_mismatch");
+   // Fresh source evidence, not copying a prior receipt, starts this copy's
+   // conservative 30-day window. The original catalog must still be live.
+   const videoStep=journal.find(s=>s.kind==="videos");
+   need(observed.observed>=Date.parse(job.observedUtc)&&observed.observed<Date.parse(job.sourceExpiresUtc)&&videoStep?.completedUtc===source.observedUtc,"combined_source_deadline_mismatch");
    let asset=null;
    if(transfer){
     const raw=source.raw;
