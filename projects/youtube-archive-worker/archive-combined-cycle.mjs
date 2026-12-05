@@ -10,9 +10,9 @@ const exact=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",typeof value==="string"?new TextEncoder().encode(value):value)),b=>b.toString(16).padStart(2,"0")).join("");
 function safeCode(e){return typeof e?.message==="string"&&/^[a-z][a-z0-9_]{0,80}$/.test(e.message)?e.message:"combined_cycle_failed"}
 export class ArchiveCombinedCycle {
- constructor({queue,quota,projectId,admit,acquire,storeVerified}){
-  need(queue?.storage&&queue.storage===quota?.ctx?.storage&&projectId===quota.env?.YOUTUBE_QUOTA_PROJECT_ID&&typeof admit==="function"&&typeof acquire==="function"&&typeof storeVerified==="function","combined_dependencies_invalid");
-  this.queue=queue;this.quota=quota;this.projectId=projectId;this.admit=admit;this.acquire=acquire;this.storeVerified=storeVerified;this.running=false;
+ constructor({queue,quota,projectId,admit,acquire,storeVerified,reconcileVerified=null}){
+  need(queue?.storage&&queue.storage===quota?.ctx?.storage&&projectId===quota.env?.YOUTUBE_QUOTA_PROJECT_ID&&typeof admit==="function"&&typeof acquire==="function"&&typeof storeVerified==="function"&&(reconcileVerified===null||typeof reconcileVerified==="function"),"combined_dependencies_invalid");
+  this.queue=queue;this.quota=quota;this.projectId=projectId;this.admit=admit;this.acquire=acquire;this.storeVerified=storeVerified;this.reconcileVerified=reconcileVerified;this.running=false;
  }
  binding(job){
   // Retain the first-pass binding. A targeted job additionally binds its
@@ -34,8 +34,8 @@ export class ArchiveCombinedCycle {
   const done=this.queue.finishCombined(job.operationId);
   return {state:"verified",outcome:done.reason,chargedUnits:r.chargedUnits,unitsAttempted:r.unitsAttempted};
  }
- // Recovery is read/local settlement only. No source or destination callback
- // is invoked for a previous claim, including after a process restart.
+ // Recovery is local settlement or exact private destination readback only.
+ // Never invoke a source or destination mutation for a previous claim.
  async reconcile(pending){
   const {job,saved}=pending,op=job.operationId;
   if(saved)return this.settleSaved(job,saved);
@@ -53,6 +53,14 @@ export class ArchiveCombinedCycle {
    return {state:"deferred",reason:"unused_reservation_reconciled"};
   }
   if(row.status==="started")this.quota.transition({operationId:op},"unknown");
+  if(this.reconcileVerified&&["started","unknown"].includes(row.status)&&fullOutcomeAllowed(row.plan,"asset_verified",row.sourceJournal)){
+   const verified=await this.reconcileVerified(job);
+   if(verified){
+    const payload=this.queue.normalizeCombined(verified),receiptSha256=await hash(JSON.stringify(payload));
+    this.queue.stageCombined(payload,row.plan.evidenceSha256,receiptSha256,true);
+    return await this.settleSaved(job,{payload,evidenceSha256:row.plan.evidenceSha256,receiptSha256});
+   }
+  }
   return {state:"blocked",reason:"unknown_outcome_requires_evidence"};
  }
  async runOnce(){

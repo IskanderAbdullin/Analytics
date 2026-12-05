@@ -61,7 +61,7 @@ function fixture(o={}){
  };
  const authorize=async({job:j,phase})=>{assert.equal(j.operationId,operationId);phases.push(phase);if(phase===o.deny)return false;if(phase===o.changedGrant)return "e".repeat(64);return grant};
  const transport=createFullArchiveGitHubTransport(env,fetcher),store=createArchiveStoreVerified({transport,authorize,clock:()=>now});
- return {store,calls,writes,phases,env,fetcher,authorize,release:()=>release,asset:()=>asset,alterRelease:fn=>{release=fn(release)},alterAsset:fn=>{asset=fn(asset)}};
+ return {store,calls,writes,phases,env,fetcher,authorize,release:()=>release,asset:()=>asset,alterRelease:fn=>{release=fn(release)},alterAsset:fn=>{asset=fn(asset)},clearFinalReadFailure:()=>{o.badFinalRead=false},setBadRead:x=>{o.badRead=x}};
 }
 test("private full archive destination returns only receipt after exact draft, asset and readback",async()=>{
  for(const redirect of [false,true]){
@@ -244,6 +244,33 @@ test("missing consent service or remote grant mismatch never triggers early purg
    else{await revokeArchiveConsent(f.env,f.channel,f.grantId);f.github.alterRelease(r=>({...r,body:JSON.stringify({...JSON.parse(r.body),consentGrantSha256:"e".repeat(64)})}))}
    const result=await f.retention.maintain();assert.equal(result.healthy,false);
    assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,0);assert.ok(f.github.asset());
+  }finally{f.close()}
+ }
+});
+
+test("read-only reconciliation recovers exact remotely verified copy after local receipt interruption without replay or refund",async()=>{
+ const f=runtimeFixture({badFinalRead:true});try{
+  const first=await f.runtime.runOnce();assert.equal(first.state,"blocked");
+  assert.equal(f.quota.status().activeLease.status,"unknown");assert.equal(JSON.parse(f.github.release().body).phase,"verified");
+  const q=f.runtime.queue,op=q.pendingCombined().job.operationId;
+  assert.ok(q.expectedFullCopy(op));assert.equal(f.github.writes.length,4);
+  f.github.clearFinalReadFailure();
+  assert.deepEqual(await f.runtime.runOnce(),{state:"verified",outcome:"asset_verified",chargedUnits:271,unitsAttempted:252});
+  assert.equal(f.github.writes.length,4);assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+  assert.equal(f.quota.status().activeLease,null);assert.equal(f.quota.status().chargedUnits,271);
+  assert.equal(q.expectedFullCopy(op),null);assert.equal(q.rows("SELECT * FROM archive_full_reconciled_receipts").length,1);
+  assert.equal(f.runtime.status().coveredVideos,1);
+ }finally{f.close()}
+});
+test("unknown verified-copy recovery refuses changed draft, wrong bytes and revoked grant without replay",async()=>{
+ for(const mode of ["draft","bytes","revoked"]){
+  const f=runtimeFixture({badFinalRead:true});try{
+   assert.equal((await f.runtime.runOnce()).state,"blocked");f.github.clearFinalReadFailure();
+   if(mode==="draft")f.github.alterRelease(r=>({...r,body:JSON.stringify({...JSON.parse(r.body),videoId:"b1234567890"})}));
+   if(mode==="bytes")f.github.setBadRead(true);
+   if(mode==="revoked")await revokeArchiveConsent(f.env,f.channel,f.grantId);
+   assert.equal((await f.runtime.runOnce()).state,"blocked");assert.equal(f.quota.status().activeLease.status,"unknown");
+   assert.equal(f.github.writes.length,4);assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});assert.equal(f.runtime.status().coveredVideos,0);
   }finally{f.close()}
  }
 });

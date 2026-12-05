@@ -51,6 +51,12 @@ export class ArchiveQueue {
     CREATE TABLE IF NOT EXISTS archive_queue_combined_receipts (
       operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS archive_full_expected_copies (
+      operation_id TEXT PRIMARY KEY,verified_body TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS archive_full_reconciled_receipts (
+      operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,prior_settled_utc TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS archive_full_copy_bindings (
       operation_id TEXT PRIMARY KEY,grant_sha256 TEXT NOT NULL
     );
@@ -319,15 +325,42 @@ export class ArchiveQueue {
   }else need(a===null&&(receipt.outcome==="multiple_eligible_tracks"?tracks.length>1:tracks.length===0),"queue_combined_asset_invalid");
   return {operationId:j.operation_id,videoId:j.video_id,outcome:receipt.outcome,observedUtc:receipt.observedUtc,sourceExpiresUtc:receipt.sourceExpiresUtc,trackSha256s:tracks,asset};
  }
- stageCombined(receipt,evidenceSha256,receiptSha256){
+ // Record the exact expected verified body BEFORE the final remote mutation.
+ // It contains only the bounded metadata already required for the archive.
+ recordExpectedFullCopy(job,body){
+  need(typeof body==="string"&&body.length<=4096,"queue_expected_copy_invalid");
+  let m;try{m=JSON.parse(body)}catch{throw Error("queue_expected_copy_invalid")}
+  need(exact(m,["schema","phase","operationId","videoId","trackSha256","consentGrantSha256","claimCommitSha","sha256","bytes","cues","observedUtc","expiresUtc","releaseId","assetId","receivedUtc"])&&m.schema==="owner-full-archive-v1"&&m.phase==="verified"&&m.operationId===job.operationId&&m.videoId===job.videoId&&valid(shaShape,m.trackSha256)&&valid(shaShape,m.sha256)&&valid(shaShape,m.consentGrantSha256)&&valid(/^[a-f0-9]{40}$/,m.claimCommitSha)&&integer(m.bytes,1)&&m.bytes<=4*1024*1024&&integer(m.cues,1)&&integer(m.releaseId,1)&&integer(m.assetId,1),"queue_expected_copy_invalid");
+  const receipt={operationId:m.operationId,videoId:m.videoId,outcome:"asset_verified",observedUtc:m.observedUtc,sourceExpiresUtc:m.expiresUtc,trackSha256s:[m.trackSha256],asset:{operationId:m.operationId,videoId:m.videoId,trackSha256:m.trackSha256,releaseId:m.releaseId,assetId:m.assetId,sha256:m.sha256,bytes:m.bytes,receivedUtc:m.receivedUtc,assetExpiresUtc:m.expiresUtc}};
+  return this.tx(()=>{
+   const j=this.job(m.operationId),b=this.one("SELECT * FROM archive_full_copy_bindings WHERE operation_id=?",m.operationId);
+   need(j?.state==="claimed"&&j.claim_until_ms>this.now()&&b?.grant_sha256===m.consentGrantSha256,"queue_expected_copy_invalid");
+   this.normalizeCombined(receipt);
+   const prior=this.one("SELECT * FROM archive_full_expected_copies WHERE operation_id=?",m.operationId);
+   if(prior)need(prior.verified_body===body,"queue_expected_copy_conflict");
+   else this.sql.exec("INSERT INTO archive_full_expected_copies(operation_id,verified_body) VALUES(?,?)",m.operationId,body);
+   return true;
+  });
+ }
+ expectedFullCopy(operationId){
+  return this.one("SELECT verified_body FROM archive_full_expected_copies WHERE operation_id=?",operationId)?.verified_body??null;
+ }
+ stageCombined(receipt,evidenceSha256,receiptSha256,reconciled=false){
   need(valid(shaShape,evidenceSha256)&&valid(shaShape,receiptSha256),"queue_combined_digest_invalid");
   return this.tx(()=>{
    const canonical=this.normalizeCombined(receipt),j=this.job(canonical.operationId);
    const row=this.one("SELECT * FROM quota_operations WHERE operation_id=?",j.operation_id),plan=readFullPlan(row);
-   need(plan?.kind==="one_track"&&plan.evidenceSha256===evidenceSha256&&["started","success"].includes(row.status),"queue_combined_quota_mismatch");
+   need(plan?.kind==="one_track"&&plan.evidenceSha256===evidenceSha256&&(["started","success"].includes(row.status)||(reconciled===true&&row.status==="unknown")),"queue_combined_quota_mismatch");
    const payload=JSON.stringify(canonical),old=this.one("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
    if(old){need(old.evidence_sha256===evidenceSha256&&old.receipt_sha256===receiptSha256&&old.payload===payload,"queue_terminal_conflict");return canonical}
-   need(row.status==="started"&&["claimed","unknown"].includes(j.state),"queue_combined_quota_mismatch");
+   need(["claimed","unknown"].includes(j.state)&&(row.status==="started"||(reconciled===true&&row.status==="unknown"&&j.state==="unknown")),"queue_combined_quota_mismatch");
+   if(reconciled===true){
+    const body=this.expectedFullCopy(j.operation_id),b=this.one("SELECT grant_sha256 FROM archive_full_copy_bindings WHERE operation_id=?",j.operation_id);
+    let m;try{m=JSON.parse(body)}catch{}
+    const a=canonical.asset;
+    need(row.status==="unknown"&&m?.phase==="verified"&&canonical.outcome==="asset_verified"&&m.operationId===j.operation_id&&m.videoId===j.video_id&&m.consentGrantSha256===b?.grant_sha256&&m.trackSha256===a.trackSha256&&m.releaseId===a.releaseId&&m.assetId===a.assetId&&m.sha256===a.sha256&&m.bytes===a.bytes&&m.receivedUtc===a.receivedUtc&&m.observedUtc===canonical.observedUtc&&m.expiresUtc===a.assetExpiresUtc&&m.expiresUtc===canonical.sourceExpiresUtc&&typeof row.settled_utc==="string","queue_expected_copy_conflict");
+    this.sql.exec("INSERT INTO archive_full_reconciled_receipts(operation_id,evidence_sha256,receipt_sha256,prior_settled_utc) VALUES(?,?,?,?)",j.operation_id,evidenceSha256,receiptSha256,row.settled_utc);
+   }
    this.sql.exec("INSERT INTO archive_queue_combined_receipts(operation_id,evidence_sha256,receipt_sha256,payload) VALUES(?,?,?,?)",j.operation_id,evidenceSha256,receiptSha256,payload);
    return canonical;
   });
@@ -349,6 +382,7 @@ export class ArchiveQueue {
     }
    }
    this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,result_expires_ms=?,claim_until_ms=NULL,track_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=? WHERE operation_id=?",r.outcome,saved.receipt_sha256,saved.payload,time(r.sourceExpiresUtc),a?.trackSha256??j.track_sha256,a?.releaseId??null,a?.assetId??null,a?time(a.assetExpiresUtc):null,a?.bytes??null,operationId);
+   this.sql.exec("DELETE FROM archive_full_expected_copies WHERE operation_id=?",operationId);
    return jobView(this.job(operationId));
   });
  }

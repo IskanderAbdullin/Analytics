@@ -539,11 +539,22 @@ export class QuotaCoordinator {
         need(prior?.evidence===evidence,"full_receipt_replay_mismatch");
         return result;
       }
-      need(!prior&&row.status==="started","full_operation_not_started");
+      let recovered=false;
+      if(row.status==="unknown"&&body.outcome==="asset_verified"&&plan.kind==="one_track"){
+        // Only the private full queue can stage a verified-copy recovery.
+        // A bare unknown operation or a caller assertion is insufficient.
+        const tables=this.sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('archive_full_reconciled_receipts','archive_queue_combined_receipts')").toArray();
+        if(tables.length===2){
+          const r=this.sql.exec("SELECT * FROM archive_full_reconciled_receipts WHERE operation_id=?",row.operation_id).toArray()[0];
+          const s=this.sql.exec("SELECT * FROM archive_queue_combined_receipts WHERE operation_id=?",row.operation_id).toArray()[0];
+          recovered=!!r&&!!s&&r.evidence_sha256===body.evidenceSha256&&s.evidence_sha256===body.evidenceSha256&&r.receipt_sha256===body.receiptSha256&&s.receipt_sha256===body.receiptSha256&&r.prior_settled_utc===row.settled_utc;
+        }
+      }
+      need(!prior&&(row.status==="started"||recovered),"full_operation_not_started");
       const lease=this.sql.exec("SELECT operation_id FROM quota_active_lease WHERE singleton=1").toArray()[0];
       need(lease?.operation_id===row.operation_id,"source_lease_mismatch");
       this.sql.exec("INSERT INTO quota_full_receipts(operation_id,evidence) VALUES(?,?)",row.operation_id,evidence);
-      this.sql.exec("UPDATE quota_operations SET status='success',settled_utc=? WHERE operation_id=? AND status='started'",new Date(this.now()).toISOString(),row.operation_id);
+      this.sql.exec("UPDATE quota_operations SET status='success',settled_utc=? WHERE operation_id=? AND status=?",new Date(this.now()).toISOString(),row.operation_id,row.status);
       this.sql.exec("DELETE FROM quota_active_lease WHERE singleton=1 AND operation_id=?",row.operation_id);
       return result;
     });

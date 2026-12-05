@@ -13,8 +13,8 @@ const assetMatches=(a,aid,bytes,sha)=>positive(aid)&&a?.id===aid&&a.name==="capt
 const MAX=4*1024*1024;
 // Testable orchestration over trusted private transport, which is deliberately
 // separate from the production factory below. Neither is an RPC handler.
-export function createArchiveStoreVerified({transport,authorize,clock=Date.now}){
- need(typeof transport?.check==="function"&&typeof transport?.operation==="function"&&typeof authorize==="function"&&typeof clock==="function","full_destination_dependencies_invalid");
+export function createArchiveStoreVerified({transport,authorize,clock=Date.now,recordExpected=null}){
+ need(typeof transport?.check==="function"&&typeof transport?.operation==="function"&&typeof authorize==="function"&&typeof clock==="function"&&(recordExpected===null||typeof recordExpected==="function"),"full_destination_dependencies_invalid");
  return async function storeVerified({job,raw,trackSha256,sha256,bytes,cues,observedUtc,sourceExpiresUtc}){
   need(typeof job?.operationId==="string"&&FULL_QUEUE_OPERATION.test(job.operationId)&&typeof job.videoId==="string"&&/^[A-Za-z0-9_-]{11}$/.test(job.videoId)&&["combined","download","refresh"].includes(job.kind)&&job.state==="claimed","full_destination_job_invalid");
   need((job.kind==="combined"&&!job.trackSha256)||(job.kind==="download"||job.kind==="refresh")&&job.trackSha256===trackSha256,"full_destination_track_binding");
@@ -50,7 +50,8 @@ export function createArchiveStoreVerified({transport,authorize,clock=Date.now})
   await gate("finish");
   const receivedUtc=new Date(clock()).toISOString();
   const verifiedBody=JSON.stringify({...intent,phase:"verified",releaseId,assetId,receivedUtc});
-  await op.finish(releaseId,verifiedBody);
+  if(recordExpected)await recordExpected(job,verifiedBody);
+  await gate("finish");await op.finish(releaseId,verifiedBody);
   await checked("receipt");await op.verifyClaim(claimCommitSha);await op.verifyRelease(releaseId,verifiedBody);
   const last=await op.assets(releaseId);
   need(last.length===1&&assetMatches(last[0],assetId,bytes,sha256),"full_destination_asset_list");
@@ -64,4 +65,36 @@ export async function createFullArchiveGitHubDestination({env,authorize,clock=Da
  const prepared=await prepareArchiveEnv(env);
  const transport=createFullArchiveGitHubTransport(prepared,fetcher);
  return createArchiveStoreVerified({transport,authorize,clock});
+}
+
+// A previous attempt may be recovered only when the complete final draft
+// body was durably recorded before its remote PATCH, and the same private
+// repo, claim, release, asset, exact bytes and grant still match. No mutations
+// and no YouTube call occur during this read-only reconciliation.
+export function createVerifiedCopyReconciler({transport,queue,checkConsent,clock=Date.now}){
+ need(typeof transport?.check==="function"&&typeof transport?.operation==="function"&&typeof queue?.expectedFullCopy==="function"&&typeof checkConsent==="function","full_recovery_dependencies_invalid");
+ return async job=>{
+  const body=queue.expectedFullCopy(job.operationId);if(!body)return null;
+  let m;try{m=JSON.parse(body)}catch{return null}
+  const b=queue.one("SELECT grant_sha256 FROM archive_full_copy_bindings WHERE operation_id=?",job.operationId);
+  need(m?.schema==="owner-full-archive-v1"&&m.phase==="verified"&&m.operationId===job.operationId&&m.videoId===job.videoId&&m.consentGrantSha256===b?.grant_sha256&&digest(m.consentGrantSha256)&&digest(m.sha256)&&digest(m.trackSha256)&&positive(m.releaseId)&&positive(m.assetId)&&positive(m.bytes)&&m.bytes<=MAX&&positive(m.cues)&&typeof m.claimCommitSha==="string"&&/^[a-f0-9]{40}$/.test(m.claimCommitSha),"full_recovery_identity_mismatch");
+  const observed=stamp(m.observedUtc),expires=stamp(m.expiresUtc),received=stamp(m.receivedUtc);
+  const gate=async()=>{
+   need(job.state==="unknown"&&queue.job(job.operationId)?.state==="unknown"&&observed<=received&&received<=clock()&&clock()<expires&&expires-observed<=QUEUE_SOURCE_TTL_MS,"full_recovery_deadline_invalid");
+   need(await checkConsent(m.consentGrantSha256)==="accepted","full_recovery_consent_required");
+   need(queue.expectedFullCopy(job.operationId)===body,"full_recovery_identity_mismatch");
+  };
+  const op=transport.operation(job.operationId);
+  await gate();await transport.check();await gate();await op.verifyClaim(m.claimCommitSha);
+  need(await op.readRelease(m.releaseId)===body,"full_recovery_final_body_unverified");
+  const listed=await op.assets(m.releaseId);
+  need(listed.length===1&&assetMatches(listed[0],m.assetId,m.bytes,m.sha256)&&assetMatches(await op.assetMeta(m.assetId),m.assetId,m.bytes,m.sha256),"full_recovery_asset_unverified");
+  await transport.check();await gate();
+  const raw=await op.readback(m.assetId);
+  need(raw instanceof Uint8Array&&raw.length===m.bytes&&await hash(raw)===m.sha256,"full_recovery_readback_mismatch");
+  await transport.check();await gate();await op.verifyClaim(m.claimCommitSha);
+  need(await op.readRelease(m.releaseId)===body,"full_recovery_final_body_unverified");
+  const final=await op.assets(m.releaseId);need(final.length===1&&assetMatches(final[0],m.assetId,m.bytes,m.sha256),"full_recovery_asset_unverified");await gate();
+  return {operationId:m.operationId,videoId:m.videoId,outcome:"asset_verified",observedUtc:m.observedUtc,sourceExpiresUtc:m.expiresUtc,trackSha256s:[m.trackSha256],asset:{operationId:m.operationId,videoId:m.videoId,trackSha256:m.trackSha256,releaseId:m.releaseId,assetId:m.assetId,sha256:m.sha256,bytes:m.bytes,receivedUtc:m.receivedUtc,assetExpiresUtc:m.expiresUtc}};
+ };
 }
