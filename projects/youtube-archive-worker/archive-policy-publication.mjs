@@ -1,6 +1,6 @@
 import { configuredArchivePolicy } from "./archive-consent.mjs";
 import { ORIGIN } from "./oauth-logic.mjs";
-import { FULL_ARCHIVE_NOTICE_TEXT, FULL_ARCHIVE_NOTICE_BINDING, FULL_ARCHIVE_NOTICE_BYTES, isFullArchivePolicy } from "./archive-full-notice.mjs";
+import { FULL_ARCHIVE_NOTICE_TEXT, FULL_ARCHIVE_NOTICE_BINDING, FULL_ARCHIVE_NOTICE_BYTES, FULL_ARCHIVE_POLICY, isFullArchivePolicy } from "./archive-full-notice.mjs";
 
 export const ARCHIVE_NOTICE_PATH = "/privacy";
 export const ARCHIVE_NOTICE_URL = ORIGIN + ARCHIVE_NOTICE_PATH;
@@ -14,7 +14,7 @@ export function archivePublicationShape(env) {
   const binding = env?.ARCHIVE_CONSENT_POLICY_TEXT;
   const bundled = binding === FULL_ARCHIVE_NOTICE_BINDING;
   if (bundled && !isFullArchivePolicy(policy)) return null;
-  if (isFullArchivePolicy(policy) && !bundled) return null;
+  if (policy?.version === FULL_ARCHIVE_POLICY.version && (!bundled || !isFullArchivePolicy(policy))) return null;
   const text = bundled ? FULL_ARCHIVE_NOTICE_TEXT : binding;
   if (!policy || policy.url !== ARCHIVE_NOTICE_URL ||
       typeof text !== "string" || !text.trim() || text.startsWith("\uFEFF") ||
