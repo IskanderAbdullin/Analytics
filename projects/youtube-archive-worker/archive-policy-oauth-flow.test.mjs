@@ -92,3 +92,11 @@ test("declining archive opt-in does not create a cloud acceptance",async()=>{
  assert.equal(f.capture.upstream.archivePolicy,null);
  assert.equal(f.store.size,0);
 });
+
+test("full notice cannot be accepted through legacy selected-subtitle OAuth form",async()=>{
+ const {FULL_ARCHIVE_POLICY:p,FULL_ARCHIVE_NOTICE_BINDING:b}=await import("./archive-full-notice.mjs");
+ const f=fixture();Object.assign(f.env,{ARCHIVE_CONSENT_POLICY_VERSION:p.version,ARCHIVE_CONSENT_POLICY_SHA256:p.sha256,ARCHIVE_CONSENT_POLICY_URL:p.url,ARCHIVE_CONSENT_POLICY_TEXT:b});
+ const page=await f.call("/authorize");assert.equal(page.status,200);const html=await page.text();assert.doesNotMatch(html,/name="archive_opt_in"/);assert.match(html,/принимаются отдельно/);
+ assert.equal((await f.submit({archive_opt_in:"accept",archive_policy_version:p.version,archive_policy_sha256:p.sha256})).status,409);assert.equal(f.capture.approved,0);
+ assert.equal((await f.submit({})).status,302);assert.equal(f.capture.upstream.archivePolicy,null);
+});

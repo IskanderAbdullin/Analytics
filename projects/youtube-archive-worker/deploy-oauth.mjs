@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { ARCHIVE_NOTICE_URL, MAX_NOTICE_BYTES } from "./archive-policy-publication.mjs";
-import { archiveDeploymentConfig, POLICY_KEYS } from "./archive-deployment-config.mjs";
+import { ARCHIVE_NOTICE_URL } from "./archive-policy-publication.mjs";
+import {verifyPublishedArchiveNotice} from "./archive-deployment-notice-check.mjs";
+import { archiveDeploymentConfig, POLICY_KEYS, FULL_PREPARATION_KEYS } from "./archive-deployment-config.mjs";
 import { waitForArchiveHealth } from "./archive-deployment-health.mjs";
 const NAME="youtube-archive-owner",TITLE="youtube-archive-owner-oauth",account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
 if(!account||!token)throw Error("Cloudflare credentials missing");
@@ -19,7 +19,7 @@ if(!scripts.some(s=>s.id===NAME))throw Error("Dedicated Worker not found");
 const sub=await cf("GET","/workers/subdomain");
 if(sub.subdomain!=="videns42")throw Error("Unexpected Worker account subdomain");
 const bindings=await cf("GET","/workers/scripts/"+NAME+"/settings");
-const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","YOUTUBE_QUOTA_CONSOLE_OBSERVATION","YOUTUBE_QUOTA_PILOT_AUTHORIZATION","ARCHIVE_CONSENT",...POLICY_KEYS]);
+const permitted=new Set(["OAUTH_KV","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","QUOTA_COORDINATOR","QUOTA_DISPATCH_ENABLED","YOUTUBE_QUOTA_PROJECT_ID","YOUTUBE_QUOTA_CONSOLE_OBSERVATION","YOUTUBE_QUOTA_PILOT_AUTHORIZATION","ARCHIVE_CONSENT",...POLICY_KEYS,...FULL_PREPARATION_KEYS]);
 if((bindings.bindings??[]).some(b=>!permitted.has(b.name)))throw Error("Unexpected bindings; refusing update");
 const archiveConfig=archiveDeploymentConfig(bindings.bindings??[],{
  quotaNamespace:process.env.CREATE_QUOTA_COORDINATOR_NAMESPACE??"",
@@ -27,6 +27,7 @@ const archiveConfig=archiveDeploymentConfig(bindings.bindings??[],{
  quotaObservation:process.env.YOUTUBE_QUOTA_CONSOLE_OBSERVATION??"",
  pilotAuthorization:process.env.YOUTUBE_QUOTA_PILOT_AUTHORIZATION??"",
  consentNamespace:process.env.CREATE_ARCHIVE_CONSENT_NAMESPACE??"",
+ prepareFullArchive:process.env.PREPARE_FULL_ARCHIVE_CONSENT??"",
  policy:Object.fromEntries(POLICY_KEYS.map(k=>[k,process.env[k]]))
 });
 const existing=await cf("GET","/storage/kv/namespaces?per_page=100");
@@ -80,10 +81,6 @@ const auth=await issuer.json();if(auth.authorization_endpoint!==base+"/authorize
 if(archiveConfig.policyConfigured){
  const expected=(archiveConfig.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256")??bindings.bindings.find(b=>b.name==="ARCHIVE_CONSENT_POLICY_SHA256"))?.text;
  const notice=await fetch(ARCHIVE_NOTICE_URL,{redirect:"error",headers:{"Accept":"text/plain"}});
- if(notice.status!==200||!notice.headers.get("content-type")?.startsWith("text/plain"))throw Error("Published policy unavailable");
- const reader=notice.body?.getReader();if(!reader)throw Error("Published policy body unavailable");
- const sha=createHash("sha256");let size=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_NOTICE_BYTES)throw Error("Published policy too large");sha.update(value)}}finally{await reader.cancel().catch(()=>{})}
- if(size===0||sha.digest("hex")!==expected)throw Error("Published policy bytes differ");
+ await verifyPublishedArchiveNotice(notice,expected,{full:archiveConfig.fullPrepared});
 }
-console.log(JSON.stringify({health:200,version:h.version,cloudArchivePilot:h.cloudArchivePilot,cloudArchiveConfigured:h.cloudArchiveConfigured,quotaCoordinatorConfigured:h.quotaCoordinatorConfigured,quotaDispatchEnabled:h.quotaDispatchEnabled,quotaProjectConfigured:h.quotaProjectConfigured,archiveConsentConfigured:h.archiveConsentConfigured,archivePolicyConfigured:h.archivePolicyConfigured,archivePolicyPublished:h.archivePolicyPublished,maintenanceScheduleVerified:true,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));
+console.log(JSON.stringify({health:200,version:h.version,cloudArchivePilot:h.cloudArchivePilot,cloudArchiveConfigured:h.cloudArchiveConfigured,quotaCoordinatorConfigured:h.quotaCoordinatorConfigured,quotaDispatchEnabled:h.quotaDispatchEnabled,quotaProjectConfigured:h.quotaProjectConfigured,archiveConsentConfigured:h.archiveConsentConfigured,archivePolicyConfigured:h.archivePolicyConfigured,archivePolicyPublished:h.archivePolicyPublished,fullPolicyPublished:h.fullPolicyPublished,fullConsentAvailable:h.fullConsentAvailable,fullDispatchEnabled:h.fullDispatchEnabled,fullMaintenanceEnabled:h.fullMaintenanceEnabled,maintenanceScheduleVerified:true,captionCensusMaxIds:h.captionCensusMaxIds,uploadsCaptionCensus:h.uploadsCaptionCensus,manualRedirectSupported:h.manualRedirectSupported,legacyErrorRedirectSupported:h.legacyErrorRedirectSupported,googleOAuthConfigured:h.googleOAuthConfigured,unauthenticatedMcp:protectedRes.status,resourceMetadata:resource.status,issuerMetadata:issuer.status,pkce:true,cimd:auth.client_id_metadata_document_supported===true,callback:base+"/callback"}));

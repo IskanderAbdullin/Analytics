@@ -24,7 +24,8 @@ const defaultHandler={async fetch(req,env){
   let manualRedirectSupported=false,legacyErrorRedirectSupported=false;
   try{manualRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"manual",body:"grant_type=diagnostic"}).redirect==="manual"}catch{}
   try{legacyErrorRedirectSupported=new Request("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",body:"grant_type=diagnostic"}).redirect==="error"}catch{}
-  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:ARCHIVE_WORKER_VERSION,cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,archiveConsentConfigured:!!env.ARCHIVE_CONSENT,archivePolicyConfigured:!!configuredArchivePolicy(env),archivePolicyPublished:!!(await verifiedArchivePublication(env)),quotaCoordinatorConfigured:!!env.QUOTA_COORDINATOR,quotaDispatchEnabled:env.QUOTA_DISPATCH_ENABLED==="true",quotaProjectConfigured:typeof env.YOUTUBE_QUOTA_PROJECT_ID==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.YOUTUBE_QUOTA_PROJECT_ID),captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
+  const published=await verifiedArchivePublication(env);
+  return reply({ok:manualRedirectSupported,service:"youtube-archive",version:ARCHIVE_WORKER_VERSION,cloudArchiveConfigured:cloudReady(env),cloudArchivePilot:true,archiveConsentConfigured:!!env.ARCHIVE_CONSENT,archivePolicyConfigured:!!configuredArchivePolicy(env),archivePolicyPublished:!!published,fullPolicyPublished:isFullArchivePolicy(published?.policy),fullConsentAvailable:!!env.ARCHIVE_CONSENT&&await scheduledConsentAvailable(env),fullMaintenanceEnabled:env.ARCHIVE_FULL_MAINTENANCE_ENABLED==="true",fullDispatchEnabled:env.ARCHIVE_FULL_DISPATCH_ENABLED==="true",quotaCoordinatorConfigured:!!env.QUOTA_COORDINATOR,quotaDispatchEnabled:env.QUOTA_DISPATCH_ENABLED==="true",quotaProjectConfigured:typeof env.YOUTUBE_QUOTA_PROJECT_ID==="string"&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.YOUTUBE_QUOTA_PROJECT_ID),captionCensusMaxIds:50,uploadsCaptionCensus:true,googleOAuthConfigured:configured(env),oauthDiagnostics:"private-stage-v1",manualRedirectSupported,legacyErrorRedirectSupported},manualRedirectSupported?200:503);
  }
  if(url.pathname==="/authorize"||url.pathname==="/callback"){
   if(!configured(env))return errorPage("Google OAuth is not configured. Configure the owner channel and Google OAuth client in the Worker settings.",503);
@@ -34,8 +35,9 @@ const defaultHandler={async fetch(req,env){
     const request=await helper.parseAuthRequest(req);
     if(!permitted(request))return errorPage("Only the verified ChatGPT OAuth client is allowed.",403);
     const consent=await helper.beginConsent(request);
-    const archivePolicy=(await verifiedArchivePublication(env))?archivePolicyForForm(env):null;
-    const archiveOptIn=archivePolicy?'<fieldset><legend>Отдельное согласие на облачный архив</legend><p><a rel="noopener noreferrer" href="'+escape(archivePolicy.url)+'">Уведомление об обработке данных</a> (версия '+escape(archivePolicy.version)+').</p><label><input type="checkbox" name="archive_opt_in" value="accept"> Я прочитал уведомление и разрешаю описанную передачу выбранных субтитров из YouTube через Cloudflare в приватный архив GitHub.</label><input type="hidden" name="archive_policy_version" value="'+escape(archivePolicy.version)+'"><input type="hidden" name="archive_policy_sha256" value="'+escape(archivePolicy.sha256)+'"></fieldset>':'';
+    const publication=await verifiedArchivePublication(env),full=isFullArchivePolicy(publication?.policy);
+    const archivePolicy=publication&&!full?archivePolicyForForm(env):null;
+    const archiveOptIn=full?'<p>Полные условия автономного архива принимаются отдельно через уже авторизованное подключение ChatGPT. Этот вход сам по себе не разрешает фоновое скачивание. <a href="'+escape(publication.policy.url)+'">Прочитать условия</a>.</p>':archivePolicy?'<fieldset><legend>Отдельное согласие на облачный архив</legend><p><a rel="noopener noreferrer" href="'+escape(archivePolicy.url)+'">Уведомление об обработке данных</a> (версия '+escape(archivePolicy.version)+').</p><label><input type="checkbox" name="archive_opt_in" value="accept"> Я прочитал уведомление и разрешаю описанную передачу выбранных субтитров из YouTube через Cloudflare в приватный архив GitHub.</label><input type="hidden" name="archive_policy_version" value="'+escape(archivePolicy.version)+'"><input type="hidden" name="archive_policy_sha256" value="'+escape(archivePolicy.sha256)+'"></fieldset>':'';
     consent.headers.set("content-type","text/html; charset=utf-8");
     return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Архив стримов</title><h1>Подключить ChatGPT к архиву YouTube?</h1><p>Клиент и адрес возврата: chatgpt.com. Только чтение списка твоих видео и существующих субтитров. Google попросит разрешение youtube.force-ssl; этот сервер не изменяет видео или субтитры YouTube. При отдельном явном согласии владельца облачный архив может сохранить выбранные субтитры в его приватном GitHub и удалить эту копию по сроку либо запросу владельца; не передаёт текст в ChatGPT. Срок хранения не более 30 дней, исходный срок не продлевается при копировании. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Конфиденциальность GitHub</a>.</p><form method="post"><input type="hidden" name="handle" value="'+escape(consent.handle)+'">'+archiveOptIn+'<button name="decision" value="approve">Продолжить в Google</button> <button name="decision" value="deny">Отмена</button></form></html>',{headers:consent.headers});
    }
@@ -43,7 +45,7 @@ const defaultHandler={async fetch(req,env){
     const form=await req.formData(),handle=String(form.get("handle")??"");
     if(form.get("decision")!=="approve"){const result=await helper.denyConsent(req,handle);return new Response(null,{status:302,headers:result.headers})}
     let archivePolicy;
-    try{archivePolicy=archivePolicyFromForm(form,env);if(archivePolicy&&!(await verifiedArchivePublication(env)))throw Error("archive_policy_unavailable");}catch{return errorPage("Уведомление об архиве изменилось. Откройте форму заново.",409)}
+    try{archivePolicy=archivePolicyFromForm(form,env);if(archivePolicy&&(!(await verifiedArchivePublication(env))||isFullArchivePolicy(archivePolicy)))throw Error("archive_policy_unavailable");}catch{return errorPage("Уведомление об архиве изменилось. Откройте форму заново.",409)}
     const approved=await helper.approveConsent(req,handle,{scope:[READ,"offline_access"]});
     if(!permitted(approved.request))return errorPage("Client not allowed",403);
     const verifier=crypto.randomUUID()+crypto.randomUUID();
@@ -63,7 +65,7 @@ const defaultHandler={async fetch(req,env){
      await mark(env,diagnostic,"google_declined_or_missing_code");
      return denied(request,headers);
     }
-    if(data.archivePolicy){const current=await verifiedArchivePublication(env);if(!current||current.policy.version!==data.archivePolicy.version||current.policy.sha256!==data.archivePolicy.sha256||current.policy.url!==data.archivePolicy.url)return denied(request,headers);}
+    if(data.archivePolicy){const current=await verifiedArchivePublication(env);if(!current||isFullArchivePolicy(current.policy)||current.policy.version!==data.archivePolicy.version||current.policy.sha256!==data.archivePolicy.sha256||current.policy.url!==data.archivePolicy.url)return denied(request,headers);}
     let props;
     try{
      props=await googleToken(env,{grant_type:"authorization_code",code,code_verifier:data.verifier,redirect_uri:CALLBACK});

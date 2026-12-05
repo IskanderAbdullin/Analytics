@@ -32,7 +32,7 @@ const envelope={channel,grantId:fullGrant,providerGrantSha256,projectId,clientSh
 const purpose="youtube-caption-to-private-github-v1";
 async function health(mf,expectedNotice){
  const res=await mf.dispatchFetch("http://localhost/healthz");assert.equal(res.status,200);
- const h=await res.json();assert.equal(h.version,ARCHIVE_WORKER_VERSION);assert.equal(h.quotaDispatchEnabled,false);assert.equal(h.quotaCoordinatorConfigured,true);assert.equal(h.archiveConsentConfigured,true);assert.equal(h.archivePolicyPublished,true);
+ const h=await res.json();assert.equal(h.version,ARCHIVE_WORKER_VERSION);assert.equal(h.quotaDispatchEnabled,false);assert.equal(h.quotaCoordinatorConfigured,true);assert.equal(h.archiveConsentConfigured,true);assert.equal(h.archivePolicyPublished,true);assert.equal(h.fullPolicyPublished,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);assert.equal(h.fullDispatchEnabled,false);assert.equal(h.fullConsentAvailable,expectedNotice===FULL_ARCHIVE_NOTICE_TEXT);
  const pub=await mf.dispatchFetch("http://localhost/privacy");assert.equal(pub.status,200);assert.equal(await pub.text(),expectedNotice);
 }
 async function stubs(mf){
@@ -66,7 +66,7 @@ try{
   assert.equal((await mf.dispatchFetch("http://localhost/full-scheduled",{method:"POST"})).status,404);
   checks.push("legacy health, real SQLite unknown lease, private scheduled route closed to arguments and public requests");
  }finally{await mf.dispose()}
- const fullBindings={...bindings,...fullPolicy,ARCHIVE_SCHEDULED_GRANTS_ENABLED:"true",ARCHIVE_FULL_CONSENT_TRANSITION_ENABLED:"true",ARCHIVE_SCHEDULED_GRANT_KEY:"12".repeat(32),ARCHIVE_FULL_DISPATCH_ENABLED:"false"};
+ const fullBindings={...bindings,...fullPolicy,ARCHIVE_SCHEDULED_GRANTS_ENABLED:"true",ARCHIVE_FULL_CONSENT_TRANSITION_ENABLED:"true",ARCHIVE_SCHEDULED_GRANT_KEY:"12".repeat(32),ARCHIVE_FULL_DISPATCH_ENABLED:"false",ARCHIVE_FULL_MAINTENANCE_ENABLED:"true"};
  mf=open({bindings:fullBindings});
  try{
   await health(mf,FULL_ARCHIVE_NOTICE_TEXT);const {c,q}=await stubs(mf);await assertLedger(q);
