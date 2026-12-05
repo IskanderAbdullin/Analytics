@@ -359,3 +359,36 @@ test("incomplete purge resumes after unknown delete from exact durable target wi
   assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
  }finally{f.close()}
 });
+
+test("metadata retention prunes expired catalog and terminal source data but preserves remote-copy evidence until verified removal",async()=>{
+ const f=runtimeFixture();try{
+  assert.equal((await f.runtime.runOnce()).state,"verified");
+  const q=f.runtime.queue,op=q.rows("SELECT * FROM archive_queue_jobs")[0].operation_id;
+  f.advance(QUEUE_SOURCE_TTL_MS);
+  let result=f.runtime.pruneExpiredMetadata();
+  assert.equal(result.queue.videos,1);assert.equal(result.queue.jobs,0);assert.ok(q.job(op));assert.equal(q.rows("SELECT * FROM archive_queue_combined_receipts").length,1);
+  assert.equal((await f.retention.maintain()).purged,1);
+  result=f.runtime.pruneExpiredMetadata();assert.equal(result.queue.jobs,1);assert.equal(q.job(op),null);
+  assert.equal(q.rows("SELECT * FROM quota_operations").length,1);assert.equal(q.rows("SELECT * FROM quota_full_receipts").length,1);
+  assert.equal(q.rows("SELECT * FROM archive_queue_combined_receipts").length,0);assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+ }finally{f.close()}
+});
+test("expired unresolved transfer retains exact recovery evidence and charged ledger",async()=>{
+ const f=runtimeFixture({ambiguous:true});try{
+  await f.runtime.runOnce();const q=f.runtime.queue,op=q.pendingCombined().job.operationId;
+  f.advance(QUEUE_SOURCE_TTL_MS);
+  const result=f.runtime.pruneExpiredMetadata();assert.equal(result.queue.unresolvedExpired,1);assert.equal(result.queue.jobs,0);
+  assert.ok(q.job(op));assert.equal(q.incompleteFullIntents().length,1);assert.equal(f.quota.fullOperationState(op).status,"unknown");
+ }finally{f.close()}
+});
+test("complete scan page cursors are pruned without losing the live catalogue or receipt hashes",async()=>{
+ const f=runtimeFixture();try{
+  await f.runtime.startCatalog();assert.equal((await f.runtime.runCatalogPage()).scanComplete,true);
+  const r=f.runtime.pruneExpiredMetadata();assert.equal(r.catalog.pages,1);assert.equal(r.catalog.seen,0);
+  assert.equal(f.runtime.catalogStatus().distinctVideos,1);assert.equal(f.runtime.catalogStatus().pages,1);
+  assert.equal(f.runtime.queue.rows("SELECT * FROM quota_full_receipts").length,1);
+  f.advance(QUEUE_SOURCE_TTL_MS);
+  const later=f.runtime.pruneExpiredMetadata();assert.equal(later.catalog.seen,1);assert.equal(f.runtime.catalogStatus().distinctVideos,0);
+  assert.equal(f.runtime.queue.rows("SELECT * FROM quota_full_receipts").length,1);
+ }finally{f.close()}
+});

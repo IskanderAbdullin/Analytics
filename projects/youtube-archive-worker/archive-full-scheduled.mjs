@@ -38,7 +38,9 @@ export async function assembleFullArchiveScheduled({quota,env,transport,checkCov
  try{if(await configured())ownerGrant=await openGrant({env,clock,admitRefresh})}catch{}
  const runtime=assembleFullArchiveRuntime({quota,env,transport,ownerGrant,checkLifecycle:enabled,fetcher,clock});
  scheduler=new ArchiveFullScheduler({runtime,quota,clock,enabled,maintenance:async()=>{
-  const result=await runtime.maintainRetention();maintained=result.healthy===true;return result;
+  const result=await runtime.maintainRetention();
+  runtime.pruneExpiredMetadata();
+  maintained=result.healthy===true;return result;
  },observeQuota:async()=>{
   if(await enabled()&&observeQuota)await observeQuota(quota);
  }});

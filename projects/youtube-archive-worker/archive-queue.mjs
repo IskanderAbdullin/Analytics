@@ -516,6 +516,34 @@ export class ArchiveQueue {
    return jobView(this.job(j.operation_id));
   });
  }
+ // Prune expired API data only when there is no live asset, pending
+ // operation or unresolved remote intent. Immutable quota records contain
+ // operation IDs and digest evidence, not the source video/track identifiers.
+ pruneExpiredMetadata({limit=200}={}){
+  need(integer(limit,1)&&limit<=1000,"queue_metadata_prune_limit_invalid");
+  const now=this.now();
+  return this.tx(()=>{
+   this.recover(now);
+   const terminal=this.rows(`SELECT j.operation_id FROM archive_queue_jobs j
+    LEFT JOIN archive_full_abandoned_copies a ON a.operation_id=j.operation_id
+    WHERE j.state IN('verified','blocked') AND j.asset_expires_ms IS NULL
+      AND (COALESCE(j.result_expires_ms,j.expires_ms)<=? OR j.reason='revoked_asset_absent' OR a.reason='consent_revoked')
+      AND NOT EXISTS(SELECT 1 FROM quota_active_lease l WHERE l.operation_id=j.operation_id)
+      AND NOT EXISTS(SELECT 1 FROM archive_full_expected_copies e WHERE e.operation_id=j.operation_id)
+      AND NOT EXISTS(SELECT 1 FROM archive_full_transfer_intents i WHERE i.operation_id=j.operation_id)
+      AND NOT EXISTS(SELECT 1 FROM archive_full_purge_intents p WHERE p.operation_id=j.operation_id)
+    ORDER BY j.expires_ms,j.operation_id LIMIT ?`,now,limit);
+   for(const j of terminal){
+    this.sql.exec("DELETE FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
+    this.sql.exec("DELETE FROM archive_full_copy_bindings WHERE operation_id=?",j.operation_id);
+    this.sql.exec("DELETE FROM archive_queue_jobs WHERE operation_id=?",j.operation_id);
+   }
+   const videos=this.rows("SELECT video_id FROM archive_queue_videos WHERE expires_ms<=? ORDER BY expires_ms,video_id LIMIT ?",now,limit);
+   for(const v of videos)this.sql.exec("DELETE FROM archive_queue_videos WHERE video_id=? AND expires_ms<=?",v.video_id,now);
+   const unresolvedExpired=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_jobs WHERE state IN('claimed','unknown') AND expires_ms<=?",now).count);
+   return {jobs:terminal.length,videos:videos.length,unresolvedExpired};
+  });
+ }
  // This lists the real deadlines for the future refresh/purge adapter;
  // it never extends them or treats listing an object as a new source read.
  retentionDue(){

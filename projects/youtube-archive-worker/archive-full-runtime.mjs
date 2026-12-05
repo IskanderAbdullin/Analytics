@@ -71,7 +71,7 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
  const cycle=new ArchiveCombinedCycle({queue,quota,projectId,admit,acquire,storeVerified,reconcileVerified});
  const catalog=new ArchiveCatalogCycle({queue,quota,projectId,admit,readPage:createCatalogPageSource({ownerChannel,getGoogleBearer,fetcher})});
  const retention=new ArchiveFullRetention({queue,quota,transport,checkConsent:digest=>archivePilotConsentState(env,ownerChannel,digest,clock)});
- return {queue,runOnce:()=>cycle.runOnce(),status:()=>queue.status(),startCatalog:()=>catalog.start(),runCatalogPage:()=>catalog.runOnce(),catalogStatus:()=>catalog.status(),maintainRetention:()=>retention.maintain()};
+ return {queue,runOnce:()=>cycle.runOnce(),status:()=>queue.status(),startCatalog:()=>catalog.start(),runCatalogPage:()=>catalog.runOnce(),catalogStatus:()=>catalog.status(),maintainRetention:()=>retention.maintain(),pruneExpiredMetadata:()=>({queue:queue.pruneExpiredMetadata(),catalog:catalog.pruneExpiredMetadata()})};
 }
 export async function createFullArchiveRuntime({quota,env,ownerGrant,checkLifecycle,fetcher=fetch,clock=Date.now}){
  const prepared=await prepareArchiveEnv(env);

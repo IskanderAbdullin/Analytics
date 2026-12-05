@@ -24,6 +24,20 @@ export class ArchiveCatalogCycle{
  }
  scan(){return this.queue.one("SELECT * FROM archive_catalog_scan WHERE singleton=1")}
  pending(){return this.queue.one("SELECT * FROM archive_catalog_pages WHERE state IN('queued','claimed','unknown','staged') LIMIT 1")}
+ pruneExpiredMetadata({limit=200}={}){
+  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=1000,"catalog_metadata_prune_limit_invalid");
+  return this.queue.tx(()=>{
+   const s=this.scan(),now=this.queue.now();
+   const seen=this.queue.rows("SELECT scan_id,video_id FROM archive_catalog_seen WHERE expires_ms<=? ORDER BY expires_ms,scan_id,video_id LIMIT ?",now,limit);
+   for(const v of seen)this.queue.sql.exec("DELETE FROM archive_catalog_seen WHERE scan_id=? AND video_id=? AND expires_ms<=?",v.scan_id,v.video_id,now);
+   // Completed or superseded scans no longer need their raw page cursors.
+   // Current running scan retains its replay/cycle detection and pending
+   // receipts. The authoritative quota journal and receipt hashes stay.
+   const pages=this.queue.rows("SELECT operation_id FROM archive_catalog_pages WHERE state IN('verified','closed_unused') AND payload IS NULL AND (scan_id<>? OR ?='complete') ORDER BY operation_id LIMIT ?",s.scan_id??"",s.state,limit);
+   for(const p of pages)this.queue.sql.exec("DELETE FROM archive_catalog_pages WHERE operation_id=?",p.operation_id);
+   return {seen:seen.length,pages:pages.length};
+  });
+ }
  status(){
   const s=this.scan(),now=this.queue.now();
   const seen=this.queue.rows("SELECT reason,COUNT(*) AS count FROM archive_catalog_seen WHERE scan_id=? AND expires_ms>? GROUP BY reason",s.scan_id,now);
