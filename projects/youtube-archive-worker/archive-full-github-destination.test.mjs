@@ -324,6 +324,9 @@ test("incomplete upload and ambiguous create are purged only after revoked conse
   const f=runtimeFixture(opts);try{
    const first=await f.runtime.runOnce();assert.equal(first.state,"blocked");const q=f.runtime.queue,op=q.pendingCombined().job.operationId;
    assert.equal(q.incompleteFullIntents().length,1);
+   // The first failure is an interrupted/inconsistent read, not permanent
+   // remote identity corruption. Restore the exact authoritative readback.
+   f.github.clearFinalReadFailure();
    await revokeArchiveConsent(f.env,f.channel,f.grantId);
    const before=f.github.writes.length;
    assert.equal((await f.retention.maintain()).healthy,false);assert.equal(f.github.writes.length,before);
