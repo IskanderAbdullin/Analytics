@@ -11,6 +11,8 @@ import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,recordArchiveGoogleValidity,re
 import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-notice.mjs";
 import {assembleFullArchiveRuntime} from "./archive-full-runtime.mjs";
 import {ArchiveFullRetention} from "./archive-full-retention.mjs";
+import {assembleFullArchiveScheduled,runProductionFullArchiveTick,runArchiveScheduled} from "./archive-full-scheduled.mjs";
+import {CRON,callFullScheduledTick} from "./cloud-archive.mjs";
 const now=Date.parse("2026-12-05T13:00:00.000Z"),iso=n=>new Date(n).toISOString(),sha=v=>createHash("sha256").update(v).digest("hex");
 const owner="owner",repository="owner/fixture",rid=17,aid=19,commit="a".repeat(40),grant="c".repeat(64),track="d".repeat(64);
 const operationId="archive-q-12345678-1234-4123-8123-123456789abc",tag="archive-full-v1-12345678-1234-4123-8123-123456789abc";
@@ -110,7 +112,7 @@ function runtimeFixture(o={}){
  let current=now;
  const channel="UC"+"a".repeat(22),grantId="12345678-1234-4123-8123-123456789abc",projectId="test-youtube-project",storage=new TestStorage();
  const observedUtc=iso(now-1000),sourceExpiresUtc=iso(now+QUEUE_SOURCE_TTL_MS-1000);
- const env={YOUTUBE_OWNER_CHANNEL_ID:channel,YOUTUBE_QUOTA_PROJECT_ID:projectId,ARCHIVE_FULL_DISPATCH_ENABLED:o.disabled?"false":"true",
+ const env={YOUTUBE_OWNER_CHANNEL_ID:channel,YOUTUBE_QUOTA_PROJECT_ID:projectId,ARCHIVE_FULL_DISPATCH_ENABLED:o.disabled?"false":"true",QUOTA_DISPATCH_ENABLED:"false",
   ARCHIVE_CONSENT_POLICY_VERSION:FULL_ARCHIVE_POLICY.version,ARCHIVE_CONSENT_POLICY_SHA256:FULL_ARCHIVE_POLICY.sha256,ARCHIVE_CONSENT_POLICY_URL:FULL_ARCHIVE_POLICY.url,ARCHIVE_CONSENT_POLICY_TEXT:FULL_ARCHIVE_NOTICE_BINDING,
   YOUTUBE_QUOTA_CONSOLE_OBSERVATION:JSON.stringify({projectId,source:"google_cloud_console",observedUtc,limitUnits:10000,usedUnits:0}),CLOCK:()=>current};
  if(o.oldNotice)env.ARCHIVE_CONSENT_POLICY_VERSION="archive-cloud-v3";
@@ -133,7 +135,8 @@ function runtimeFixture(o={}){
  const fetcher=async(u,init)=>{
   sourceCalls++;assert.equal(init.method,"GET");assert.equal(init.headers.authorization,"Bearer synthetic-google-token");
   const url=new URL(u),path=url.pathname;assert.equal(url.origin,"https://www.googleapis.com");assert.equal(quota.status().activeLease.status,"started");
-  if(path.endsWith("/channels"))return Response.json({items:[{id:channel}]});
+  if(path.endsWith("/channels"))return Response.json({items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:"synthetic-uploads"}}}]});
+  if(path.endsWith("/playlistItems"))return Response.json({items:[{contentDetails:{videoId:job.videoId},snippet:{channelId:channel,resourceId:{videoId:job.videoId}}}]});
   if(path.endsWith("/videos"))return Response.json({items:[{id:job.videoId,snippet:{channelId:channel},status:{privacyStatus:"private"},contentDetails:{duration:"PT1M"}}]});
   if(path.endsWith("/captions"))return Response.json({items:[{id:"synthetic-track",snippet:{videoId:job.videoId,language:"ru",trackKind:"ASR",status:"serving",isDraft:false}}]});
   if(path.endsWith("/captions/synthetic-track"))return new Response(raw);
@@ -142,7 +145,7 @@ function runtimeFixture(o={}){
  const checkLifecycle=async({phase})=>!o.lifecycleBlocked&&phase!==o.denyLifecyclePhase;
  const runtime=assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher,clock:()=>current});
  const retention={maintain:()=>runtime.maintainRetention()};
- return {runtime,quota,github,retention,env,consentMap,channel,grantId,advance:ms=>{current+=ms},counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
+ return {runtime,quota,github,retention,env,consentMap,channel,grantId,transport,ownerGrant,fetcher,clock:()=>current,advance:ms=>{current+=ms},counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
 }
 test("full-policy owner grant, real adapters, durable SQLite queue and shared quota settle an end-to-end synthetic transfer",async()=>{
  const f=runtimeFixture();try{
@@ -273,4 +276,44 @@ test("unknown verified-copy recovery refuses changed draft, wrong bytes and revo
    assert.equal(f.github.writes.length,4);assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});assert.equal(f.runtime.status().coveredVideos,0);
   }finally{f.close()}
  }
+});
+
+test("private scheduler composition never opens source grant without independent coverage and quota provider, but maintains copies",async()=>{
+ const f=runtimeFixture();try{
+  await f.runtime.runOnce();await revokeArchiveConsent(f.env,f.channel,f.grantId);
+  const service=await assembleFullArchiveScheduled({quota:f.quota,env:f.env,transport:f.transport,clock:f.clock,fetcher:f.fetcher,openGrant:async()=>{throw Error("unexpected_grant_open")}});
+  const before=f.counts();assert.equal((await service.tick()).reason,"scheduler_dispatch_disabled");
+  assert.equal(f.github.asset(),null);assert.equal(f.github.release(),null);assert.deepEqual(f.counts(),before);
+ }finally{f.close()}
+});
+test("actual runtime and shared scheduler compose catalog then caption under synthetic verified coverage, quota and journal-bound refresh",async()=>{
+ const f=runtimeFixture();try{
+  let opens=0,checks=0,observations=0;
+  const service=await assembleFullArchiveScheduled({quota:f.quota,env:f.env,transport:f.transport,clock:f.clock,fetcher:f.fetcher,
+   checkCoverage:async({projectId,ownerChannel})=>{checks++;assert.equal(projectId,f.env.YOUTUBE_QUOTA_PROJECT_ID);assert.equal(ownerChannel,f.channel);return true},
+   observeQuota:async()=>{observations++},legacyHealthy:async()=>true,
+   openGrant:async({admitRefresh})=>{opens++;assert.equal(await admitRefresh(),false);return {...f.ownerGrant,getGoogleBearer:async options=>{assert.equal(await admitRefresh(),true);return f.ownerGrant.getGoogleBearer(options)}}}
+  });
+  const first=await service.tick();assert.equal(first.state,"verified");assert.equal(first.kind,"catalog_page");assert.equal(first.scanComplete,true);
+  assert.equal(f.quota.status().chargedUnits,22);assert.equal(f.github.writes.length,0);assert.deepEqual(f.counts(),{sourceCalls:3,refreshes:1});
+  f.advance(5*60000);const second=await service.tick();assert.equal(second.state,"verified");assert.equal(second.kind,"one_track");
+  assert.equal(f.quota.status().chargedUnits,293);assert.equal(f.github.writes.length,4);assert.deepEqual(f.counts(),{sourceCalls:7,refreshes:2});assert.equal(opens,1);assert.ok(checks>2);assert.equal(observations,0);
+ }finally{f.close()}
+});
+test("private scheduled composition cannot refresh or transfer if legacy maintenance or coverage is unavailable",async()=>{
+ for(const mode of ["legacy","coverage","observer","grant"]){
+  const f=runtimeFixture();try{
+   const service=await assembleFullArchiveScheduled({quota:f.quota,env:f.env,transport:f.transport,clock:f.clock,fetcher:f.fetcher,checkCoverage:async()=>mode!=="coverage",
+    observeQuota:mode==="observer"?null:async()=>{},legacyHealthy:async()=>mode!=="legacy",
+    openGrant:async()=>{if(mode==="grant")throw Error("synthetic");return f.ownerGrant}});
+   assert.equal((await service.tick()).reason,"scheduler_dispatch_disabled");assert.deepEqual(f.counts(),{sourceCalls:0,refreshes:0});assert.equal(f.github.writes.length,0);
+  }finally{f.close()}
+ }
+});
+test("existing cron invokes private full maintenance even after legacy failure, sends no user data, rejects wrong schedule",async()=>{
+ const calls=[],env={QUOTA_COORDINATOR:{idFromName:n=>n,get:id=>({fetch:async req=>{calls.push([id,req.url,req.method,req.body]);return Response.json({state:"idle",reason:"full_runtime_not_initialized"})}})}};
+ assert.deepEqual(await runArchiveScheduled({cron:"wrong"},env),{state:"idle",reason:"unrecognized_archive_schedule"});
+ await assert.rejects(()=>runArchiveScheduled({cron:CRON},env,{legacy:async()=>{throw Error("synthetic")}}),/legacy_maintenance_failed/);
+ assert.deepEqual(calls,[["youtube-data-api-project-v1","https://quota.internal/full-scheduled","POST",null]]);
+ assert.equal((await callFullScheduledTick(env)).state,"idle");
 });

@@ -47,6 +47,12 @@ function quotaStub(env){
  need(stub&&typeof stub.fetch==="function","quota_coordinator_unavailable");
  return stub;
 }
+export async function callFullScheduledTick(env){
+ const stub=quotaStub(env),res=await stub.fetch(new Request("https://quota.internal/full-scheduled",{method:"POST"}));
+ let result;try{result=await res.json()}catch{throw Error("full_scheduled_invalid_response")}
+ need(res.ok&&["idle","blocked","verified","deferred"].includes(result?.state),"full_scheduled_failed");
+ return result;
+}
 async function quotaCall(env,path,body){
  const stub=quotaStub(env);
  const req=new Request("https://quota.internal"+path,{method:body===undefined?"GET":"POST",headers:body===undefined?{}:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});

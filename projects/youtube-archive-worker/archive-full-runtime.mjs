@@ -22,11 +22,12 @@ const valid=(re,x)=>typeof x==="string"&&re.test(x);
 // to the server implementation; production always uses the pinned factory.
 export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher=fetch,clock=Date.now}){
  const ownerChannel=env?.YOUTUBE_OWNER_CHANNEL_ID,projectId=env?.YOUTUBE_QUOTA_PROJECT_ID;
- need(quota?.ctx?.storage&&projectId===quota.env?.YOUTUBE_QUOTA_PROJECT_ID&&valid(channelShape,ownerChannel)&&ownerGrant?.channel===ownerChannel&&valid(grantShape,ownerGrant.grantId)&&typeof ownerGrant.getGoogleBearer==="function"&&typeof transport?.check==="function"&&typeof checkLifecycle==="function","full_runtime_dependencies_invalid");
- const grantId=ownerGrant.grantId,queue=new ArchiveQueue(quota.ctx.storage,ownerChannel,clock);
+ need(quota?.ctx?.storage&&projectId===quota.env?.YOUTUBE_QUOTA_PROJECT_ID&&valid(channelShape,ownerChannel)&&(ownerGrant===null||ownerGrant?.channel===ownerChannel&&valid(grantShape,ownerGrant.grantId)&&typeof ownerGrant.getGoogleBearer==="function")&&typeof transport?.check==="function"&&typeof checkLifecycle==="function","full_runtime_dependencies_invalid");
+ const grantId=ownerGrant?.grantId??null,queue=new ArchiveQueue(quota.ctx.storage,ownerChannel,clock);
  let grantDigest=null;
  const check=async(job,phase)=>{
   need(env.ARCHIVE_FULL_DISPATCH_ENABLED==="true","full_runtime_dispatch_disabled");
+  need(ownerGrant!==null,"full_runtime_google_grant_unavailable");
   const publication=await verifiedArchivePublication(env);
   need(isFullArchivePolicy(publication?.policy),"full_runtime_notice_required");
   need(await verifyArchiveConsent(env,ownerChannel,grantId,clock)===true,"full_runtime_consent_required");
@@ -49,6 +50,7 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
  const getGoogleBearer=async()=>{
   // Called only from the journal-opened first source step. The existing
   // trusted OAuth callback refreshes Google and records actual validity.
+  need(ownerGrant!==null,"full_runtime_google_grant_unavailable");
   const bearer=await ownerGrant.getGoogleBearer({requireFresh:true});
   need(typeof bearer==="string"&&/^Bearer [A-Za-z0-9._~+\/=-]{10,4096}$/i.test(bearer),"full_runtime_google_grant_unavailable");
   need(await verifyArchiveConsent(env,ownerChannel,grantId,clock)===true,"full_runtime_consent_required");

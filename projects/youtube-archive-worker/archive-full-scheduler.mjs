@@ -18,7 +18,7 @@ export class ArchiveFullScheduler{
  constructor({runtime,quota,maintenance,observeQuota,enabled,clock=Date.now}){
   const q=runtime?.queue;
   need(q?.storage&&q.storage===quota?.ctx?.storage&&typeof runtime.runOnce==="function"&&typeof runtime.runCatalogPage==="function"&&typeof runtime.startCatalog==="function"&&typeof runtime.catalogStatus==="function"&&typeof maintenance==="function"&&typeof observeQuota==="function"&&typeof enabled==="function"&&typeof clock==="function","scheduler_dependencies_invalid");
-  this.q=q;this.runtime=runtime;this.quota=quota;this.maintenance=maintenance;this.observeQuota=observeQuota;this.enabled=enabled;this.clock=clock;
+  this.q=q;this.runtime=runtime;this.quota=quota;this.maintenance=maintenance;this.observeQuota=observeQuota;this.enabled=enabled;this.clock=clock;this.tickLease=null;
   q.tx(()=>{
    q.sql.exec("CREATE TABLE IF NOT EXISTS archive_full_scheduler (singleton INTEGER PRIMARY KEY CHECK(singleton=1),owner_channel TEXT NOT NULL,project_id TEXT NOT NULL,lease_id TEXT,lease_until_ms INTEGER,next_source_ms INTEGER NOT NULL DEFAULT 0,last_scan_ms INTEGER NOT NULL DEFAULT 0,last_tick_ms INTEGER NOT NULL DEFAULT 0,failures INTEGER NOT NULL DEFAULT 0,last_reason TEXT)");
    const old=this.row(),project=quota.env.YOUTUBE_QUOTA_PROJECT_ID;
@@ -39,6 +39,7 @@ export class ArchiveFullScheduler{
   });
  }
  own(id){const r=this.row();need(r.lease_id===id&&r.lease_until_ms>this.now(),"scheduler_lease_lost")}
+ ownsTick(){try{if(!this.tickLease)return false;this.own(this.tickLease);return true}catch{return false}}
  finish(id,result,{next,failed=false,scan=false,keepNext=false}={}){
   return this.q.tx(()=>{
    this.own(id);const r=this.row(),now=this.now(),n=keepNext?r.next_source_ms:next??now+TICK;
@@ -54,6 +55,7 @@ export class ArchiveFullScheduler{
  budget(s,kind){return s.snapshot.effectiveUsedUnits+fullPlanUnits(kind)<=Math.min(9000,s.snapshot.limitUnits-1000)}
  async tick(){
   const id=this.acquire();if(!id)return {state:"blocked",reason:"scheduler_tick_in_progress"};
+  this.tickLease=id;
   const done=(r,o)=>this.finish(id,r,o);
   try{
    // Even a disabled or quota-exhausted source must still service retention.
@@ -94,6 +96,6 @@ export class ArchiveFullScheduler{
    return done({...result,kind},{next,failed,scan:scanDue&&result.scanComplete===true});
   }catch(e){
    try{return done({state:"blocked",reason:safe(e)},{failed:true})}catch{return {state:"blocked",reason:"scheduler_lease_lost"}}
-  }
+  }finally{this.tickLease=null}
  }
 }

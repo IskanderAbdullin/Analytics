@@ -1,3 +1,4 @@
+import {runArchiveScheduled} from "./archive-full-scheduled.mjs";
 import {OAuthProvider,OAuthError,authorizationErrorRedirect} from "@cloudflare/workers-oauth-provider";
 import core from "./worker.mjs";
 import {ARCHIVE_WORKER_VERSION} from "./archive-deployment-health.mjs";
@@ -165,4 +166,4 @@ const provider = new OAuthProvider({
  }
 });
 
-export default {fetch(req,env,ctx){return provider.fetch(req,env,ctx)},async scheduled(controller,env,ctx){await maintainCloud(controller,await prepareArchiveEnv(env))}};
+export default {fetch(req,env,ctx){return provider.fetch(req,env,ctx)},async scheduled(controller,env,ctx){await runArchiveScheduled(controller,env)}};
