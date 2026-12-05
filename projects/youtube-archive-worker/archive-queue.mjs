@@ -43,7 +43,7 @@ export class ArchiveQueue {
       kind TEXT NOT NULL CHECK(kind IN('inspect','download','refresh')),
       observed_ms INTEGER NOT NULL,expires_ms INTEGER NOT NULL,
       state TEXT NOT NULL CHECK(state IN('queued','claimed','unknown','verified','blocked')),
-      claim_until_ms INTEGER,reason TEXT,receipt_sha256 TEXT,
+      claim_until_ms INTEGER,reason TEXT,receipt_sha256 TEXT,receipt_json TEXT,
       release_id INTEGER,asset_id INTEGER,asset_expires_ms INTEGER,asset_bytes INTEGER,
       UNIQUE(video_id,kind,track_sha256,observed_ms)
     );
@@ -146,6 +146,7 @@ export class ArchiveQueue {
   return this.tx(()=>{
    this.recover(now);
    if(this.one("SELECT paused FROM archive_queue_identity WHERE singleton=1").paused)return {claimed:false,reason:"paused"};
+   if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms<=? LIMIT 1",now))return {claimed:false,reason:"expired_asset_reconciliation_required"};
    if(this.one("SELECT operation_id FROM archive_queue_jobs WHERE state IN('claimed','unknown') LIMIT 1"))return {claimed:false,reason:"reconciliation_or_claim_pending"};
    const job=this.one(`SELECT j.* FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id
     WHERE j.state='queued' AND j.expires_ms>? AND v.expires_ms>?
@@ -187,8 +188,9 @@ export class ArchiveQueue {
    const j=this.job(receipt.operationId);
    need(j&&j.kind==="inspect"&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_inspection_identity_mismatch");
    need(e.observed>=j.observed_ms&&e.expires<=j.expires_ms,"queue_inspection_deadline_mismatch");
+   const canonical=JSON.stringify([receipt.observedUtc,receipt.sourceExpiresUtc,[...receipt.trackSha256s].sort(),receipt.evidenceSha256]);
    if(j.state==="verified"){
-    need(j.receipt_sha256===receipt.evidenceSha256,"queue_terminal_conflict");
+    need(j.receipt_sha256===receipt.evidenceSha256&&j.receipt_json===canonical,"queue_terminal_conflict");
     return {replayed:true,job:jobView(j),enqueued:[]};
    }
    const enqueued=[];
@@ -197,7 +199,7 @@ export class ArchiveQueue {
     if(existing&&existing.asset_expires_ms>now+QUEUE_REFRESH_LEAD_MS)continue;
     enqueued.push(jobView(this.insert(j.video_id,existing?"refresh":"download",sha,e.observed,e.expires)));
    }
-   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,claim_until_ms=NULL WHERE operation_id=?",receipt.trackSha256s.length?"tracks_found":"no_eligible_track",receipt.evidenceSha256,j.operation_id);
+   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,receipt_json=?,claim_until_ms=NULL WHERE operation_id=?",receipt.trackSha256s.length?"tracks_found":"no_eligible_track",receipt.evidenceSha256,canonical,j.operation_id);
    return {replayed:false,job:jobView(this.job(j.operation_id)),enqueued};
   });
  }
@@ -210,12 +212,13 @@ export class ArchiveQueue {
    const j=this.job(receipt.operationId);
    need(j&&["download","refresh"].includes(j.kind)&&j.video_id===receipt.videoId&&j.track_sha256===receipt.trackSha256&&["claimed","unknown","verified"].includes(j.state),"queue_transfer_identity_mismatch");
    need(e.observed>=j.observed_ms&&e.expires<=j.expires_ms,"queue_transfer_deadline_mismatch");
+   const canonical=JSON.stringify([receipt.receivedUtc,receipt.assetExpiresUtc,receipt.sha256,receipt.bytes,receipt.releaseId,receipt.assetId]);
    if(j.state==="verified"){
-    need(j.receipt_sha256===receipt.sha256&&j.release_id===receipt.releaseId&&j.asset_id===receipt.assetId&&j.asset_bytes===receipt.bytes&&j.asset_expires_ms===e.expires,"queue_terminal_conflict");
+    need(j.receipt_json===canonical&&j.receipt_sha256===receipt.sha256&&j.release_id===receipt.releaseId&&j.asset_id===receipt.assetId&&j.asset_bytes===receipt.bytes&&j.asset_expires_ms===e.expires,"queue_terminal_conflict");
     return jobView(j);
    }
    need(!this.one("SELECT operation_id FROM archive_queue_jobs WHERE (asset_id=? OR release_id=?) AND operation_id<>?",receipt.assetId,receipt.releaseId,j.operation_id),"queue_destination_collision");
-   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason='asset_verified',receipt_sha256=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=?,claim_until_ms=NULL WHERE operation_id=?",receipt.sha256,receipt.releaseId,receipt.assetId,e.expires,receipt.bytes,j.operation_id);
+   this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason='asset_verified',receipt_sha256=?,receipt_json=?,release_id=?,asset_id=?,asset_expires_ms=?,asset_bytes=?,claim_until_ms=NULL WHERE operation_id=?",receipt.sha256,canonical,receipt.releaseId,receipt.assetId,e.expires,receipt.bytes,j.operation_id);
    return jobView(this.job(j.operation_id));
   });
  }
