@@ -24,7 +24,7 @@ export async function historicalLeaseBinding(row) {
   const [operation,...facts]=historicalLeaseTuple(row);
   return sha256Text(JSON.stringify(["archive-owner-historical-deferral-v1",await sha256Text(operation),...facts]));
 }
-const SOURCE_COSTS = Object.freeze({channels:1,videos:1,captions:50,caption_content:200});
+const SOURCE_COSTS = Object.freeze({channels:1,playlist_items:1,videos:1,captions:50,caption_content:200});
 
 function need(condition, code) {
   if (!condition) throw new Error(code);
@@ -192,6 +192,28 @@ export class QuotaCoordinator {
           DROP TABLE quota_operations;
           ALTER TABLE quota_operations_terminal_v3 RENAME TO quota_operations;
           CREATE INDEX quota_operations_by_day ON quota_operations(pacific_day,status);
+        `);
+      }
+      // Add the catalog-only journal step without reinterpreting old rows.
+      // A version marker makes this transactional migration restart-safe.
+      this.sql.exec("CREATE TABLE IF NOT EXISTS quota_schema_migrations (name TEXT PRIMARY KEY)");
+      if(!this.sql.exec("SELECT name FROM quota_schema_migrations WHERE name='catalog-journal-v1'").toArray().length){
+        this.sql.exec(`
+          CREATE TABLE quota_source_journal_catalog_v1 (
+            operation_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),
+            kind TEXT NOT NULL CHECK(kind IN ('channels','playlist_items','videos','captions','caption_content')),
+            units INTEGER NOT NULL CHECK(units > 0),
+            started_utc TEXT NOT NULL,
+            completed_utc TEXT,
+            http_status INTEGER CHECK(http_status = 200),
+            CHECK((completed_utc IS NULL) = (http_status IS NULL)),
+            PRIMARY KEY(operation_id,ordinal)
+          );
+          INSERT INTO quota_source_journal_catalog_v1 SELECT operation_id,ordinal,kind,units,started_utc,completed_utc,http_status FROM quota_source_journal;
+          DROP TABLE quota_source_journal;
+          ALTER TABLE quota_source_journal_catalog_v1 RENAME TO quota_source_journal;
+          INSERT INTO quota_schema_migrations(name) VALUES ('catalog-journal-v1');
         `);
       }
       // Preserve idempotent replay when upgrading records written by coordinator v1.
@@ -437,7 +459,9 @@ export class QuotaCoordinator {
       need(now>=isoTime(row.started_utc,"source_journal_time_invalid")&&now<isoTime(row.expires_utc,"stored_ticket_invalid"),"source_step_expired");
       need(body.ordinal===entries.length+1&&(!last||last.completedUtc!==null),"source_step_already_opened");
       if(last)need(now>=isoTime(last.completedUtc,"source_journal_time_invalid"),"source_journal_time_invalid");
-      const allowed=!last?["channels"]:last.kind==="channels"?(entries.length<20?["channels","videos"]:["videos"]):last.kind==="videos"?["captions"]:last.kind==="captions"?["caption_content"]:[];
+      const catalog=full?.kind==="catalog_page";
+      const afterOwner=catalog?"playlist_items":"videos";
+      const allowed=!last?["channels"]:last.kind==="channels"?(entries.length<20?["channels",afterOwner]:[afterOwner]):catalog?(last.kind==="playlist_items"?["videos"]:[]):last.kind==="videos"?["captions"]:last.kind==="captions"?["caption_content"]:[];
       need(allowed.includes(body.kind),"source_sequence_invalid");
       const units=SOURCE_COSTS[body.kind];
       need(entries.reduce((sum,r)=>sum+r.units,0)+units<=Number(row.units),"source_budget_exhausted");

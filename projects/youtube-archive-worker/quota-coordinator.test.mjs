@@ -754,3 +754,37 @@ test("full reservations use existing daily cap and leave 1000-unit reserve untou
  assert.throws(()=>f.coordinator.reserveFull(fullArgs(33)),/quota_allocation_insufficient/);
  assert.equal(f.coordinator.status().activeLease,null);
 });
+
+test("catalog page uses a separate bounded plan; no caption calls and no generic settlement",()=>{
+ const f=fixture();f.observe();const a=fullArgs(1,"catalog_page");fullStart(f,a);
+ assert.equal(fullPlanUnits("catalog_page"),22);
+ fullSteps(f,a,["channels","playlist_items","videos"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:a.operationId,projectId:fullProject,ordinal:4,kind:"captions"}),/source_sequence_invalid/);
+ assert.throws(()=>f.coordinator.transition({operationId:a.operationId},"success"),/full_receipt_required/);
+ for(const outcome of ["asset_verified","no_eligible_track","video_unavailable"])assert.throws(()=>f.coordinator.settleFull(finishArgs(a,outcome)),/full_receipt_journal_mismatch/);
+ const done=f.coordinator.settleFull(finishArgs(a,"catalog_page_verified"));assert.equal(done.unitsAttempted,3);assert.equal(done.chargedUnits,22);
+ const again=new QuotaCoordinator({storage:f.storage},f.coordinator.env);
+ assert.deepEqual(again.settleFull(finishArgs(a,"catalog_page_verified")),done);
+ const b=fullArgs(2,"catalog_page");fullStart(f,b);fullSteps(f,b,["channels","playlist_items"]);
+ assert.equal(f.coordinator.settleFull(finishArgs(b,"catalog_page_verified")).unitsAttempted,2);
+ const c=fullArgs(3);fullStart(f,c);fullSteps(f,c,["channels"]);
+ assert.throws(()=>f.coordinator.sourceStep({operationId:c.operationId,projectId:fullProject,ordinal:2,kind:"playlist_items"}),/source_sequence_invalid/);
+});
+test("catalog journal migration preserves complete and unknown historical rows exactly",()=>{
+ const f=fixture();f.observe();const a=fullArgs(1);fullStart(f,a);fullSteps(f,a,["channels","videos"]);
+ f.coordinator.transition({operationId:a.operationId},"unknown");
+ const before=f.coordinator.sourceJournal(a.operationId),operation=f.coordinator.fullOperationState(a.operationId);
+ // Recreate the exact pre-catalog schema with its historical rows and remove
+ // the migration marker. The constructor must perform a real upgrade.
+ f.storage.db.exec(`
+ CREATE TABLE quota_source_journal_before_catalog(operation_id TEXT NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 23),kind TEXT NOT NULL CHECK(kind IN ('channels','videos','captions','caption_content')),units INTEGER NOT NULL CHECK(units > 0),started_utc TEXT NOT NULL,completed_utc TEXT,http_status INTEGER CHECK(http_status=200),CHECK((completed_utc IS NULL)=(http_status IS NULL)),PRIMARY KEY(operation_id,ordinal));
+ INSERT INTO quota_source_journal_before_catalog SELECT * FROM quota_source_journal;
+ DROP TABLE quota_source_journal;
+ ALTER TABLE quota_source_journal_before_catalog RENAME TO quota_source_journal;
+ DELETE FROM quota_schema_migrations WHERE name='catalog-journal-v1';
+ `);
+ const reopened=new QuotaCoordinator({storage:f.storage},f.coordinator.env);
+ assert.deepEqual(reopened.sourceJournal(a.operationId),before);
+ assert.deepEqual(reopened.fullOperationState(a.operationId),operation);
+ assert.equal(reopened.status().activeLease.status,"unknown");assert.equal(reopened.status().chargedUnits,271);
+});
