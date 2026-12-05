@@ -7,7 +7,7 @@ import {QUEUE_SOURCE_TTL_MS} from "./archive-queue.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {ArchiveQueue} from "./archive-queue.mjs";
 import {QuotaCoordinator} from "./quota-coordinator.mjs";
-import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,recordArchiveGoogleValidity} from "./archive-consent.mjs";
+import {ArchiveConsentStore,CLOUD_CONSENT_PURPOSE,recordArchiveGoogleValidity,revokeArchiveConsent} from "./archive-consent.mjs";
 import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-notice.mjs";
 import {assembleFullArchiveRuntime} from "./archive-full-runtime.mjs";
 import {ArchiveFullRetention} from "./archive-full-retention.mjs";
@@ -141,8 +141,8 @@ function runtimeFixture(o={}){
  };
  const checkLifecycle=async({phase})=>!o.lifecycleBlocked&&phase!==o.denyLifecyclePhase;
  const runtime=assembleFullArchiveRuntime({quota,env,ownerGrant,transport,checkLifecycle,fetcher,clock:()=>current});
- const retention=new ArchiveFullRetention({queue:runtime.queue,quota,transport});
- return {runtime,quota,github,retention,advance:ms=>{current+=ms},counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
+ const retention={maintain:()=>runtime.maintainRetention()};
+ return {runtime,quota,github,retention,env,consentMap,channel,grantId,advance:ms=>{current+=ms},counts:()=>({sourceCalls,refreshes}),close:()=>storage.close()};
 }
 test("full-policy owner grant, real adapters, durable SQLite queue and shared quota settle an end-to-end synthetic transfer",async()=>{
  const f=runtimeFixture();try{
@@ -207,6 +207,43 @@ test("expired copy with inconsistent remote metadata or quota receipt is never d
    if(kind==="ledger")f.runtime.queue.sql.exec("UPDATE quota_full_receipts SET evidence=?","invalid");
    f.advance(QUEUE_SOURCE_TTL_MS);
    assert.equal((await f.retention.maintain()).healthy,false);assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,0);
+  }finally{f.close()}
+ }
+});
+
+test("positive exact-grant revocation purges verified copies before expiry without touching source or ledger charge",async()=>{
+ const f=runtimeFixture();try{
+  assert.equal((await f.runtime.runOnce()).state,"verified");
+  const q=f.runtime.queue,copy=q.rows("SELECT * FROM archive_full_copy_bindings")[0];
+  assert.equal(copy.grant_sha256,JSON.parse(f.github.release().body).consentGrantSha256);
+  await revokeArchiveConsent(f.env,f.channel,f.grantId);
+  assert.deepEqual(await f.retention.maintain(),{healthy:true,reason:"retention_checked",purged:1,remaining:0});
+  assert.equal(f.github.release(),null);assert.equal(f.github.asset(),null);
+  assert.equal(q.rows("SELECT * FROM archive_queue_jobs")[0].reason,"revoked_asset_absent");
+  assert.equal(q.rows("SELECT * FROM archive_full_copy_bindings").length,0);
+  assert.equal(q.rows("SELECT * FROM archive_full_purge_intents").length,0);
+  assert.equal(f.quota.status().chargedUnits,271);
+  assert.deepEqual(f.counts(),{sourceCalls:4,refreshes:1});
+ }finally{f.close()}
+});
+test("early revocation cleanup persists exact intent and reconciles uncertain deletion even if consent store subsequently unavailable",async()=>{
+ const f=runtimeFixture({failDeleteAsset:true});try{
+  await f.runtime.runOnce();await revokeArchiveConsent(f.env,f.channel,f.grantId);
+  assert.equal((await f.retention.maintain()).healthy,false);
+  const q=f.runtime.queue;assert.equal(q.rows("SELECT * FROM archive_full_purge_intents")[0].reason,"consent_revoked");
+  f.env.ARCHIVE_CONSENT=null;
+  assert.equal((await f.retention.maintain()).healthy,true);assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,2);
+  assert.equal(q.rows("SELECT * FROM archive_queue_jobs")[0].reason,"revoked_asset_absent");
+ }finally{f.close()}
+});
+test("missing consent service or remote grant mismatch never triggers early purge",async()=>{
+ for(const mode of ["missing","mismatch"]){
+  const f=runtimeFixture();try{
+   await f.runtime.runOnce();
+   if(mode==="missing")f.env.ARCHIVE_CONSENT=null;
+   else{await revokeArchiveConsent(f.env,f.channel,f.grantId);f.github.alterRelease(r=>({...r,body:JSON.stringify({...JSON.parse(r.body),consentGrantSha256:"e".repeat(64)})}))}
+   const result=await f.retention.maintain();assert.equal(result.healthy,false);
+   assert.equal(f.github.writes.filter(x=>x[0]==="DELETE").length,0);assert.ok(f.github.asset());
   }finally{f.close()}
  }
 });

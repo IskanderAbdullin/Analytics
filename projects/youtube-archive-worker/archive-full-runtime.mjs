@@ -43,7 +43,7 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
   await check(job,phase);
   // Fail before reservation/YouTube access if the private destination is not
   // currently verified. Each subsequent destination mutation also rechecks.
-  if(phase==="plan"){await transport.check();await check(job,phase)}
+  if(phase==="plan"||phase==="catalog_plan"){await transport.check();await check(job,phase)}
   return true;
  };
  const getGoogleBearer=async()=>{
@@ -60,13 +60,14 @@ export function assembleFullArchiveRuntime({quota,env,ownerGrant,transport,check
   // A legacy-policy acceptance cannot pass the exact full-policy check.
   if(!grantDigest)grantDigest=await bindArchivePilot(env,ownerChannel,grantId);
   need(await archivePilotConsentState(env,ownerChannel,grantDigest,clock)==="accepted","full_runtime_google_validity_required");
+  queue.bindFullCopy(job.operationId,grantDigest);
   return grantDigest;
  };
  const acquire=createCombinedYouTubeSource({ownerChannel,getGoogleBearer,fetcher});
  const storeVerified=createArchiveStoreVerified({transport,authorize,clock});
  const cycle=new ArchiveCombinedCycle({queue,quota,projectId,admit,acquire,storeVerified});
  const catalog=new ArchiveCatalogCycle({queue,quota,projectId,admit,readPage:createCatalogPageSource({ownerChannel,getGoogleBearer,fetcher})});
- const retention=new ArchiveFullRetention({queue,quota,transport});
+ const retention=new ArchiveFullRetention({queue,quota,transport,checkConsent:digest=>archivePilotConsentState(env,ownerChannel,digest,clock)});
  return {queue,runOnce:()=>cycle.runOnce(),status:()=>queue.status(),startCatalog:()=>catalog.start(),runCatalogPage:()=>catalog.runOnce(),catalogStatus:()=>catalog.status(),maintainRetention:()=>retention.maintain()};
 }
 export async function createFullArchiveRuntime({quota,env,ownerGrant,checkLifecycle,fetcher=fetch,clock=Date.now}){

@@ -51,6 +51,12 @@ export class ArchiveQueue {
     CREATE TABLE IF NOT EXISTS archive_queue_combined_receipts (
       operation_id TEXT PRIMARY KEY,evidence_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS archive_full_copy_bindings (
+      operation_id TEXT PRIMARY KEY,grant_sha256 TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS archive_full_purge_intents (
+      operation_id TEXT PRIMARY KEY,grant_sha256 TEXT NOT NULL,receipt_sha256 TEXT NOT NULL,reason TEXT NOT NULL CHECK(reason IN('consent_revoked')),recorded_ms INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS archive_queue_unused_retries (
       operation_id TEXT PRIMARY KEY,replacement_operation_id TEXT NOT NULL UNIQUE,evidence_sha256 TEXT NOT NULL,recorded_ms INTEGER NOT NULL
     );
@@ -346,6 +352,47 @@ export class ArchiveQueue {
    return jobView(this.job(operationId));
   });
  }
+ // Bind the exact accepted grant before the first destination mutation.
+ // The authoritative executor is the only caller. Never trust remote
+ // release metadata alone for an early consent-based deletion.
+ bindFullCopy(operationId,grantSha256){
+  need(valid(opShape,operationId)&&valid(shaShape,grantSha256)&&grantSha256!=="0".repeat(64),"queue_copy_binding_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),prior=this.one("SELECT * FROM archive_full_copy_bindings WHERE operation_id=?",operationId);
+   need(j?.state==="claimed"&&j.claim_until_ms>this.now()&&j.expires_ms>this.now(),"queue_copy_binding_inactive");
+   if(prior)need(prior.grant_sha256===grantSha256,"queue_copy_binding_conflict");
+   else this.sql.exec("INSERT INTO archive_full_copy_bindings(operation_id,grant_sha256) VALUES(?,?)",operationId,grantSha256);
+   return grantSha256;
+  });
+ }
+ // Only an internal retention adapter can call this after positive
+ // revocation of the bound grant. This persists the reason BEFORE deletion.
+ recordRevokedCopyPurge(operationId,grantSha256,receiptSha256){
+  need(valid(opShape,operationId)&&valid(shaShape,grantSha256)&&valid(shaShape,receiptSha256),"queue_purge_receipt_invalid");
+  return this.tx(()=>{
+   const j=this.job(operationId),b=this.one("SELECT * FROM archive_full_copy_bindings WHERE operation_id=?",operationId),prior=this.one("SELECT * FROM archive_full_purge_intents WHERE operation_id=?",operationId);
+   need(j?.state==="verified"&&j.reason==="asset_verified"&&integer(j.asset_id,1)&&j.receipt_sha256===receiptSha256&&b?.grant_sha256===grantSha256,"queue_purge_identity_mismatch");
+   if(prior)need(prior.grant_sha256===grantSha256&&prior.receipt_sha256===receiptSha256&&prior.reason==="consent_revoked","queue_terminal_conflict");
+   else this.sql.exec("INSERT INTO archive_full_purge_intents(operation_id,grant_sha256,receipt_sha256,reason,recorded_ms) VALUES(?,?,?,'consent_revoked',?)",operationId,grantSha256,receiptSha256,this.now());
+   return true;
+  });
+ }
+ confirmRevokedAssetAbsent(receipt){
+  need(exact(receipt,["operationId","releaseId","assetId","status","evidenceSha256"])&&integer(receipt.releaseId,1)&&integer(receipt.assetId,1)&&receipt.status==="verified_absent"&&valid(shaShape,receipt.evidenceSha256)&&receipt.evidenceSha256!=="0".repeat(64),"queue_purge_receipt_invalid");
+  return this.tx(()=>{
+   const j=this.job(receipt.operationId),intent=this.one("SELECT * FROM archive_full_purge_intents WHERE operation_id=?",receipt.operationId);
+   need(j&&j.release_id===receipt.releaseId&&j.asset_id===receipt.assetId,"queue_purge_identity_mismatch");
+   if(j.state==="blocked"&&j.reason==="revoked_asset_absent"){
+    need(j.receipt_sha256===receipt.evidenceSha256,"queue_terminal_conflict");return jobView(j);
+   }
+   need(j.state==="verified"&&j.reason==="asset_verified"&&intent?.reason==="consent_revoked"&&intent.receipt_sha256===j.receipt_sha256,"queue_purge_not_due");
+   this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='revoked_asset_absent',receipt_sha256=?,receipt_json=NULL,asset_bytes=NULL,asset_expires_ms=NULL WHERE operation_id=?",receipt.evidenceSha256,j.operation_id);
+   this.sql.exec("DELETE FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
+   this.sql.exec("DELETE FROM archive_full_copy_bindings WHERE operation_id=?",j.operation_id);
+   this.sql.exec("DELETE FROM archive_full_purge_intents WHERE operation_id=?",j.operation_id);
+   return jobView(this.job(j.operation_id));
+  });
+ }
  // The retention adapter must independently verify absence of both the
  // exact expired asset and its release. This records that result only; it
  // does not delete anything or permit an early purge. No public route.
@@ -361,6 +408,8 @@ export class ArchiveQueue {
    need(j.state==="verified"&&integer(j.asset_expires_ms,1)&&j.asset_expires_ms<=now,"queue_purge_not_due");
    this.sql.exec("UPDATE archive_queue_jobs SET state='blocked',reason='expired_asset_absent',receipt_sha256=?,receipt_json=NULL,asset_bytes=NULL,asset_expires_ms=NULL WHERE operation_id=?",receipt.evidenceSha256,j.operation_id);
    this.sql.exec("DELETE FROM archive_queue_combined_receipts WHERE operation_id=?",j.operation_id);
+   this.sql.exec("DELETE FROM archive_full_copy_bindings WHERE operation_id=?",j.operation_id);
+   this.sql.exec("DELETE FROM archive_full_purge_intents WHERE operation_id=?",j.operation_id);
    return jobView(this.job(j.operation_id));
   });
  }
