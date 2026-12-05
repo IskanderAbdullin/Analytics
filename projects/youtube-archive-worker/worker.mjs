@@ -90,11 +90,13 @@ export default {async fetch(req,env={}){
  if(msg.method==="initialize")return rpc(msg.id,{protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"youtube-archive",version:"0.2.6"}});
  if(msg.method==="notifications/initialized")return new Response(null,{status:202,headers:{"cache-control":"no-store"}});
  if(msg.method==="ping")return rpc(msg.id,{});
- const fullConsentTools=typeof env.fullArchiveControl?.prepare==="function"&&typeof env.fullArchiveControl?.complete==="function"&&typeof env.fullArchiveControl?.stop==="function"?[
+ const fullConsentTools=[
+ ...(typeof env.fullArchiveControl?.prepare==="function"&&typeof env.fullArchiveControl?.complete==="function"?[
   {name:"youtube_cloud_archive_full_consent_prepare",description:"Prepare a one-time owner-facing full archive consent form using the existing authenticated connection. Does not accept conditions or grant new Google permissions.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
-  {name:"youtube_cloud_archive_full_consent_complete",description:"Complete the same already authenticated owner grant after an actual explicit confirmation in the separate browser form. Never accepts on behalf of the owner.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
-  {name:"youtube_cloud_archive_full_consent_stop",description:"Explicit owner request only: stop full scheduled archive consent locally, cancel pending enrollment, preserve unrelated Google authorizations.",inputSchema:{type:"object",properties:{confirm:{const:"stop-full-archive"}},required:["confirm"],additionalProperties:false}}
- ]:[];
+  {name:"youtube_cloud_archive_full_consent_complete",description:"Complete the same already authenticated owner grant after an actual explicit confirmation in the separate browser form. Never accepts on behalf of the owner.",inputSchema:{type:"object",properties:{},additionalProperties:false}}
+ ]:[]),
+ ...(typeof env.fullArchiveControl?.stop==="function"?[{name:"youtube_cloud_archive_full_consent_stop",description:"Explicit owner request only: stop full scheduled archive consent locally, cancel pending enrollment, preserve unrelated Google authorizations.",inputSchema:{type:"object",properties:{confirm:{const:"stop-full-archive"}},required:["confirm"],additionalProperties:false}}]:[])
+ ];
  if(msg.method==="tools/list")return rpc(msg.id,{tools:env.cloudArchiveEnv?[...tools,...archiveTools,...fullConsentTools]:tools});
  if(msg.method!=="tools/call")return error(msg.id,-32601,"Method not found");
  try{

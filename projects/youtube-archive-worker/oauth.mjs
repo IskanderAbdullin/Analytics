@@ -136,7 +136,7 @@ const apiHandler={async fetch(req,env,ctx){
   catch{return {localBlocked:true,googleRevocation:"unknown",attempted:true}}
   return {localBlocked:true,googleRevocation:state,attempted:true};
  };
- const fullArchiveControl=await scheduledConsentAvailable(env)?{prepare:()=>prepareScheduledConsent(env,ctx),complete:()=>completeScheduledConsent(env,ctx),stop:()=>stopScheduledConsent(env,ctx)}:undefined;
+ const fullArchiveControl=env.ARCHIVE_CONSENT?{stop:()=>stopScheduledConsent(env,ctx),...((await scheduledConsentAvailable(env))?{prepare:()=>prepareScheduledConsent(env,ctx),complete:()=>completeScheduledConsent(env,ctx)}:{})}:undefined;
  return core.fetch(req,{getGoogleBearer,revokeGoogleAuthorization,fullArchiveControl,allowedChannel:props.channelId,cloudArchiveEnv:{...archiveEnv,archiveConsentGrantId:props.archiveConsentGrantId}});
 }};
 const provider = new OAuthProvider({

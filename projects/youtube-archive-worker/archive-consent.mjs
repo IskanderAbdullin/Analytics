@@ -127,8 +127,29 @@ export class ArchiveConsentStore {
       const projectKey="project-revoke/"+a.channel;
       const scheduledKey="scheduled/"+a.channel;
       const transitionKey="transition/"+a.channel;
+      const fullStopKey="full-stop/"+a.channel;
+      // The local stop cutoff applies only to full-archive consent, never
+      // to the older pilot grants or another Google client.
+      const fullBlocked=(record,stop)=>!!stop&&record?.version===FULL_ARCHIVE_POLICY.version&&record?.sha256===FULL_ARCHIVE_POLICY.sha256&&(!Number.isSafeInteger(record.acceptedAt)||record.acceptedAt<=stop.cutoff);
       const blocked=(record,project)=>!!project&&
         (project.state!=="confirmed"||!Number.isSafeInteger(record?.acceptedAt)||record.acceptedAt<=project.cutoff);
+      // Stopping must remain possible even if a key, full policy binding,
+      // Google client or dispatch configuration is unavailable.
+      if(url.pathname==="/scheduled-stop"){
+        if(Object.keys(a).sort().join(",")!=="channel")return answer({error:"scheduled_grant_conflict"},409);
+        const result=await this.storage.transaction(async tx=>{
+          const old=await tx.get(scheduledKey),prior=await tx.get(fullStopKey);
+          await tx.put(fullStopKey,{cutoff:Math.max(Date.now(),prior?.cutoff??0)});
+          if(old?.envelope?.channel===a.channel&&valid(GRANT,old.envelope.grantId)){
+            const key=a.channel+"/"+old.envelope.grantId,c=await tx.get(key);
+            if(c?.channel===a.channel&&c.grantId===old.envelope.grantId&&c.version===FULL_ARCHIVE_POLICY.version&&c.sha256===FULL_ARCHIVE_POLICY.sha256)await tx.put(key,{state:"revoked"});
+          }
+          if(old)await tx.delete(scheduledKey);
+          if(await tx.get(transitionKey))await tx.delete(transitionKey);
+          return {stopped:true};
+        });
+        return answer(result);
+      }
       // Internal scheduled-authorization state. Only encrypted envelopes
       // enter this store; no plaintext OAuth token or user-facing route.
       if(url.pathname.startsWith("/scheduled-")||url.pathname.startsWith("/transition-")){
@@ -139,19 +160,9 @@ export class ArchiveConsentStore {
         if(!client)return answer({error:"scheduled_client_unconfigured"},409);
         const envelopeOK=e=>scheduledEnvelopeShape(e)&&e.channel===a.channel&&e.clientSha256===client&&e.projectId===this.env.YOUTUBE_QUOTA_PROJECT_ID&&e.policySha256===FULL_ARCHIVE_POLICY.sha256;
         const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join(",")===keys.slice().sort().join(",");
-        const grantOK=(c,g,project)=>c?.state==="accepted"&&!blocked(c,project)&&c.channel===a.channel&&c.grantId===g&&c.purpose===CLOUD_CONSENT_PURPOSE&&c.version===p.version&&c.sha256===p.sha256&&c.policyUrl===p.url&&Number.isSafeInteger(c.acceptedAt)&&c.acceptedAt>0&&c.acceptedAt<=Date.now();
+        const grantOK=(c,g,project,stop)=>c?.state==="accepted"&&!blocked(c,project)&&!fullBlocked(c,stop)&&c.channel===a.channel&&c.grantId===g&&c.purpose===CLOUD_CONSENT_PURPOSE&&c.version===p.version&&c.sha256===p.sha256&&c.policyUrl===p.url&&Number.isSafeInteger(c.acceptedAt)&&c.acceptedAt>0&&c.acceptedAt<=Date.now();
         const result=await this.storage.transaction(async tx=>{
-          const old=await tx.get(scheduledKey),project=await tx.get(projectKey);
-          if(url.pathname==="/scheduled-stop"){
-            if(!exact(a,["channel"]))return null;
-            if(old&&envelopeOK(old.envelope)){
-              const key=a.channel+"/"+old.envelope.grantId;
-              await tx.put(key,{state:"revoked"});
-            }
-            if(old)await tx.delete(scheduledKey);
-            if(await tx.get(transitionKey))await tx.delete(transitionKey);
-            return {stopped:true};
-          }
+          const old=await tx.get(scheduledKey),project=await tx.get(projectKey),stop=await tx.get(fullStopKey);
           if(url.pathname.startsWith("/transition-")){
             // An old connection must never revive a project-wide revoked
             // Google grant. A genuinely new authorization has a separate path.
@@ -166,7 +177,7 @@ export class ArchiveConsentStore {
             }
             if(!providerOK(a.providerGrantSha256))return null;
             if(old){
-              if(!envelopeOK(old.envelope)||old.envelope.providerGrantSha256!==a.providerGrantSha256||!grantOK(await tx.get(a.channel+"/"+old.envelope.grantId),old.envelope.grantId,project))return null;
+              if(!envelopeOK(old.envelope)||old.envelope.providerGrantSha256!==a.providerGrantSha256||!grantOK(await tx.get(a.channel+"/"+old.envelope.grantId),old.envelope.grantId,project,stop))return null;
               if(url.pathname==="/transition-prepare"||url.pathname==="/transition-ready")return {state:"already_enrolled"};
               if(url.pathname==="/transition-finalize")return {enrolled:true};
               return null;
@@ -184,7 +195,7 @@ export class ArchiveConsentStore {
               return pending.state==="confirmed"?{state:"confirmed",newGrantId:pending.newGrantId}:{state:"awaiting_confirmation"};
             }
             if(url.pathname==="/transition-finalize"){
-              if(!exact(a,["channel","providerGrantSha256","envelope"])||!live||pending.state!=="confirmed"||pending.policySha256!==p.sha256||!envelopeOK(a.envelope)||a.envelope.providerGrantSha256!==pending.providerGrantSha256||a.envelope.grantId!==pending.newGrantId||!Number.isSafeInteger(pending.confirmedAt)||pending.confirmedAt>now||pending.confirmedAt>=pending.expiresAt||await tx.get(a.channel+"/"+pending.newGrantId))return null;
+              if(!exact(a,["channel","providerGrantSha256","envelope"])||!live||pending.state!=="confirmed"||pending.policySha256!==p.sha256||!envelopeOK(a.envelope)||a.envelope.providerGrantSha256!==pending.providerGrantSha256||a.envelope.grantId!==pending.newGrantId||!Number.isSafeInteger(pending.confirmedAt)||pending.confirmedAt>now||pending.confirmedAt>=pending.expiresAt||(stop&&pending.confirmedAt<=stop.cutoff)||await tx.get(a.channel+"/"+pending.newGrantId))return null;
               // Explicit browser confirmation + the same authenticated
               // provider grant are both required. Google validity is not
               // asserted here; it is recorded only after an actual refresh.
@@ -198,7 +209,7 @@ export class ArchiveConsentStore {
           if(url.pathname==="/scheduled-enroll"){
             if(!exact(a,["channel","envelope"])||!envelopeOK(a.envelope))return null;
             const c=await tx.get(a.channel+"/"+a.envelope.grantId);
-            if(!grantOK(c,a.envelope.grantId,project))return null;
+            if(!grantOK(c,a.envelope.grantId,project,stop))return null;
             if(old){
               if(!envelopeOK(old.envelope)||old.envelope.grantId!==a.envelope.grantId||old.envelope.providerGrantSha256!==a.envelope.providerGrantSha256)return null;
               // Retrying enrollment never overwrites a current or uncertain
@@ -213,12 +224,12 @@ export class ArchiveConsentStore {
             if(!old)return {state:"missing"};
             if(!envelopeOK(old.envelope))return {state:"blocked"};
             const c=await tx.get(a.channel+"/"+old.envelope.grantId);
-            if(!grantOK(c,old.envelope.grantId,project))return {state:"blocked"};
+            if(!grantOK(c,old.envelope.grantId,project,stop))return {state:"blocked"};
             return {state:old.refresh?"refresh_pending":"ready",grantId:old.envelope.grantId};
           }
           if(!old||!envelopeOK(old.envelope)||!valid(GRANT,a.grantId)||a.grantId!==old.envelope.grantId||!valid(GRANT,a.refreshId))return null;
           const c=await tx.get(a.channel+"/"+a.grantId);
-          if(!grantOK(c,a.grantId,project))return null;
+          if(!grantOK(c,a.grantId,project,stop))return null;
           if(url.pathname==="/scheduled-claim"){
             if(!exact(a,["channel","grantId","refreshId"])||old.refresh)return null;
             await tx.put(scheduledKey,{...old,refresh:{id:a.refreshId,startedAt:Date.now()}});
@@ -271,7 +282,7 @@ export class ArchiveConsentStore {
         if(!link||link.channel!==a.channel||!valid(GRANT,link.grantId))return answer({state:"missing"});
         const c=await this.storage.get(a.channel+"/"+link.grantId);
         const project=await this.storage.get(projectKey);
-        if(c?.state==="revoked"||blocked(c,project))return answer({state:"revoked"});
+        if(c?.state==="revoked"||blocked(c,project)||fullBlocked(c,await this.storage.get(fullStopKey)))return answer({state:"revoked"});
         if(c?.state!=="accepted"||c.channel!==a.channel||c.grantId!==link.grantId)return answer({state:"missing"});
         const p=configuredArchivePolicy(this.env);
         return answer({state:"accepted",verifiedAt:retentionPolicyMatches(p,c,a.existingLegacyCopy,a.existingThirdCopy)?c.verifiedAt:null});
@@ -281,17 +292,17 @@ export class ArchiveConsentStore {
       if(url.pathname==="/read"){
         const record=await this.storage.get(key);
         const project=await this.storage.get(projectKey);
-        return answer({record:record&&blocked(record,project)?{state:"revoked"}:record??null});
+        return answer({record:record&&(blocked(record,project)||fullBlocked(record,await this.storage.get(fullStopKey)))?{state:"revoked"}:record??null});
       }
       const grantSha256=url.pathname==="/bind-pilot"
         ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key))),x=>x.toString(16).padStart(2,"0")).join("")
         : null;
       const response=await this.storage.transaction(async tx=>{
         const old=await tx.get(key);
-        const project=await tx.get(projectKey);
+        const project=await tx.get(projectKey),stop=await tx.get(fullStopKey);
         if(url.pathname==="/google-valid"){
           const p=configuredArchivePolicy(this.env);
-          if(!p||!old||old.state!=="accepted"||blocked(old,project)||old.version!==p.version||
+          if(!p||!old||old.state!=="accepted"||blocked(old,project)||fullBlocked(old,stop)||old.version!==p.version||
              old.sha256!==p.sha256||old.policyUrl!==p.url||!Number.isSafeInteger(a.verifiedAt)||
              a.verifiedAt<old.acceptedAt||a.verifiedAt>Date.now()||
              (old.verifiedAt!==undefined&&a.verifiedAt<old.verifiedAt))return null;
@@ -300,7 +311,7 @@ export class ArchiveConsentStore {
         }
         if(url.pathname==="/bind-pilot"){
           const p=configuredArchivePolicy(this.env);
-          if(!p||!old||old.state!=="accepted"||blocked(old,project)||old.channel!==a.channel||old.grantId!==a.grantId||
+          if(!p||!old||old.state!=="accepted"||blocked(old,project)||fullBlocked(old,stop)||old.channel!==a.channel||old.grantId!==a.grantId||
             old.purpose!==CLOUD_CONSENT_PURPOSE||old.version!==p.version||old.sha256!==p.sha256||old.policyUrl!==p.url||
             !Number.isSafeInteger(old.acceptedAt)||old.acceptedAt<=0||old.acceptedAt>Date.now())return null;
           const prior=await tx.get("pilot/"+grantSha256);
@@ -316,7 +327,7 @@ export class ArchiveConsentStore {
           return {revoked:true};
         }
         const p=configuredArchivePolicy(this.env);
-        if(old?.state==="revoked"||blocked(a,project)||!p||a.purpose!==CLOUD_CONSENT_PURPOSE||a.version!==p.version||a.sha256!==p.sha256||a.policyUrl!==p.url||
+        if(old?.state==="revoked"||blocked(a,project)||fullBlocked(a,stop)||!p||a.purpose!==CLOUD_CONSENT_PURPOSE||a.version!==p.version||a.sha256!==p.sha256||a.policyUrl!==p.url||
           !Number.isSafeInteger(a.acceptedAt)||a.acceptedAt<=0||a.acceptedAt>Date.now())return null;
         const next={state:"accepted",channel:a.channel,grantId:a.grantId,purpose:a.purpose,version:a.version,sha256:a.sha256,policyUrl:a.policyUrl,acceptedAt:a.acceptedAt,verifiedAt:a.acceptedAt};
         if(old){

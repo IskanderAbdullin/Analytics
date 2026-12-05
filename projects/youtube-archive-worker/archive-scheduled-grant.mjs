@@ -146,8 +146,8 @@ export async function completeScheduledConsent(env,ctx,clock=Date.now){
  return {state:"enrolled"};
 }
 export async function stopScheduledConsent(env,ctx,clock=Date.now){
- const {c}=await transitionContext(env,ctx,clock);
- const x=await exchange(env,"/scheduled-stop",{channel:c.channel});
+ await verifiedProviderBinding(env,ctx,clock);
+ const x=await exchange(env,"/scheduled-stop",{channel:env.YOUTUBE_OWNER_CHANNEL_ID});
  need(x?.stopped===true,"scheduled_transition_conflict");
  return {stopped:true,googleRevoked:false};
 }

@@ -5,6 +5,7 @@ import {FULL_ARCHIVE_POLICY,FULL_ARCHIVE_NOTICE_BINDING} from "./archive-full-no
 import {enrollScheduledOwnerGrant,openScheduledOwnerGrant,prepareScheduledConsent,completeScheduledConsent,stopScheduledConsent,SCHEDULED_CONSENT_PATH} from "./archive-scheduled-grant.mjs";
 import {scheduledConsentPage} from "./archive-full-consent-page.mjs";
 import {ORIGIN,READ} from "./oauth-logic.mjs";
+import core from "./worker.mjs";
 const owner="UC"+"a".repeat(22),grant="12345678-1234-4123-8123-123456789abc",other="12345678-1234-4123-8123-123456789abd";
 const providerBinding="d".repeat(64);
 const initial="synthetic-refresh-fixture",rotated="synthetic-rotated-fixture",access="synthetic-access-fixture";
@@ -133,13 +134,42 @@ test("same stable provider grant must finalize; another authenticated grant or u
  f.ctx.auth.userId=owner;assert.deepEqual(await f.complete(),{state:"enrolled"});
 });
 test("expired challenge and local stop cannot enroll or revive a prior confirmation; legacy consent stays intact",async()=>{
- const f=transitionFixture();await f.accept();let p=await f.prepare();
+ const f=transitionFixture();f.data.set(owner+"/"+grant,{state:"accepted",channel:owner,grantId:grant,purpose:"youtube-caption-to-private-github-v1",version:"archive-cloud-v3",sha256:"a".repeat(64),policyUrl:FULL_ARCHIVE_POLICY.url,acceptedAt:Date.now()-1000,verifiedAt:Date.now()-1000});const legacy=structuredClone(f.data.get(owner+"/"+grant));let p=await f.prepare();
  f.data.get("transition/"+owner).expiresAt=Date.now()-1;assert.equal((await f.post(p.confirmationCode)).status,400);
  p=await f.prepare();assert.equal((await f.post(p.confirmationCode)).status,200);
  assert.deepEqual(await stopScheduledConsent(f.env,f.ctx),{stopped:true,googleRevoked:false});assert.deepEqual(await f.complete(),{state:"missing"});
- assert.equal(await verifyArchiveConsent(f.env,owner,grant),true);
+ assert.deepEqual(f.data.get(owner+"/"+grant),legacy);
  p=await f.prepare();await f.post(p.confirmationCode);await f.complete();
  const scheduledId=f.data.get("scheduled/"+owner).envelope.grantId;
  await stopScheduledConsent(f.env,f.ctx);assert.equal(f.data.has("scheduled/"+owner),false);
- await assert.rejects(()=>verifyArchiveConsent(f.env,owner,scheduledId),/owner_consent_required/);assert.equal(await verifyArchiveConsent(f.env,owner,grant),true);
+ await assert.rejects(()=>verifyArchiveConsent(f.env,owner,scheduledId),/owner_consent_required/);assert.deepEqual(f.data.get(owner+"/"+grant),legacy);
+});
+
+test("local stop remains reachable with disabled flags, missing key or changed policy; cannot resurrect prior full grants",async()=>{
+ const f=transitionFixture();const p=await f.prepare();await f.post(p.confirmationCode);await f.complete();
+ const old=f.data.get("scheduled/"+owner),id=old.envelope.grantId;
+ // Corrupt the active envelope binding and remove its key: a local stop
+ // still records the cutoff and removes encrypted material.
+ old.envelope.clientSha256="b".repeat(64);
+ delete f.env.ARCHIVE_SCHEDULED_GRANT_KEY;f.env.ARCHIVE_SCHEDULED_GRANTS_ENABLED="false";f.env.ARCHIVE_FULL_CONSENT_TRANSITION_ENABLED="false";f.env.ARCHIVE_CONSENT_POLICY_VERSION="archive-cloud-v3";
+ assert.deepEqual(await stopScheduledConsent(f.env,f.ctx),{stopped:true,googleRevoked:false});
+ assert.equal(f.data.has("scheduled/"+owner),false);assert.ok(f.data.has("full-stop/"+owner));
+ f.env.ARCHIVE_CONSENT_POLICY_VERSION=FULL_ARCHIVE_POLICY.version;
+ await assert.rejects(()=>verifyArchiveConsent(f.env,owner,id),/owner_consent_required/);
+});
+test("authenticated MCP local controls require exact arguments and never request a Google bearer",async()=>{
+ const calls=[];const env={allowedChannel:owner,cloudArchiveEnv:{},getGoogleBearer:async()=>{throw Error("unexpected Google request")},fullArchiveControl:{prepare:async()=>{calls.push("prepare");return {state:"awaiting_confirmation"}},complete:async()=>{calls.push("complete");return {state:"enrolled"}},stop:async()=>{calls.push("stop");return {stopped:true,googleRevoked:false}}}};
+ const rpc=(method,params={})=>core.fetch(new Request("https://fixture.invalid/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}),env).then(r=>r.json());
+ const list=(await rpc("tools/list")).result.tools.map(x=>x.name);
+ assert.ok(list.includes("youtube_cloud_archive_full_consent_prepare"));assert.ok(list.includes("youtube_cloud_archive_full_consent_stop"));
+ const call=(name,args={})=>rpc("tools/call",{name:"youtube_cloud_archive_full_consent_"+name,arguments:args});
+ assert.equal((await call("prepare",{code:"not-allowed"})).result.isError,true);
+ assert.equal((await call("stop")).result.isError,true);assert.deepEqual(calls,[]);
+ await call("prepare");await call("complete");await call("stop",{confirm:"stop-full-archive"});assert.deepEqual(calls,["prepare","complete","stop"]);
+ env.fullArchiveControl={stop:env.fullArchiveControl.stop};
+ const only=(await rpc("tools/list")).result.tools.map(x=>x.name);
+ assert.ok(only.includes("youtube_cloud_archive_full_consent_stop"));assert.equal(only.includes("youtube_cloud_archive_full_consent_prepare"),false);
+ assert.equal((await call("complete")).result.isError,true);
+ delete env.getGoogleBearer;
+ assert.equal((await call("stop",{confirm:"stop-full-archive"})).result.isError,true);
 });
