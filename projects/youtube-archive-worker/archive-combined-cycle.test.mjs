@@ -160,3 +160,20 @@ test("invented source observation time cannot extend retention or write a destin
   assert.equal(f.queue.status().coveredVideos,0);
  }finally{f.close()}
 });
+
+test("newly observed source deadline controls future planning without rewriting the original job",async()=>{
+ const f=fixture({newDeadline:true});try{
+  f.advance(7*86400000);f.observe();
+  assert.equal((await f.cycle.runOnce()).outcome,"asset_verified");
+  const row=f.queue.one("SELECT * FROM archive_queue_jobs WHERE video_id=?",videoId);
+  assert.equal(row.expires_ms,base+QUEUE_SOURCE_TTL_MS);
+  assert.equal(row.result_expires_ms,base+7*86400000+QUEUE_SOURCE_TTL_MS);
+  f.advance(17*86400000);
+  const now=base+24*86400000;
+  f.queue.observeCatalog({observedUtc:iso(now),sourceExpiresUtc:iso(now+QUEUE_SOURCE_TTL_MS),videos:[{videoId,channelId:owner,privacyStatus:"private",durationSeconds:30}]});
+  assert.equal(f.queue.planCombined().length,0);
+  f.advance(6*86400000);
+  assert.equal(f.queue.planCombined().length,1);
+  assert.deepEqual(f.queue.one("SELECT * FROM archive_queue_jobs WHERE operation_id=?",row.operation_id),row);
+ }finally{f.close()}
+});
