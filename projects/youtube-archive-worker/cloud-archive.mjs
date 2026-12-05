@@ -124,7 +124,25 @@ function github(env,fetcher){
     const approved=await Promise.all(c.map(async x=>eq(x?.login,owner)||eq(x?.login,"donshoute-lang")||(typeof x?.login==="string"&&await hash(encoder.encode(x.login.toLowerCase()))===ARCHIVE_APPROVED_COLLABORATOR_SHA256)));
     need(approved.every(Boolean),"archive_collaborator_not_approved");
    need(/^[A-Za-z0-9_.-]+$/.test(r.default_branch),"unexpected_default_branch");return r.default_branch},
- async releases(){const rows=await probe("release_list",path+"/releases?per_page=100");need(Array.isArray(rows)&&rows.length<100,"release_inventory_incomplete");return rows.filter(r=>{if(PILOT_TAGS.includes(r.tag_name)||PILOT_TAGS.includes(r.name))return true;try{return JSON.parse(r.body)?.schema===MARK}catch{return false}})},
+ async releases(){
+  // Full archive drafts may grow well beyond a single 100-item page.
+  // Only legacy pilot records are returned; unrelated/full-archive drafts
+  // are never inspected as pilot assets or purged by the legacy maintenance.
+  // Use fixed same-repository page numbers; never follow an arbitrary URL.
+  const seen=new Set(),pilots=[];
+  for(let page=1;page<=100;page++){
+   const rows=await probe("release_list",path+"/releases?per_page=100"+(page===1?"":"&page="+page));
+   need(Array.isArray(rows)&&rows.length<=100,"release_inventory_incomplete");
+   for(const r of rows){
+    need(Number.isSafeInteger(r?.id)&&r.id>0&&!seen.has(r.id),"release_inventory_incomplete");
+    seen.add(r.id);
+    let marked=false;try{marked=JSON.parse(r.body)?.schema===MARK}catch{}
+    if(PILOT_TAGS.includes(r.tag_name)||PILOT_TAGS.includes(r.name)||marked)pilots.push(r);
+   }
+   if(rows.length<100)return pilots;
+  }
+  throw Error("release_inventory_incomplete");
+ },
  async readRelease(rid){need(Number.isSafeInteger(rid)&&rid>0,"release_identity");return api(path+"/releases/"+rid,"GET",undefined,true)},
  async readClaim(tag=TAG){need(PILOT_TAGS.includes(tag),"invalid_pilot_generation");const r=await request("https://api.github.com"+path+"/git/ref/tags/"+tag,"GET",undefined,undefined,true);if(r===null)return null;const ref=await r.json();need(ref?.ref==="refs/tags/"+tag&&ref.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(ref.object?.sha),"pilot_claim_identity_unverified");return ref.object.sha},
  async requireUnclaimed(tag=TAG){need(await this.readClaim(tag)===null,"existing_pilot_claim_reconcile")},
