@@ -39,6 +39,12 @@ jobs:
           node-version: '24'
       - name: Offline owner, consent, quota and archive tests
         run: node --test projects/youtube-archive-worker/*.test.mjs
+      - name: Install pinned local Worker runtime
+        working-directory: projects/youtube-archive-worker
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund @cloudflare/workers-oauth-provider@1.2.4 esbuild@0.25.12 wrangler@4.169.1
+      - name: Real workerd restart and private route checks (synthetic data only)
+        working-directory: projects/youtube-archive-worker
+        run: node archive-deployment-runtime-check.mjs
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: validate
