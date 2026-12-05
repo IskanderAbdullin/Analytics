@@ -11,7 +11,7 @@ export const QUEUE_RESERVATION_UNITS=291; // Conservative existing reservation, 
 const channelShape=/^UC[A-Za-z0-9_-]{22}$/;
 const videoShape=/^[A-Za-z0-9_-]{11}$/;
 const shaShape=/^[a-f0-9]{64}$/;
-const opShape=/^archive-q-[a-f0-9-]{36}$/;
+const opShape=/^archive-q-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const privacySet=new Set(["public","unlisted","private"]);
 const need=(condition,code)=>{if(!condition)throw new Error(code)};
 const valid=(re,value)=>typeof value==="string"&&re.test(value);
@@ -103,11 +103,26 @@ export class ArchiveQueue {
  insert(video,kind,track,observed,expires){
   const prior=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND kind=? AND track_sha256=? AND observed_ms=?",video,kind,track,observed);
   if(prior){need(prior.expires_ms===expires,"queue_job_conflict");return prior}
-  const active=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND kind=? AND track_sha256=? AND state IN('queued','claimed','unknown')",video,kind,track);
+  const active=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND track_sha256=? AND state IN('queued','claimed','unknown')",video,track);
   if(active)return active;
   const op="archive-q-"+crypto.randomUUID();
   this.sql.exec("INSERT INTO archive_queue_jobs(operation_id,video_id,kind,track_sha256,observed_ms,expires_ms,state) VALUES(?,?,?,?,?,?,'queued')",op,video,kind,track,observed,expires);
   return this.job(op);
+ }
+ // Plan only from fresh catalog evidence. A newer catalog observation by itself
+ // does not force a new scan when a prior scan and its assets remain fresh.
+ planInspections(limit=50){
+  need(integer(limit,1)&&limit<=50,"queue_plan_limit_invalid");
+  const now=this.now();
+  return this.tx(()=>{
+   this.recover(now);
+   const candidates=this.rows(`SELECT v.* FROM archive_queue_videos v
+    WHERE v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind=\'inspect\' AND (j.observed_ms=v.observed_ms OR j.state IN(\'queued\',\'claimed\',\'unknown\')))
+    AND (NOT EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind=\'inspect\' AND j.state=\'verified\' AND j.expires_ms>?)
+     OR EXISTS(SELECT 1 FROM archive_queue_jobs j WHERE j.video_id=v.video_id AND j.kind IN(\'download\',\'refresh\') AND j.state=\'verified\' AND j.asset_expires_ms<=? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.track_sha256=j.track_sha256 AND k.state=\'verified\' AND k.asset_expires_ms>?)))
+    ORDER BY v.observed_ms,v.video_id LIMIT ?`,now,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,now+QUEUE_REFRESH_LEAD_MS,limit);
+   return candidates.map(v=>jobView(this.insert(v.video_id,"inspect","",v.observed_ms,v.expires_ms)));
+  });
  }
  enqueueInspection(videoId){
   need(valid(videoShape,videoId),"queue_video_invalid");
@@ -178,9 +193,9 @@ export class ArchiveQueue {
    }
    const enqueued=[];
    for(const sha of receipt.trackSha256s){
-    const existing=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND track_sha256=? AND kind IN('download','refresh') AND state='verified' AND asset_expires_ms>? LIMIT 1",j.video_id,sha,now+QUEUE_REFRESH_LEAD_MS);
-    if(existing)continue;
-    enqueued.push(jobView(this.insert(j.video_id,"download",sha,e.observed,e.expires)));
+    const existing=this.one("SELECT * FROM archive_queue_jobs WHERE video_id=? AND track_sha256=? AND kind IN('download','refresh') AND state='verified' ORDER BY asset_expires_ms DESC LIMIT 1",j.video_id,sha);
+    if(existing&&existing.asset_expires_ms>now+QUEUE_REFRESH_LEAD_MS)continue;
+    enqueued.push(jobView(this.insert(j.video_id,existing?"refresh":"download",sha,e.observed,e.expires)));
    }
    this.sql.exec("UPDATE archive_queue_jobs SET state='verified',reason=?,receipt_sha256=?,claim_until_ms=NULL WHERE operation_id=?",receipt.trackSha256s.length?"tracks_found":"no_eligible_track",receipt.evidenceSha256,j.operation_id);
    return {replayed:false,job:jobView(this.job(j.operation_id)),enqueued};
@@ -219,7 +234,7 @@ export class ArchiveQueue {
    const catalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos").count);
    const freshCatalog=Number(this.one("SELECT COUNT(*) AS count FROM archive_queue_videos WHERE expires_ms>?",now).count);
    const coveredVideos=Number(this.one("SELECT COUNT(DISTINCT video_id) AS count FROM archive_queue_jobs WHERE state='verified' AND asset_expires_ms>?",now).count);
-   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind='inspect' AND j.state='verified' AND j.reason='no_eligible_track' AND j.observed_ms=v.observed_ms AND v.expires_ms>?",now).count);
+   const gaps=Number(this.one("SELECT COUNT(DISTINCT j.video_id) AS count FROM archive_queue_jobs j JOIN archive_queue_videos v ON v.video_id=j.video_id WHERE j.kind='inspect' AND j.state='verified' AND j.reason='no_eligible_track' AND j.expires_ms>? AND v.expires_ms>? AND NOT EXISTS(SELECT 1 FROM archive_queue_jobs k WHERE k.video_id=j.video_id AND k.kind='inspect' AND k.state='verified' AND k.observed_ms>j.observed_ms)",now,now).count);
    return {catalog,freshCatalog,coveredVideos,gaps,counts,paused:!!this.one("SELECT paused FROM archive_queue_identity WHERE singleton=1").paused,retentionDue:this.retentionDue().length};
   });
  }
