@@ -35,7 +35,7 @@ function fixture(options={},path=":memory:"){
     const read=async kind=>step(kind,async()=>{sourceCalls++;if(kind===options.failAt)throw Error("synthetic_transport_failure");return {httpStatus:200,value:null}});
     await read("channels");await read("videos");
     const out=options.outcome??"asset_verified";
-    const evidence={outcome:out,observedUtc:iso(now+(options.observationOffset??0)),sourceExpiresUtc:options.newDeadline?iso(now+QUEUE_SOURCE_TTL_MS):job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
+    const evidence={outcome:out,observedUtc:iso(now+(options.observationOffset??0)),sourceExpiresUtc:options.newDeadline?iso(now+(options.observationOffset??0)+QUEUE_SOURCE_TTL_MS):job.sourceExpiresUtc,trackSha256s:out==="asset_verified"?[track]:out==="multiple_eligible_tracks"?[track,track2]:[]};
     if(out!=="video_unavailable")await read("captions");
     if(out!=="asset_verified")return evidence;
     if(!options.skipDownload)await read("caption_content");
