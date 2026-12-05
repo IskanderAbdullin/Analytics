@@ -270,7 +270,10 @@ export class ArchiveQueue {
   need(exact(receipt,["operationId","videoId","outcome","observedUtc","sourceExpiresUtc","trackSha256s","asset"])&&valid(videoShape,receipt.videoId)&&["asset_verified","no_eligible_track","video_unavailable","multiple_eligible_tracks"].includes(receipt.outcome)&&Array.isArray(receipt.trackSha256s)&&receipt.trackSha256s.length<=100&&receipt.trackSha256s.every(x=>valid(shaShape,x)&&x!=="0".repeat(64))&&new Set(receipt.trackSha256s).size===receipt.trackSha256s.length,"queue_combined_receipt_invalid");
   const now=this.now(),e=this.evidence(receipt.observedUtc,receipt.sourceExpiresUtc,now),j=this.job(receipt.operationId);
   need(j?.kind==="combined"&&j.video_id===receipt.videoId&&["claimed","unknown","verified"].includes(j.state),"queue_combined_identity_mismatch");
-  need(e.observed>=j.observed_ms&&e.expires<=j.expires_ms,"queue_combined_deadline_mismatch");
+  // Catalog expiry bounds admission, not newly fetched bytes. Only the exact
+  // journaled videos read may establish a newer observation and retention window.
+  const videoStep=this.one("SELECT completed_utc,http_status FROM quota_source_journal WHERE operation_id=? AND kind='videos'",j.operation_id);
+  need(e.observed>=j.observed_ms&&e.observed<j.expires_ms&&videoStep?.http_status===200&&videoStep.completed_utc===receipt.observedUtc,"queue_combined_deadline_mismatch");
   const tracks=[...receipt.trackSha256s].sort(),a=receipt.asset;
   let asset=null;
   if(receipt.outcome==="asset_verified"){
