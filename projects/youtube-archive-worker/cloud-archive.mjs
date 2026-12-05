@@ -1,4 +1,5 @@
 import {FULL_ARCHIVE_POLICY} from "./archive-full-notice.mjs";
+import {FULL_QUEUE_OPERATION} from "./archive-full-quota-plan.mjs";
 import {isSequentialArchivePolicy} from "./archive-sequential-policy.mjs";
 import {configuredArchivePolicy,verifyArchiveConsent,revokeArchiveConsent,bindArchivePilot,archivePilotConsentState} from "./archive-consent.mjs";
 import {pilotAuthorization,pilotRequestDigest} from "./quota-pilot-activation.mjs";
@@ -139,9 +140,55 @@ function github(env,fetcher){
  async assets(rid){const a=await api(path+"/releases/"+rid+"/assets?per_page=100");need(Array.isArray(a)&&a.length<=1,"unexpected_assets");return a},
  async upload(rid,raw){return (await request("https://uploads.github.com"+path+"/releases/"+rid+"/assets?name=caption.srt","POST",raw)).json()},
  async readback(aid){const r=await fetcher("https://api.github.com"+path+"/releases/assets/"+aid,{headers:{...headers,Accept:"application/octet-stream"},redirect:"manual"});if(r.status===200)return bytes(r);need(r.status===302,"asset_readback_failed");const u=new URL(r.headers.get("location"));need(u.protocol==="https:"&&["release-assets.githubusercontent.com","objects.githubusercontent.com","github-releases.githubusercontent.com"].includes(u.hostname)&&!u.username&&!u.password&&!u.port,"asset_redirect_denied");const body=await fetcher(u,{redirect:"manual"});need(body.status===200,"asset_readback_failed");return bytes(body)},
+ // Full-archive operation transport: the random durable operation ID is the
+ // claim namespace. Pilot tags, releases and assets are never selected here.
+ fullOperation(operationId){
+  need(typeof operationId==="string"&&FULL_QUEUE_OPERATION.test(operationId),"full_destination_operation_invalid");
+  const tag="archive-full-v1-"+operationId.slice("archive-q-".length),ref="refs/tags/"+tag;
+  const refPath=()=>path+"/git/ref/tags/"+tag;
+  const positive=n=>Number.isSafeInteger(n)&&n>0;
+  const readClaim=async()=>{const r=await api(refPath(),"GET",undefined,true);if(r===null)return null;
+   need(r?.ref===ref&&r.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(r.object.sha),"full_destination_claim_identity");return r.object.sha};
+  const match=(r,rid,body)=>r?.id===rid&&positive(rid)&&r.tag_name===tag&&r.name===tag&&r.draft===true&&r.prerelease===false&&r.body===body;
+  const releasePath=rid=>{need(positive(rid),"full_destination_release_identity");return path+"/releases/"+rid};
+  const verifyRelease=async(rid,body)=>{need(match(await api(releasePath(rid)),rid,body),"full_destination_release_readback");};
+  const self=this;
+  return {
+   async claim(branch){
+    need(await readClaim()===null,"full_destination_claim_exists");
+    need(typeof branch==="string"&&/^[A-Za-z0-9_.-]+$/.test(branch),"full_destination_branch_invalid");
+    const b=await api(path+"/git/ref/heads/"+encodeURIComponent(branch));
+    need(b?.ref==="refs/heads/"+branch&&b.object?.type==="commit"&&/^[a-f0-9]{40}$/.test(b.object.sha),"full_destination_branch_identity");
+    const sha=b.object.sha,made=await api(path+"/git/refs","POST",{ref,sha});
+    need(made?.ref===ref&&made.object?.type==="commit"&&made.object.sha===sha&&await readClaim()===sha,"full_destination_claim_unverified");
+    return sha;
+   },
+   async verifyClaim(sha){need(await readClaim()===sha,"full_destination_claim_changed")},
+   async create(body){need(typeof body==="string"&&body.length<=4096,"full_destination_metadata_invalid");
+    const r=await api(path+"/releases","POST",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
+    need(match(r,r?.id,body),"full_destination_release_identity");await verifyRelease(r.id,body);return r.id;},
+   verifyRelease,
+   async assets(rid){const rows=await self.assets(rid);return rows},
+   async upload(rid,raw){need(positive(rid),"full_destination_release_identity");return self.upload(rid,raw)},
+   async readback(aid){need(positive(aid),"full_destination_asset_identity");return self.readback(aid)},
+   async finish(rid,body){need(typeof body==="string"&&body.length<=4096,"full_destination_metadata_invalid");
+    const r=await api(releasePath(rid),"PATCH",{tag_name:tag,name:tag,draft:true,prerelease:false,body});
+    need(match(r,rid,body),"full_destination_release_identity");await verifyRelease(rid,body);
+   }
+  };
+ },
  async deleteAsset(aid){await api(path+"/releases/assets/"+aid,"DELETE");need(await api(path+"/releases/assets/"+aid,"GET",undefined,true)===null,"asset_absence_unverified")},
  async deleteRelease(rid){await api(path+"/releases/"+rid,"DELETE");need(await api(path+"/releases/"+rid,"GET",undefined,true)===null,"release_absence_unverified")}
  };
+}
+// Trusted internal transport only. Production construction must call
+// prepareArchiveEnv on its own Worker bindings, never accept MCP inputs.
+// The existing exact repo ID, private visibility, token owner and collaborator
+// checks apply before any mutation of a full archive operation.
+export function createFullArchiveGitHubTransport(preparedEnv,fetcher=fetch){
+ need(preparedEnv?.archiveDestinationVerified===true&&hex(preparedEnv.archiveRepositoryIdDigest),"full_destination_not_verified");
+ const gh=github(preparedEnv,fetcher);
+ return {check:()=>gh.check(),operation:op=>gh.fullOperation(op)};
 }
 function metaOf(r){let m;try{m=JSON.parse(r.body)}catch{};need(PILOT_TAGS.includes(r.tag_name)&&r.name===r.tag_name&&r.draft===true&&Number.isSafeInteger(r.id)&&r.id>0&&m?.schema===MARK&&Number.isFinite(Date.parse(m.expiresUtc))&&["intent","verified"].includes(m.phase)&&validId(m.videoId)&&hex(m.trackSha256)&&(m.consentGrantSha256===undefined||hex(m.consentGrantSha256))&&(r.tag_name===TAG?m.generation===undefined:m.generation===generationOf(r.tag_name)&&hex(m.operationSha256)&&hex(m.consentGrantSha256))&&(r.tag_name!==TAG3||m.phase!=="verified"||Number.isSafeInteger(m.assetId)&&m.assetId>0&&Number.isSafeInteger(m.size)&&m.size>0&&hex(m.sha256)&&Number.isSafeInteger(m.cues)&&m.cues>0),"unexpected_pilot_release");return m}
 function inventory(rows){need(rows.length<=PILOT_TAGS.length&&new Set(rows.map(r=>r.tag_name)).size===rows.length&&new Set(rows.map(r=>r.id)).size===rows.length,"ambiguous_release");return rows.map(r=>({r,m:metaOf(r)}))}
