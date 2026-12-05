@@ -1,5 +1,6 @@
 import { configuredArchivePolicy } from "./archive-consent.mjs";
 import { ORIGIN } from "./oauth-logic.mjs";
+import { FULL_ARCHIVE_NOTICE_TEXT, FULL_ARCHIVE_NOTICE_BINDING, FULL_ARCHIVE_NOTICE_BYTES, isFullArchivePolicy } from "./archive-full-notice.mjs";
 
 export const ARCHIVE_NOTICE_PATH = "/privacy";
 export const ARCHIVE_NOTICE_URL = ORIGIN + ARCHIVE_NOTICE_PATH;
@@ -10,12 +11,16 @@ const encoder = new TextEncoder();
 // byte identity and destination, not the accuracy or legal sufficiency of text.
 export function archivePublicationShape(env) {
   const policy = configuredArchivePolicy(env);
-  const text = env?.ARCHIVE_CONSENT_POLICY_TEXT;
+  const binding = env?.ARCHIVE_CONSENT_POLICY_TEXT;
+  const bundled = binding === FULL_ARCHIVE_NOTICE_BINDING;
+  if (bundled && !isFullArchivePolicy(policy)) return null;
+  if (isFullArchivePolicy(policy) && !bundled) return null;
+  const text = bundled ? FULL_ARCHIVE_NOTICE_TEXT : binding;
   if (!policy || policy.url !== ARCHIVE_NOTICE_URL ||
       typeof text !== "string" || !text.trim() || text.startsWith("\uFEFF") ||
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) return null;
   const bytes = encoder.encode(text);
-  if (bytes.length > MAX_NOTICE_BYTES || new TextDecoder().decode(bytes) !== text) return null;
+  if ((bundled ? bytes.length !== FULL_ARCHIVE_NOTICE_BYTES : bytes.length > MAX_NOTICE_BYTES) || new TextDecoder().decode(bytes) !== text) return null;
   return { policy, text, bytes };
 }
 
