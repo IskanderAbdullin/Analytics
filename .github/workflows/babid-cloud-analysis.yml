@@ -76,3 +76,72 @@ jobs:
         run: |
           echo "Only Analytics project source and synthetic fixtures were tested." >> "$GITHUB_STEP_SUMMARY"
           echo "No private repository checkout, no tokens and no trading data were used." >> "$GITHUB_STEP_SUMMARY"
+
+  windows-dotnet-toolchain-probe:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/research/windows-dotnet-toolchain-probe-20261207'
+    name: Public synthetic Windows .NET toolchain probe
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inventory pinned SDK, runtime and reference pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedSdk = '10.0.402'
+          $expectedRuntime = '10.0.13'
+          $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+          if (-not $dotnet) {
+            'dotnet executable: missing' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            'PINNED_TOOLCHAIN=NOT_PRESENT' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            exit 0
+          }
+          $root = Split-Path -Parent $dotnet.Source
+          $sdks = @(dotnet --list-sdks)
+          $runtimes = @(dotnet --list-runtimes)
+          $sdkFound = [bool]($sdks | Where-Object { $_ -match '^10\.0\.402(\s|$)' })
+          $runtimeFound = [bool]($runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App 10\.0\.13(\s|$)' })
+          $refPack = Join-Path $root 'packs\Microsoft.NETCore.App.Ref\10.0.13'
+          $refFound = Test-Path $refPack
+          $lines = @(
+            '# Public Windows .NET toolchain probe',
+            '',
+            "Runner OS: $env:RUNNER_OS",
+            "Image OS: $env:ImageOS",
+            "Image version: $env:ImageVersion",
+            "dotnet path: $($dotnet.Source)",
+            '',
+            'Installed SDKs:',
+            ($sdks -join "`n"),
+            '',
+            'Installed runtimes:',
+            ($runtimes -join "`n"),
+            '',
+            "SDK 10.0.402: $sdkFound",
+            "Microsoft.NETCore.App 10.0.13: $runtimeFound",
+            "Microsoft.NETCore.App.Ref 10.0.13: $refFound"
+          )
+          $lines | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($sdkFound -and $runtimeFound -and $refFound) {
+            $csc = Join-Path $root 'sdk\10.0.402\Roslyn\bincore\csc.dll'
+            $refDir = Join-Path $refPack 'ref\net10.0'
+            if ((Test-Path $csc) -and (Test-Path $refDir)) {
+              $source = Join-Path $env:RUNNER_TEMP 'SyntheticProbe.cs'
+              $output = Join-Path $env:RUNNER_TEMP 'SyntheticProbe.dll'
+              Set-Content -Path $source -Value 'public static class Program { public static void Main() {} }' -Encoding utf8
+              $references = @(Get-ChildItem -Path $refDir -Filter '*.dll' | ForEach-Object { "/reference:$($_.FullName)" })
+              $compileArgs = @('-noconfig','-nostdlib+','-target:exe','-langversion:latest',"-out:$output") + $references + @($source)
+              & $dotnet.Source $csc @compileArgs
+              if ($LASTEXITCODE -ne 0) { throw "Synthetic compiler probe failed with exit code $LASTEXITCODE" }
+              $runtimeConfig = [IO.Path]::ChangeExtension($output, '.runtimeconfig.json')
+              Set-Content -Path $runtimeConfig -Value '{"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.NETCore.App","version":"10.0.13"}}}' -NoNewline -Encoding utf8
+              & $dotnet.Source $output
+              if ($LASTEXITCODE -ne 0) { throw "Synthetic runtime probe failed with exit code $LASTEXITCODE" }
+              'SYNTHETIC_COMPILE_AND_RUN=PASS' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            } else {
+              'SYNTHETIC_COMPILE_AND_RUN=SKIPPED_COMPILER_OR_REFERENCE_PACK_MISSING' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            }
+          } else {
+            'SYNTHETIC_COMPILE_AND_RUN=SKIPPED_PINNED_TOOLCHAIN_NOT_PRESENT' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+          'Scope: public synthetic only; no private checkout, project source, artifacts, credentials or trading data.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
