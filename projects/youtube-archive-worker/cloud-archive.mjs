@@ -96,7 +96,7 @@ export function validateSrt(raw,duration=18000){
  for(const block of blocks){const lines=block.split("\n"),m=lines[1]?.match(/^(\d{2}):([0-5]\d):([0-5]\d),(\d{3}) --> (\d{2}):([0-5]\d):([0-5]\d),(\d{3})$/);need(/^\d+$/.test(lines[0])&&m&&lines.slice(2).join("").trim(),"invalid_srt");const a=ms(m),b=ms(m.slice(4));need(a>=previous&&b>a&&b<=duration,"invalid_timing");previous=a}
  return blocks.length;
 }
-function github(env,fetcher){
+export function github(env,fetcher){
  need(ready(env),"archive_not_configured");need(env.archiveDestinationVerified!==false,"archive_repository_configuration_mismatch");let path="/repos/"+env.ARCHIVE_REPOSITORY;const owner=env.ARCHIVE_REPOSITORY.split("/")[0];
  const headers={Authorization:"Bearer "+env.ARCHIVE_GITHUB_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"owner-cloud-archive"};
  const request=async(url,method="GET",body,accept,missing=false)=>{

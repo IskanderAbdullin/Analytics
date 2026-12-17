@@ -1,0 +1,196 @@
+import {ORIGIN,CALLBACK,configured,googleAuthorize,googleToken,checkOwner} from "./oauth-logic.mjs";
+import {prepareArchiveEnv,github,validateSrt} from "./cloud-archive.mjs";
+const encoder=new TextEncoder();
+const queue=env=>env.ARCHIVE_CONSENT.get(env.ARCHIVE_CONSENT.idFromName("scheduled-captions-v1"));
+const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8",
+ "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com"};
+const page=(body,status=200,cookie={})=>new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Архив YouTube</title><h1>Архив субтитров YouTube</h1>'+body+'</html>',{status,headers:{...headers,...cookie}});
+const notice=`<p>Для владельца настроенного канала. Каждые пять минут Cloudflare продолжает обход ваших видео и скачивает доступные дорожки SRT в закрытый GitHub Releases. Используется вся доступная квота. YouTube не изменяется.</p>
+<p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. Если обновить их не удалось, копии удаляются до истечения 30 дней.</p>
+<p>Для остановки и удаления данных этой очереди отзовите доступ приложения в <a href="https://myaccount.google.com/connections">Google</a>. Это также отключит другие подключения приложения. Очистка запускается после обнаружения отзыва. Оригиналы на YouTube сохраняются.</p>
+<p><a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Политика Google</a> · <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a></p>
+<form method="post" action="/archive/start"><label><input type="checkbox" required name="agree" value="1">Принимаю условия YouTube и разрешаю постоянное архивирование с указанной обработкой данных.</label><p><button>Подключить через Google</button></p></form>`;
+export function scheduledArchive(env){return env.ARCHIVE_CONSENT?.idFromName?queue(env).runArchive():undefined}
+export async function entry(req,env){
+ const url=new URL(req.url),state=url.searchParams.get("state")||"";
+ if(url.pathname!=="/archive/start"&&!(url.pathname==="/callback"&&state.startsWith("archive.")))return null;
+ try{
+  if(url.origin!==ORIGIN||!configured(env)||!env.ARCHIVE_CONSENT)return page("Конфигурация недоступна",503);
+  if(url.pathname==="/archive/start"){
+   if(req.method==="GET")return page(notice);
+   if(req.method!=="POST"||req.headers.get("Origin")!==ORIGIN||(await req.formData()).get("agree")!=="1")return page("Требуется согласие",403);
+   const verifier=crypto.randomUUID()+crypto.randomUUID();
+   const nonce=await hash(encoder.encode(verifier));
+   return new Response(null,{status:303,headers:{...headers,Location:await googleAuthorize(env,"archive."+nonce,verifier),
+    "Set-Cookie":"__Host-archive="+verifier+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600"}});
+  }
+  const verifier=req.headers.get("Cookie")?.match(/(?:^|; *)__Host-archive=([a-f0-9-]{72})(?:;|$)/)?.[1];
+  const code=url.searchParams.get("code");
+  if(!verifier||state!=="archive."+await hash(encoder.encode(verifier))||!code||req.method!=="GET")return page("Подключение отменено или истекло. <a href='/archive/start'>Начать заново</a>",400);
+  const t=await googleToken(env,{grant_type:"authorization_code",code,redirect_uri:CALLBACK,code_verifier:verifier});
+  if(!await checkOwner(env,t.accessToken))return page("Канал не подтверждён. Проверьте выбор канала и квоту YouTube.",403);
+  const dest=github(await prepareArchiveEnv(env),fetch);
+  await dest.check();
+  await queue(env).enableArchive(t.refreshToken);
+  return page("Канал и закрытый репозиторий подтверждены. Очередь включена. Первый цикл начнётся в течение пяти минут.",200,{"Set-Cookie":"__Host-archive=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"});
+ }catch{return page("Не удалось подключить архив. Проверьте доступ Google и GitHub.",502)}
+}
+const day = 86400000;
+const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
+  x=>x.toString(16).padStart(2,"0")).join("");
+const pacific = () => new Date().toLocaleDateString("sv-SE",{timeZone:"America/Los_Angeles"});
+async function json(r,source){
+  if(!r.ok) throw Error(source+" HTTP "+r.status);
+  return r.json();
+}
+export async function run(env,db){
+ const grant=await db.get("grant");
+ if(!grant)return;
+ const e=await prepareArchiveEnv(env);
+ const owner=e.YOUTUBE_OWNER_CHANNEL_ID;
+ if(!e.archiveDestinationVerified||grant.owner!==owner)throw Error("archive configuration changed");
+ const dest=github(e,fetch);
+ await dest.check();
+ const repo=dest.path.slice(7),api="https://api.github.com"+dest.path;
+ const gh=(url,init={})=>fetch(url,{...init,redirect:"manual",headers:{
+   "User-Agent":"owner-caption-archive",Authorization:"Bearer "+e.ARCHIVE_GITHUB_TOKEN,...init.headers}});
+ const exhausted=await db.get("quotaDay")===pacific();
+ let token;
+ if(grant.refreshToken&&(!exhausted||Date.now()-grant.checked>day)){
+  try{
+   token=await googleToken(e,{grant_type:"refresh_token",refresh_token:grant.refreshToken},grant);
+   await db.put("grant",{...grant,refreshToken:token.refreshToken,checked:Date.now()});
+  }catch(err){
+   if(err.diagnosticStage==="google_token_invalid_grant"){
+    delete grant.refreshToken; await db.put("grant",grant);
+   }else console.warn("OAuth refresh unavailable");
+  }
+ }
+ const deleting=!grant.refreshToken;
+ const expired=await db.list({prefix:"expiry:",limit:12});
+ for(const [k,a] of expired){
+  if(!deleting&&a.until>Date.now())break;
+  const path=api+"/releases/assets/"+a.id;
+  const current=await gh(path);
+  if(current.status!==404){
+   if((await json(current,"inspect")).name!==a.name)throw Error("asset identity changed");
+   const removed=await gh(path,{method:"DELETE"});
+   if(!removed.ok&&removed.status!==404)throw Error("cleanup failed");
+  }
+  await db.delete([k,"asset:"+a.id]);
+ }
+ if(deleting){if(expired.size<12)await db.deleteAll();return}
+ if(exhausted||!token)return;
+ const q=await db.get("cursor")||{scanAt:0};
+ const now=Date.now();
+ const pending=async()=>await db.list({prefix:"due:",end:"due:"+(Date.now()+1),limit:5});
+ if(q.scanAt>now&&!(await pending()).size)return;
+    const yt=async (route,params)=>{
+      const r=await fetch("https://www.googleapis.com/youtube/v3/"+route+"?"+new URLSearchParams(params),
+        {headers:{Authorization:"Bearer "+token.accessToken},redirect:"error"});
+      if(!r.ok){
+        const reason=(await r.json().catch(()=>({}))).error?.errors?.[0]?.reason;
+        if(["quotaExceeded","dailyLimitExceeded"].includes(reason)){
+          await db.put("quotaDay",pacific());
+          throw Error("daily quota");
+        }
+        if(r.status===404||reason==="forbidden") throw Error("track unavailable");
+        throw Error("YouTube HTTP "+r.status);
+      }
+      return r;
+    };
+    const ch=(await (await yt("channels",{mine:"true",part:"contentDetails"})).json()).items.find(c=>c.id===owner);
+    if(!ch) throw Error("wrong channel");
+    if(Date.now()>=q.scanAt){
+      const page=await (await yt("playlistItems",{playlistId:ch.contentDetails.relatedPlaylists.uploads,
+        part:"contentDetails",maxResults:50,...(q.nextPage?{pageToken:q.nextPage}:{})})).json();
+      for(const item of page.items){
+        const id=item.contentDetails.videoId;
+        if(/^[\w-]{11}$/.test(id)&&!await db.get("video:"+id)){
+          const task="due:"+now+":"+id;
+          await db.put({[task]:id,["video:"+id]:{tracks:{}}});
+        }
+      }
+      q.nextPage=page.nextPageToken||"";
+      q.scanAt=q.nextPage?0:now+day;
+      await db.put("cursor",q);
+    }
+    const due=await pending();
+    if(!due.size)return;
+    const tag="owner-captions-v1";
+    let res=await gh(api+"/releases/tags/"+tag);
+    if(res.status===404) res=await gh(api+"/releases",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({tag_name:tag,name:"YouTube captions",draft:false,make_latest:"false"})});
+    const release=await json(res,"release");
+    if(release.tag_name!==tag||release.draft) throw Error("wrong destination");
+    const assetUrl=api+"/releases/"+release.id+"/assets";
+    const upload="https://uploads.github.com/repos/"+repo+"/releases/"+release.id+"/assets";
+    async function storeCaption(name,bytes,digest,existing){
+      let r=existing?null:await gh(upload+"?name="+encodeURIComponent(name),{method:"POST",
+        headers:{"Content-Type":"application/octet-stream"},body:bytes});
+      let asset;
+      if(existing) asset={name,size:bytes.byteLength,id:existing};
+      else if(r.status===422){
+        for(let page=1;!asset;page++){
+          const part=await json(await gh(assetUrl+"?per_page=100&page="+page),"find existing");
+          asset=part.find(a=>a.name===name);
+          if(!asset&&part.length<100) throw Error("upload rejected");
+        }
+      }else asset=await json(r,"upload");
+      if(asset.name!==name||asset.size!==bytes.byteLength) throw Error("size/name mismatch");
+      const expiry="expiry:"+(now+29*day)+":"+asset.id;
+      await db.transaction(async txn=>{
+        const previous=await txn.get("asset:"+asset.id);
+        if(previous&&previous!==expiry)await txn.delete(previous);
+        await txn.put("asset:"+asset.id,expiry);
+        await txn.put(expiry,{id:asset.id,name,until:now+29*day});
+      });
+      let data=await gh(api+"/releases/assets/"+asset.id,{headers:{Accept:"application/octet-stream"}});
+      if(data.status===302){
+        const url=new URL(data.headers.get("location"));
+        if(url.protocol!=="https:"||!url.hostname.endsWith(".githubusercontent.com")) throw Error("asset host");
+        data=await fetch(url,{redirect:"error"});
+      }
+      if(!data.ok||await hash(await data.arrayBuffer())!==digest) throw Error("readback mismatch");
+      return {id:asset.id,expiry};
+    }
+
+    for(const [task,videoId] of due){
+      const key="video:"+videoId,v=await db.get(key);
+      if(!v||v.due>now){await db.delete(task);continue}
+      try{
+        const list=await (await yt("captions",{part:"snippet",videoId})).json();
+        const tracks=list.items.filter(t=>t.snippet.videoId===videoId&&t.snippet.status==="serving");
+        // Resume partial multi-track work before spending quota twice.
+        const renewed=[];
+        for(const t of tracks){
+          const tid=await hash(new TextEncoder().encode(t.id));
+          const prev=v.tracks[tid];
+          renewed.push(tid);
+          if(prev&&prev.at>Date.now()-24*day&&prev.release===release.id) continue;
+          const bytes=await (await yt("captions/"+encodeURIComponent(t.id),{tfmt:"srt"})).arrayBuffer();
+          validateSrt(bytes,360000000);
+          const digest=await hash(bytes);
+          const lang=t.snippet.language.replace(/[^a-zA-Z0-9-]/g,"_");
+          const name=videoId+"."+lang+"."+tid.slice(0,16)+"."+digest+".srt";
+          const same=prev?.digest===digest&&prev.release===release.id&&await db.get(prev.expiry);
+          const asset=await storeCaption(name,bytes,digest,same?prev.id:null);
+          v.tracks[tid]={...asset,digest,release:release.id,at:now};
+          await db.transaction(async txn=>{
+            if(prev?.id===asset.id&&prev.expiry!==asset.expiry)await txn.delete(prev.expiry);
+            await txn.put(key,v);
+          });
+        }
+        v.due=tracks.length?Math.min(...renewed.map(t=>v.tracks[t].at))+24*day:now+7*day;
+      }catch(err){
+        if(err.message==="daily quota")return;
+        v.due=now+(err.message==="track unavailable"?day:3600000);
+        console.warn("Caption retry scheduled");
+      }
+      await db.transaction(async txn=>{
+        await txn.put(key,v);
+        await txn.put("due:"+v.due+":"+videoId,videoId);
+        await txn.delete(task);
+      });
+    }
+}
