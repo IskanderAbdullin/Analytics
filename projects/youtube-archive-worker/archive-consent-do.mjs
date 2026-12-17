@@ -20,6 +20,7 @@ export class ArchiveConsent extends DurableObject {
       if(err.message==="daily quota"){status.stage="quota";return}
       status.error=err.name==="TypeError"?"type":"exception";
       const code=/(?:HTTP |get_|post_)(\d{3})$/.exec(err.message);
+      if(!code&&err.name==="TypeError")status.error="type";
       if(code)status.http=Number(code[1]);
       throw err;
     }

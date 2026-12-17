@@ -93,8 +93,9 @@ export async function run(env,db,status={verified:0}){
  if(q.scanAt>now&&!(await pending()).size)return;
     const yt=async (route,params)=>{
       const r=await fetch("https://www.googleapis.com/youtube/v3/"+route+"?"+new URLSearchParams(params),
-        {headers:{Authorization:"Bearer "+token.accessToken},redirect:"error"});
+        {headers:{Authorization:"Bearer "+token.accessToken},redirect:"manual"});
       if(!r.ok){
+        status.http=r.status;
         const reason=(await r.json().catch(()=>({}))).error?.errors?.[0]?.reason;
         if(["quotaExceeded","dailyLimitExceeded"].includes(reason)){
           await db.put("quotaDay",pacific());
@@ -113,7 +114,7 @@ export async function run(env,db,status={verified:0}){
       ch=channels.items?.find(c=>c.id===owner);
       pageToken=channels.nextPageToken;
     }while(!ch&&pageToken);
-    if(!ch) throw Error("wrong channel");
+    if(!ch){status.stage="mismatch";throw Error("wrong channel")}
     if(Date.now()>=q.scanAt){
       status.stage="playlist";
       const page=await (await yt("playlistItems",{playlistId:ch.contentDetails.relatedPlaylists.uploads,
@@ -167,7 +168,7 @@ export async function run(env,db,status={verified:0}){
       if(data.status===302){
         const url=new URL(data.headers.get("location"));
         if(url.protocol!=="https:"||!url.hostname.endsWith(".githubusercontent.com")) throw Error("asset host");
-        data=await fetch(url,{redirect:"error"});
+        data=await fetch(url,{redirect:"manual"});
       }
       if(!data.ok||await hash(await data.arrayBuffer())!==digest) throw Error("readback mismatch");
       return {id:asset.id,expiry};
@@ -207,6 +208,8 @@ export async function run(env,db,status={verified:0}){
       }catch(err){
         if(err.message==="daily quota"){status.stage="quota";return}
         status.retry=status.stage;
+        if(["invalid_srt","invalid_timing","readback mismatch","track unavailable","asset host"].includes(err.message))status.retry=err.message;
+        status.http=Number(/HTTP (\d{3})$/.exec(err.message)?.[1])||status.http;
         v.due=now+(err.message==="track unavailable"?day:3600000);
         console.warn("Caption retry scheduled");
       }
