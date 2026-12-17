@@ -14,9 +14,20 @@ export class ArchiveConsent extends DurableObject {
   async runArchive(){
     if(this.running)return;
     this.running=true;
-    try{await run(this.env,this.ctx.storage)}
-    catch(err){if(err.message!=="daily quota")throw err}
-    finally{this.running=false}
+    const status={stage:"grant",verified:0};
+    try{await run(this.env,this.ctx.storage,status)}
+    catch(err){
+      if(err.message==="daily quota"){status.stage="quota";return}
+      status.error=err.name==="TypeError"?"type":"exception";
+      const code=/(?:HTTP |get_|post_)(\d{3})$/.exec(err.message);
+      if(code)status.http=Number(code[1]);
+      throw err;
+    }
+    finally{
+      this.running=false;
+      await this.env.OAUTH_KV.put("ytarchive:scheduled:health",JSON.stringify({...status,at:Date.now()}),{expirationTtl:3600});
+    }
+
   }
   fetch(request){return this.store.fetch(request)}
 }

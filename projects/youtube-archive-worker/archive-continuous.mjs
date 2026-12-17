@@ -45,17 +45,19 @@ async function json(r,source){
   if(!r.ok) throw Error(source+" HTTP "+r.status);
   return r.json();
 }
-export async function run(env,db){
+export async function run(env,db,status={verified:0}){
  const grant=await db.get("grant");
  if(!grant)return;
  const e=await prepareArchiveEnv(env);
  const owner=e.YOUTUBE_OWNER_CHANNEL_ID;
  if(!e.archiveDestinationVerified||grant.owner!==owner)throw Error("archive configuration changed");
+ status.stage="github";
  const dest=github(e,fetch);
  await dest.check();
  const repo=dest.path.slice(7),api="https://api.github.com"+dest.path;
  const gh=(url,init={})=>fetch(url,{...init,redirect:"manual",headers:{
    "User-Agent":"owner-caption-archive",Authorization:"Bearer "+e.ARCHIVE_GITHUB_TOKEN,...init.headers}});
+ status.stage="refresh";
  const exhausted=await db.get("quotaDay")===pacific();
  let token;
  if(grant.refreshToken&&(!exhausted||Date.now()-grant.checked>day)){
@@ -69,6 +71,7 @@ export async function run(env,db){
   }
  }
  const deleting=!grant.refreshToken;
+ status.stage="cleanup";
  const expired=await db.list({prefix:"expiry:",limit:12});
  for(const [k,a] of expired){
   if(!deleting&&a.until>Date.now())break;
@@ -82,7 +85,8 @@ export async function run(env,db){
   await db.delete([k,"asset:"+a.id]);
  }
  if(deleting){if(expired.size<12)await db.deleteAll();return}
- if(exhausted||!token)return;
+ if(exhausted||!token){status.stage=exhausted?"quota":"oauth";return}
+ status.stage="cursor";
  const q=await db.get("cursor")||{scanAt:0};
  const now=Date.now();
  const pending=async()=>await db.list({prefix:"due:",end:"due:"+(Date.now()+1),limit:5});
@@ -101,11 +105,14 @@ export async function run(env,db){
       }
       return r;
     };
+    status.stage="channel";
     const ch=(await (await yt("channels",{mine:"true",part:"contentDetails"})).json()).items.find(c=>c.id===owner);
     if(!ch) throw Error("wrong channel");
     if(Date.now()>=q.scanAt){
+      status.stage="playlist";
       const page=await (await yt("playlistItems",{playlistId:ch.contentDetails.relatedPlaylists.uploads,
         part:"contentDetails",maxResults:50,...(q.nextPage?{pageToken:q.nextPage}:{})})).json();
+      status.stage="enqueue";
       for(const item of page.items){
         const id=item.contentDetails.videoId;
         if(/^[\w-]{11}$/.test(id)&&!await db.get("video:"+id)){
@@ -117,8 +124,10 @@ export async function run(env,db){
       q.scanAt=q.nextPage?0:now+day;
       await db.put("cursor",q);
     }
+    status.stage="pending";
     const due=await pending();
     if(!due.size)return;
+    status.stage="release";
     const tag="owner-captions-v1";
     let res=await gh(api+"/releases/tags/"+tag);
     if(res.status===404) res=await gh(api+"/releases",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -147,6 +156,7 @@ export async function run(env,db){
         await txn.put("asset:"+asset.id,expiry);
         await txn.put(expiry,{id:asset.id,name,until:now+29*day});
       });
+      status.stage="readback";
       let data=await gh(api+"/releases/assets/"+asset.id,{headers:{Accept:"application/octet-stream"}});
       if(data.status===302){
         const url=new URL(data.headers.get("location"));
@@ -161,6 +171,7 @@ export async function run(env,db){
       const key="video:"+videoId,v=await db.get(key);
       if(!v||v.due>now){await db.delete(task);continue}
       try{
+        status.stage="tracks";
         const list=await (await yt("captions",{part:"snippet",videoId})).json();
         const tracks=list.items.filter(t=>t.snippet.videoId===videoId&&t.snippet.status==="serving");
         // Resume partial multi-track work before spending quota twice.
@@ -170,13 +181,16 @@ export async function run(env,db){
           const prev=v.tracks[tid];
           renewed.push(tid);
           if(prev&&prev.at>Date.now()-24*day&&prev.release===release.id) continue;
+          status.stage="download";
           const bytes=await (await yt("captions/"+encodeURIComponent(t.id),{tfmt:"srt"})).arrayBuffer();
           validateSrt(bytes,360000000);
           const digest=await hash(bytes);
           const lang=t.snippet.language.replace(/[^a-zA-Z0-9-]/g,"_");
           const name=videoId+"."+lang+"."+tid.slice(0,16)+"."+digest+".srt";
           const same=prev?.digest===digest&&prev.release===release.id&&await db.get(prev.expiry);
+          status.stage="upload";
           const asset=await storeCaption(name,bytes,digest,same?prev.id:null);
+          status.verified++;
           v.tracks[tid]={...asset,digest,release:release.id,at:now};
           await db.transaction(async txn=>{
             if(prev?.id===asset.id&&prev.expiry!==asset.expiry)await txn.delete(prev.expiry);
@@ -185,7 +199,8 @@ export async function run(env,db){
         }
         v.due=tracks.length?Math.min(...renewed.map(t=>v.tracks[t].at))+24*day:now+7*day;
       }catch(err){
-        if(err.message==="daily quota")return;
+        if(err.message==="daily quota"){status.stage="quota";return}
+        status.retry=status.stage;
         v.due=now+(err.message==="track unavailable"?day:3600000);
         console.warn("Caption retry scheduled");
       }

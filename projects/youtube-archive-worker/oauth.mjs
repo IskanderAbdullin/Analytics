@@ -155,7 +155,8 @@ const provider = new OAuthProvider({
 export default {
  async fetch(req,env,ctx){return (await entry(req,env))??provider.fetch(req,env,ctx)},
  async scheduled(controller,env,ctx){
-  try{await maintainCloud(controller,await prepareArchiveEnv(env))}
-  finally{if(controller.cron==="*/5 * * * *")await scheduledArchive(env)}
+  const cycles=await Promise.allSettled([maintainCloud(controller,await prepareArchiveEnv(env)),
+    controller.cron==="*/5 * * * *"?scheduledArchive(env):undefined]);
+  for(const result of cycles)if(result.status==='rejected')throw result.reason;
  }
 };
