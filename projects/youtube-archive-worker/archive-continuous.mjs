@@ -17,8 +17,10 @@ export async function entry(req,env){
  try{
   if(url.origin!==ORIGIN||!configured(env)||!env.ARCHIVE_CONSENT)return page("Конфигурация недоступна",503);
   if(url.pathname==="/archive/start"){
-   if(req.method==="GET")return page(notice);
-   if(req.method!=="POST"||req.headers.get("Origin")!==ORIGIN||(await req.formData()).get("agree")!=="1")return page("Требуется согласие",403);
+   // no-referrer makes browser form POSTs send Origin: null.
+   if(req.method==="GET")return page(notice,200,{"Referrer-Policy":"same-origin"});
+   if(req.method!=="POST"||req.headers.get("Origin")!==ORIGIN)return page("Не удалось подтвердить источник формы. <a href='/archive/start'>Открыть форму заново</a>",403);
+   if((await req.formData()).get("agree")!=="1")return page("Отметьте согласие на архивирование. <a href='/archive/start'>Вернуться к форме</a>",403);
    const verifier=crypto.randomUUID()+crypto.randomUUID();
    const nonce=await hash(encoder.encode(verifier));
    return new Response(null,{status:303,headers:{...headers,Location:await googleAuthorize(env,"archive."+nonce,verifier),
