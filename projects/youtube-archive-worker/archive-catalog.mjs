@@ -31,6 +31,12 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
  if(!response.ok)throw Error("catalog release unavailable");
  const release=await response.json();
  if(release.tag_name!=="owner-captions-v1"||release.draft)throw Error("catalog release mismatch");
+ const marker="<!-- owner-srt-index-v1 -->";
+ const updateIndex=async body=>{
+  const current=release.body||"";
+  if(current===body||current&&!current.startsWith(marker))return;
+  await request(root+release.id,"PATCH",{body,make_latest:"false"});
+ };
  const files=[];
  for(let page=1;;page++){
   const list=await request(root+release.id+"/assets?per_page=100&page="+page);
@@ -38,7 +44,7 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   if(list.length<100)break;
  }
  const old=files.filter(a=>catalog.test(a.name)&&a.label==="YouTube SRT catalog");
- if(deleting){for(const a of old)await request(assets+a.id,"DELETE");return}
+ if(deleting){await updateIndex("");for(const a of old)await request(assets+a.id,"DELETE");return}
  const rows=[],meta=new Map(),missing=new Set();
  for(const a of files){
   const match=a.name.match(suffix);
@@ -54,7 +60,7 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   if(age>=24*day&&missing.size<50)missing.add(id);
   rows.push({a,match,id,record,expiry});
  }
- if(!rows.length){for(const a of old)await request(assets+a.id,"DELETE");return}
+ if(!rows.length){await updateIndex("");for(const a of old)await request(assets+a.id,"DELETE");return}
  if(missing.size&&token&&canQuery){
   const query=new URLSearchParams({part:"id,snippet,contentDetails,liveStreamingDetails",id:[...missing].join(",")});
   const r=await fetch("https://www.googleapis.com/youtube/v3/videos?"+query,{
@@ -75,7 +81,7 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   const target=naming(m,base);
   let file=a;
   if(m&&(a.name!==target.name||a.label!==target.label)){
-   if(edits++<8){
+   if(edits++<(canQuery?8:24)){
     file=await request(assets+a.id,"PATCH",target);
     if(file.id!==a.id||file.digest!==a.digest)throw Error("catalog identity");
    }else pending=true;
@@ -98,6 +104,10 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   const asset=await r.json();
   if(asset.digest!=="sha256:"+digest)throw Error("catalog digest");
  }
+ const available=entries.filter(x=>x.metadataStatus==="available").length;
+ const live=entries.filter(x=>x.actualStartTime).length;
+ const url="https://github.com/"+repo+"/releases/download/owner-captions-v1/"+name;
+ await updateIndex(marker+"\n[Скачать каталог JSON]("+url+")\n\nВсего SRT — "+entries.length+". С метаданными — "+available+". С фактическим временем начала — "+live+".\n\nВ именах файлов указано московское время. `live` означает начало трансляции, `published` — публикацию видео.");
  for(const a of old)if(a.name!==name)await request(assets+a.id,"DELETE");
  await db.put("catalogNext",pending?0:now+day);
 }
