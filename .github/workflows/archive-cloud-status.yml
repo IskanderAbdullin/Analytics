@@ -41,3 +41,36 @@ jobs:
             !redirect.headers.has("set-cookie"))throw Error("invalid OAuth initiation");
           console.log("Archive consent form and Google authorization redirect verified");
           JS
+  browser:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify native checkbox submission in Chrome without account access
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          node --input-type=module <<'JS'
+          import {chromium} from "playwright-core";
+          const browser=await chromium.launch({channel:"chrome"});
+          const origin="https://youtube-archive-owner.videns42.workers.dev";
+          const start=origin+"/archive/start";
+          try{
+            for(const legacy of [true,false]){
+              const page=await browser.newPage();
+              if(legacy)await page.route(start,async route=>{
+                if(route.request().method()!=="GET")return route.continue();
+                const response=await route.fetch();
+                await route.fulfill({response,headers:{...response.headers(),"referrer-policy":"no-referrer"}});
+              });
+              await page.goto(start);
+              await page.getByRole("checkbox").check();
+              const submitted=page.waitForResponse(r=>r.url()===start&&r.request().method()==="POST");
+              await page.getByRole("button").click({noWaitAfter:true});
+              const r=await submitted;
+              const source=await r.request().headerValue("origin");
+              console.log(legacy?"legacy":"live",r.status(),"same origin",source===origin);
+              if(legacy?r.status()!==403:r.status()!==303||source!==origin||new URL(r.headers().location).origin!=="https://accounts.google.com")throw Error("form regression");
+              await page.close();
+            }
+          }finally{await browser.close()}
+          JS
