@@ -30,4 +30,14 @@ jobs:
             console.log(name, bindings.some(b=>b.name===name)?"configured":"absent");
           }
           const list=await read("schedules"); console.log("five-minute schedule",(list.schedules??list).some(s=>s.cron==="*/5 * * * *"));
+          const origin="https://youtube-archive-owner.videns42.workers.dev";
+          const start=origin+"/archive/start";
+          const form=await fetch(start,{redirect:"error"});
+          if(!form.ok||!(await form.text()).includes('action="/archive/start"'))throw Error("missing consent form");
+          const redirect=await fetch(start,{method:"POST",redirect:"manual",headers:{Origin:origin},body:new URLSearchParams({agree:"1"})});
+          const url=new URL(redirect.headers.get("location"));
+          if(redirect.status!==303||url.origin!=="https://accounts.google.com"||url.searchParams.get("redirect_uri")!==origin+"/callback"||
+            !url.searchParams.get("state")?.startsWith("archive.")||url.searchParams.get("code_challenge_method")!=="S256"||
+            !redirect.headers.has("set-cookie"))throw Error("invalid OAuth initiation");
+          console.log("Archive consent form and Google authorization redirect verified");
           JS
