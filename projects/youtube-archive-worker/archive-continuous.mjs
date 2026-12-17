@@ -106,7 +106,13 @@ export async function run(env,db,status={verified:0}){
       return r;
     };
     status.stage="channel";
-    const ch=(await (await yt("channels",{mine:"true",part:"contentDetails"})).json()).items.find(c=>c.id===owner);
+    // Request id explicitly: contentDetails alone does not select the channel id.
+    let ch,pageToken;
+    do{
+      const channels=await (await yt("channels",{mine:"true",part:"id,contentDetails",maxResults:50,...(pageToken?{pageToken}:{})})).json();
+      ch=channels.items?.find(c=>c.id===owner);
+      pageToken=channels.nextPageToken;
+    }while(!ch&&pageToken);
     if(!ch) throw Error("wrong channel");
     if(Date.now()>=q.scanAt){
       status.stage="playlist";
@@ -172,7 +178,7 @@ export async function run(env,db,status={verified:0}){
       if(!v||v.due>now){await db.delete(task);continue}
       try{
         status.stage="tracks";
-        const list=await (await yt("captions",{part:"snippet",videoId})).json();
+        const list=await (await yt("captions",{part:"id,snippet",videoId})).json();
         const tracks=list.items.filter(t=>t.snippet.videoId===videoId&&t.snippet.status==="serving");
         // Resume partial multi-track work before spending quota twice.
         const renewed=[];
