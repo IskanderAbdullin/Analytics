@@ -29,5 +29,5 @@ jobs:
           for(const name of ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","OAUTH_KV","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","ARCHIVE_CONSENT","QUOTA_COORDINATOR","ARCHIVE_REFRESH_TOKEN","REFRESH_TOKEN"]){
             console.log(name, bindings.some(b=>b.name===name)?"configured":"absent");
           }
-          console.log("five-minute schedule",(await read("schedules")).some(s=>s.cron==="*/5 * * * *"));
+          const list=await read("schedules"); console.log("five-minute schedule",(list.schedules??list).some(s=>s.cron==="*/5 * * * *"));
           JS
