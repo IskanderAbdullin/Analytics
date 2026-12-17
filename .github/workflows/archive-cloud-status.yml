@@ -32,20 +32,23 @@ jobs:
           const ns=bindings.find(b=>b.name==="OAUTH_KV")?.namespace_id;
           async function metric(key){
             const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+CF_ACCOUNT+"/storage/kv/namespaces/"+ns+"/values/"+encodeURIComponent(key),{redirect:"error",headers:{Authorization:"Bearer "+CF_TOKEN}});
-            if(!r.ok){console.log("metric HTTP",r.status);if(r.status===403)return {at:Date.now()};return null}
+            if(!r.ok){console.log("metric HTTP",r.status);if(r.status===403)throw Error("metric access denied");return null}
             return await r.json();
           }
           const heartbeat=await metric("ytarchive:cloud-pilot:v1:maintenance");
           if(Number.isSafeInteger(heartbeat))console.log("Maintenance age seconds",Math.round((Date.now()-heartbeat)/1000));
+          const started=Date.now();
           let stats;
           for(let i=0;i<14;i++){
             stats=await metric("ytarchive:scheduled:health");
-            if(stats&&Date.now()-stats.at<360000)break;
+            if(stats&&stats.at>=started)break;
             if(i<13)await new Promise(resolve=>setTimeout(resolve,25000));
           }
-          if(stats?.stage){
+          if(!stats?.stage||stats.at<started)throw Error("no new archive cycle observed");
+          if(stats.stage){
             const stage=x=>["grant","github","refresh","cleanup","quota","oauth","cursor","channel","playlist","enqueue","pending","release","tracks","download","upload","readback"].includes(x)?x:"-";
             console.log("Last cycle",stage(stats.stage),"retry",stage(stats.retry),"verified",stats.verified>0,"HTTP",Number(stats.http)||0,"error",!!stats.error,"age",Math.round((Date.now()-stats.at)/1000));
+            if(stats.error)throw Error("archive cycle failed");
           }
           const list=await read("schedules"); console.log("five-minute schedule",(list.schedules??list).some(s=>s.cron==="*/5 * * * *"));
           const origin="https://youtube-archive-owner.videns42.workers.dev";
