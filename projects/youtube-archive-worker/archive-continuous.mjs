@@ -1,3 +1,4 @@
+import {syncCatalog} from "./archive-catalog.mjs";
 import {ORIGIN,CALLBACK,configured,googleAuthorize,googleToken,checkOwner} from "./oauth-logic.mjs";
 import {prepareArchiveEnv,github,validateSrt} from "./cloud-archive.mjs";
 const encoder=new TextEncoder();
@@ -6,7 +7,7 @@ const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Conte
  "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com"};
 const page=(body,status=200,cookie={})=>new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Архив YouTube</title><h1>Архив субтитров YouTube</h1>'+body+'</html>',{status,headers:{...headers,...cookie}});
 const notice=`<p>Для владельца настроенного канала. Каждые пять минут Cloudflare продолжает обход ваших видео и скачивает доступные дорожки SRT в закрытый GitHub Releases. Используется вся доступная квота. YouTube не изменяется.</p>
-<p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. Если обновить их не удалось, копии удаляются до истечения 30 дней.</p>
+<p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки, названия, даты публикации, фактическое время трансляций и длительность доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. Если обновить их не удалось, копии удаляются до истечения 30 дней.</p>
 <p>Для остановки и удаления данных этой очереди отзовите доступ приложения в <a href="https://myaccount.google.com/connections">Google</a>. Это также отключит другие подключения приложения. Очистка запускается после обнаружения отзыва. Оригиналы на YouTube сохраняются.</p>
 <p><a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Политика Google</a> · <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a></p>
 <form method="post" action="/archive/start"><label><input type="checkbox" required name="agree" value="1">Принимаю условия YouTube и разрешаю постоянное архивирование с указанной обработкой данных.</label><p><button>Подключить через Google</button></p></form>`;
@@ -59,8 +60,9 @@ export async function run(env,db,status={verified:0}){
    "User-Agent":"owner-caption-archive",Authorization:"Bearer "+e.ARCHIVE_GITHUB_TOKEN,...init.headers}});
  status.stage="refresh";
  const exhausted=await db.get("quotaDay")===pacific();
+ const initialCatalog=!await db.get("catalogInitialized");
  let token;
- if(grant.refreshToken&&(!exhausted||Date.now()-grant.checked>day)){
+ if(grant.refreshToken&&(!exhausted||initialCatalog||Date.now()-grant.checked>day)){
   try{
    token=await googleToken(e,{grant_type:"refresh_token",refresh_token:grant.refreshToken},grant);
    await db.put("grant",{...grant,refreshToken:token.refreshToken,checked:Date.now()});
@@ -84,7 +86,9 @@ export async function run(env,db,status={verified:0}){
   }
   await db.delete([k,"asset:"+a.id]);
  }
- if(deleting){if(expired.size<12)await db.deleteAll();return}
+ const catalog=(canQuery)=>syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now:Date.now(),canQuery});
+ if(deleting){await catalog(false);if(expired.size<12)await db.deleteAll();return}
+ try{
  if(exhausted||!token){status.stage=exhausted?"quota":"oauth";return}
  status.stage="cursor";
  const q=await db.get("cursor")||{scanAt:0};
@@ -196,7 +200,8 @@ export async function run(env,db,status={verified:0}){
           const name=videoId+"."+lang+"."+tid.slice(0,16)+"."+digest+".srt";
           const same=prev?.digest===digest&&prev.release===release.id&&await db.get(prev.expiry);
           status.stage="upload";
-          const asset=await storeCaption(name,bytes,digest,same?prev.id:null);
+          const current=same?await db.get(prev.expiry):null;
+          const asset=await storeCaption(current?.name||name,bytes,digest,same?prev.id:null);
           status.verified++;
           v.tracks[tid]={...asset,digest,release:release.id,at:now};
           await db.transaction(async txn=>{
@@ -219,4 +224,11 @@ export async function run(env,db,status={verified:0}){
         await txn.delete(task);
       });
     }
+ }finally{
+  if(initialCatalog||status.verified||expired.size&&[...expired.values()].some(v=>v.until<=Date.now())||Date.now()>=(await db.get("catalogNext")||0)||(!exhausted&&await db.get("catalogDeferred"))){
+   const limited=(await db.get("quotaDay"))===pacific();
+   await catalog(initialCatalog||!limited);
+   await db.put({catalogInitialized:true,catalogDeferred:limited||!token});
+  }
+ }
 }
