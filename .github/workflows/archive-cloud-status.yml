@@ -1,0 +1,33 @@
+name: Archive Worker configuration check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/archive-cloud-status.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  status:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check deployment prerequisites without exposing values
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const {CF_ACCOUNT, CF_TOKEN}=process.env;
+          if(!CF_TOKEN||!CF_ACCOUNT) throw Error("Cloudflare credentials unavailable");
+          async function read(path){
+            const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+CF_ACCOUNT+"/workers/scripts/youtube-archive-owner/"+path,
+              {redirect:"error",headers:{Authorization:"Bearer "+CF_TOKEN}});
+            if(!r.ok) throw Error(path+" HTTP "+r.status);
+            return (await r.json()).result;
+          }
+          const {bindings}=await read("settings");
+          for(const name of ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","YOUTUBE_OWNER_CHANNEL_ID","OAUTH_KV","ARCHIVE_GITHUB_TOKEN","ARCHIVE_REPOSITORY","ARCHIVE_CONSENT","QUOTA_COORDINATOR","ARCHIVE_REFRESH_TOKEN","REFRESH_TOKEN"]){
+            console.log(name, bindings.some(b=>b.name===name)?"configured":"absent");
+          }
+          console.log("five-minute schedule",(await read("schedules")).some(s=>s.cron==="*/5 * * * *"));
+          JS
