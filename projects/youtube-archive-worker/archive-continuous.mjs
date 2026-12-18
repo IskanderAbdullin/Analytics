@@ -6,14 +6,30 @@ const queue=env=>env.ARCHIVE_CONSENT.get(env.ARCHIVE_CONSENT.idFromName("schedul
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8",
  "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com"};
 const page=(body,status=200,cookie={})=>new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Архив YouTube</title><h1>Архив субтитров YouTube</h1>'+body+'</html>',{status,headers:{...headers,...cookie}});
-const notice=`<p>Для владельца настроенного канала. Каждые пять минут Cloudflare продолжает обход ваших видео и скачивает доступные дорожки SRT в закрытый GitHub Releases. Используется вся доступная квота. YouTube не изменяется.</p>
+const links='<p><a href="/archive/privacy">Политика конфиденциальности архива</a> · <a href="/archive/terms">Условия использования архива</a></p>';
+const privacy=`<h2>Политика конфиденциальности архива</h2>
+<p>18 декабря 2026 года. Эта политика распространяется на фоновую очередь владельца одного канала. Архив использует YouTube API Services для поиска записей владельца и сохранения субтитров. <a href="https://policies.google.com/privacy">Политика конфиденциальности Google</a>.</p>
+<h3>Доступ и данные</h3>
+<p>После согласия Google OAuth предоставляет доступ youtube.force-ssl для получения субтитров. Очередь читает данные YouTube и не изменяет видео. При входе браузер на десять минут сохраняет защищённый технический cookie для проверки ответа Google. Cloudflare обрабатывает запросы, хранит ключ обновления доступа, идентификаторы канала и видео, состояние очереди, метаданные и контрольные суммы.</p>
+<p>Закрытый репозиторий GitHub хранит SRT и версии каталога JSON. Участникам репозитория доступны тексты, названия, языки, идентификаторы, ссылки, длительность, даты публикации и архивации и, при наличии, время трансляции. Цель обработки — личный поиск и чтение записей владельцем. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
+<h3>Сроки и управление</h3>
+<p>Повторная проверка дорожек начинается с 24-го дня. Данные API требуется обновить или удалить в пределах 30 дней. Предыдущие версии файлов, каталога и устаревшие записи очереди требуют отдельной ручной проверки. Автоматического удаления нет.</p>
+<p>Для прекращения доступа используйте <a href="https://myaccount.google.com/connections">подключения Google</a>. Это может отключить другие подключения приложения. При потере авторизации очередь приостанавливается. Отзыв доступа сам по себе не стирает файлы. При отзыве требуется оперативная ручная очистка в сроки YouTube.</p>
+<p>Вопросы и запросы об удалении направляйте на адрес поддержки приложения, указанный на экране согласия Google. Укажите нужные файлы или весь архив, без ключей доступа. Владелец подтверждает операцию по электронной почте. Запрос на удаление требуется исполнить как можно скорее, в течение семи календарных дней. Удаление копий не меняет оригиналы на YouTube.</p>`;
+const terms=`<h2>Условия использования архива</h2><p>18 декабря 2026 года. Доступ предназначен только для владельца настроенного канала. Используя архив, вы соглашаетесь соблюдать <a href="https://www.youtube.com/t/terms">Условия использования YouTube</a>.</p>
+<p>Разрешайте обработку только материалов, которыми вы вправе распоряжаться. Проверьте участников закрытого репозитория. Доступность архива зависит от разрешений, квоты и работы внешних сервисов. Владелец отвечает за своевременное обновление и удаление данных, включая предыдущие версии.</p>`;
+const notice=links+`<p>Для владельца настроенного канала. Каждые пять минут Cloudflare продолжает обход ваших видео и скачивает доступные дорожки SRT в закрытый GitHub Releases. Используется вся доступная квота. YouTube не изменяется.</p>
 <p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки, названия, даты публикации, фактическое время трансляций и длительность доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. При сбое обновления владелец должен обеспечить обновление или ручное удаление в пределах 30 дней.</p>
 <p>Для остановки очереди отзовите доступ приложения в <a href="https://myaccount.google.com/connections">Google</a>. Это также отключит другие подключения приложения. После отзыва требуется ручная очистка владельцем в сроки YouTube. Удаление архива требует прямого подтверждения владельца по электронной почте. Оригиналы на YouTube сохраняются.</p>
 <p><a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Политика Google</a> · <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a></p>
-<form method="post" action="/archive/start"><label><input type="checkbox" required name="agree" value="1">Принимаю условия YouTube и разрешаю постоянное архивирование с указанной обработкой данных.</label><p><button>Подключить через Google</button></p></form>`;
+<form method="post" action="/archive/start"><label><input type="checkbox" required name="agree" value="1">Принимаю условия архива и YouTube, ознакомился с политикой архива и разрешаю постоянное архивирование с указанной обработкой данных.</label><p><button>Подключить через Google</button></p></form>`;
 export function scheduledArchive(env){return env.ARCHIVE_CONSENT?.idFromName?queue(env).runArchive():undefined}
 export async function entry(req,env){
  const url=new URL(req.url),state=url.searchParams.get("state")||"";
+ if(url.origin===ORIGIN&&["/archive/privacy","/archive/terms"].includes(url.pathname)){
+  if(req.method!=="GET"&&req.method!=="HEAD")return page("",405);
+  return page(req.method==="HEAD"?"":(url.pathname.endsWith("/privacy")?privacy:terms)+links+'<a href="/archive/start">Вернуться к подключению</a>');
+ }
  if(url.pathname!=="/archive/start"&&!(url.pathname==="/callback"&&state.startsWith("archive.")))return null;
  try{
   if(url.origin!==ORIGIN||!configured(env)||!env.ARCHIVE_CONSENT)return page("Конфигурация недоступна",503);
