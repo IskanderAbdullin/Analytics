@@ -19,7 +19,7 @@ export function naming(meta,base){
   .replace(/[^a-z0-9]+/g,"-").slice(0,54).replace(/^-|-$/g,"");
  return {name:prefix+(slug?slug+"_":"")+base,label:prefix+meta.title+" · "+base.split(".")[1]+" · "+base.slice(0,11)+".srt"};
 }
-export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,canQuery}){
+export async function syncCatalog({db,api,gh,repo,owner,token,hash,now,canQuery}){
  const request=async(url,method="GET",body)=>{
   const r=await gh(url,{method,...(body?{body:JSON.stringify(body),headers:{"Content-Type":"application/json"}}:{})});
   if(!r.ok)throw Error("catalog HTTP "+r.status);
@@ -44,7 +44,6 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   if(list.length<100)break;
  }
  const old=files.filter(a=>catalog.test(a.name)&&a.label==="YouTube SRT catalog");
- if(deleting){await updateIndex("");for(const a of old)await request(assets+a.id,"DELETE");return}
  const rows=[],meta=new Map(),missing=new Set();
  for(const a of files){
   const match=a.name.match(suffix);
@@ -60,7 +59,7 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
   if(age>=24*day&&missing.size<50)missing.add(id);
   rows.push({a,match,id,record,expiry});
  }
- if(!rows.length){await updateIndex("");for(const a of old)await request(assets+a.id,"DELETE");return}
+ if(!rows.length)return;
  if(missing.size&&token&&canQuery){
   const query=new URLSearchParams({part:"id,snippet,contentDetails,liveStreamingDetails",id:[...missing].join(",")});
   const r=await fetch("https://www.googleapis.com/youtube/v3/videos?"+query,{
@@ -108,6 +107,5 @@ export async function syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now,
  const live=entries.filter(x=>x.actualStartTime).length;
  const url="https://github.com/"+repo+"/releases/download/owner-captions-v1/"+name;
  await updateIndex(marker+"\n[Скачать каталог JSON]("+url+")\n\nВсего SRT — "+entries.length+". С метаданными — "+available+". С фактическим временем начала — "+live+".\n\nВ именах файлов указано московское время. `live` означает начало трансляции, `published` — публикацию видео.");
- for(const a of old)if(a.name!==name)await request(assets+a.id,"DELETE");
  await db.put("catalogNext",pending?0:now+day);
 }

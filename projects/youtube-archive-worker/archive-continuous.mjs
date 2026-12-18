@@ -7,8 +7,8 @@ const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Conte
  "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com"};
 const page=(body,status=200,cookie={})=>new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Архив YouTube</title><h1>Архив субтитров YouTube</h1>'+body+'</html>',{status,headers:{...headers,...cookie}});
 const notice=`<p>Для владельца настроенного канала. Каждые пять минут Cloudflare продолжает обход ваших видео и скачивает доступные дорожки SRT в закрытый GitHub Releases. Используется вся доступная квота. YouTube не изменяется.</p>
-<p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки, названия, даты публикации, фактическое время трансляций и длительность доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. Если обновить их не удалось, копии удаляются до истечения 30 дней.</p>
-<p>Для остановки и удаления данных этой очереди отзовите доступ приложения в <a href="https://myaccount.google.com/connections">Google</a>. Это также отключит другие подключения приложения. Очистка запускается после обнаружения отзыва. Оригиналы на YouTube сохраняются.</p>
+<p>Google запрашивает youtube.force-ssl. Для работы без открытого чата Cloudflare хранит ключ обновления Google и очередь идентификаторов. Файлы, идентификаторы видео и языки, названия, даты публикации, фактическое время трансляций и длительность доступны участникам вашего приватного репозитория. Дорожки обновляются с 24-го дня. При сбое обновления владелец должен обеспечить обновление или ручное удаление в пределах 30 дней.</p>
+<p>Для остановки очереди отзовите доступ приложения в <a href="https://myaccount.google.com/connections">Google</a>. Это также отключит другие подключения приложения. После отзыва требуется ручная очистка владельцем в сроки YouTube. Удаление архива требует прямого подтверждения владельца по электронной почте. Оригиналы на YouTube сохраняются.</p>
 <p><a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Политика Google</a> · <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a></p>
 <form method="post" action="/archive/start"><label><input type="checkbox" required name="agree" value="1">Принимаю условия YouTube и разрешаю постоянное архивирование с указанной обработкой данных.</label><p><button>Подключить через Google</button></p></form>`;
 export function scheduledArchive(env){return env.ARCHIVE_CONSENT?.idFromName?queue(env).runArchive():undefined}
@@ -46,6 +46,10 @@ async function json(r,source){
   if(!r.ok) throw Error(source+" HTTP "+r.status);
   return r.json();
 }
+export function archiveMethod(method="GET"){
+ if(!["GET","POST","PATCH"].includes(method))throw Error("Archive deletion is disabled. Manual owner email confirmation required.");
+ return method;
+}
 export async function run(env,db,status={verified:0}){
  const grant=await db.get("grant");
  if(!grant)return;
@@ -56,7 +60,7 @@ export async function run(env,db,status={verified:0}){
  const dest=github(e,fetch);
  await dest.check();
  const repo=dest.path.slice(7),api="https://api.github.com"+dest.path;
- const gh=(url,init={})=>fetch(url,{...init,redirect:"manual",headers:{
+ const gh=(url,init={})=>fetch(url,{...init,method:archiveMethod(init.method),redirect:"manual",headers:{
    "User-Agent":"owner-caption-archive",Authorization:"Bearer "+e.ARCHIVE_GITHUB_TOKEN,...init.headers}});
  status.stage="refresh";
  const exhausted=await db.get("quotaDay")===pacific();
@@ -65,29 +69,17 @@ export async function run(env,db,status={verified:0}){
  if(grant.refreshToken&&(!exhausted||initialCatalog||Date.now()-grant.checked>day)){
   try{
    token=await googleToken(e,{grant_type:"refresh_token",refresh_token:grant.refreshToken},grant);
+   await db.delete("authorizationReview");
    await db.put("grant",{...grant,refreshToken:token.refreshToken,checked:Date.now()});
   }catch(err){
    if(err.diagnosticStage==="google_token_invalid_grant"){
-    delete grant.refreshToken; await db.put("grant",grant);
+    await db.put("authorizationReview",Date.now());
+    status.stage="oauth";return;
    }else console.warn("OAuth refresh unavailable");
   }
  }
- const deleting=!grant.refreshToken;
- status.stage="cleanup";
- const expired=await db.list({prefix:"expiry:",limit:12});
- for(const [k,a] of expired){
-  if(!deleting&&a.until>Date.now())break;
-  const path=api+"/releases/assets/"+a.id;
-  const current=await gh(path);
-  if(current.status!==404){
-   if((await json(current,"inspect")).name!==a.name)throw Error("asset identity changed");
-   const removed=await gh(path,{method:"DELETE"});
-   if(!removed.ok&&removed.status!==404)throw Error("cleanup failed");
-  }
-  await db.delete([k,"asset:"+a.id]);
- }
- const catalog=(canQuery)=>syncCatalog({db,api,gh,repo,owner,token,deleting,hash,now:Date.now(),canQuery});
- if(deleting){await catalog(false);if(expired.size<12)await db.deleteAll();return}
+ if(!grant.refreshToken){status.stage="oauth";return}
+ const catalog=(canQuery)=>syncCatalog({db,api,gh,repo,owner,token,hash,now:Date.now(),canQuery});
  try{
  if(exhausted||!token){status.stage=exhausted?"quota":"oauth";return}
  status.stage="cursor";
@@ -225,7 +217,7 @@ export async function run(env,db,status={verified:0}){
       });
     }
  }finally{
-  if(initialCatalog||status.verified||expired.size&&[...expired.values()].some(v=>v.until<=Date.now())||Date.now()>=(await db.get("catalogNext")||0)||(!exhausted&&await db.get("catalogDeferred"))){
+  if(initialCatalog||status.verified||Date.now()>=(await db.get("catalogNext")||0)||(!exhausted&&await db.get("catalogDeferred"))){
    const limited=(await db.get("quotaDay"))===pacific();
    await catalog(initialCatalog||!limited);
    await db.put({catalogInitialized:true,catalogDeferred:limited||!token});
