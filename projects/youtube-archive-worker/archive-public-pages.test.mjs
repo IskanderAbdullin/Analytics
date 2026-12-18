@@ -9,6 +9,7 @@ test("public archive documents work without credentials or a queue",async()=>{
   const body=await res.text();
   assert.match(body,/YouTube/);
   assert.ok(body.includes("/archive/start"));
-  assert.doesNotMatch(body,/@gmail|<form/);
+  assert.doesNotMatch(body,/<form/);
+  if(path.endsWith("privacy"))assert.ok(body.includes("mailto:allshortsmedia@gmail.com"));
  }
 });
